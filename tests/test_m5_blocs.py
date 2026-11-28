@@ -34,6 +34,9 @@ def test_m5_donnees_communes_et_loader():
     assert result["statut"] == "optimal"
     assert len(result["solution"]["planning"]) == len(donnees["operations"])
     assert result["solution"]["heures_sup"] == 0.0
+    assert {"min_pct", "moyenne_pct", "max_pct", "ecart_type_pct", "amplitude_pct"}.issubset(
+        result["solution"]["equilibre_salles"].keys()
+    )
 
 
 def test_m5_sans_chevauchement_salle_et_chirurgien():
@@ -332,6 +335,16 @@ def test_m5_route_coloration_export_et_insertion_urgence():
     texte_csv = reponse_export.get_data(as_text=True)
     assert "salle,id,chirurgien,priorite,debut,fin,duree_min,en_heures_sup" in texte_csv
     assert "OP-01" in texte_csv
+
+    # 2b. Export JSON de la solution complète
+    reponse_json = client.post(
+        "/m5/exporter-json",
+        data={"resultat_json": json.dumps(res_init, ensure_ascii=False)},
+    )
+    assert reponse_json.status_code == 200
+    payload_json = json.loads(reponse_json.get_data(as_text=True))
+    assert payload_json["statut"] == "optimal"
+    assert "equilibre_salles" in payload_json["solution"]
 
     # 3. Insertion d'une urgence via le formulaire web
     params_json = json.dumps(

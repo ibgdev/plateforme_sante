@@ -760,6 +760,49 @@
         background: #ffffff;
         color: #0f172a;
     }
+    .m5-obj-help {
+        display: block;
+        margin-top: 0.35rem;
+        font-size: 0.78rem;
+        color: #0e7490;
+        line-height: 1.35;
+    }
+    .m5-equilibre-box {
+        margin-top: 0.85rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 10px;
+        background: #f8fbfd;
+        border: 1px solid #dbe7ef;
+    }
+    .m5-equilibre-title {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+        margin-bottom: 0.45rem;
+    }
+    .m5-equilibre-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+        gap: 0.5rem;
+    }
+    .m5-equilibre-stat {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.4rem 0.55rem;
+        text-align: center;
+    }
+    .m5-equilibre-stat span {
+        display: block;
+        font-size: 0.72rem;
+        color: #64748b;
+    }
+    .m5-equilibre-stat strong {
+        font-size: 0.92rem;
+        color: #0f172a;
+    }
 
     .m5-grid-2 {
         display: grid;
@@ -1055,7 +1098,7 @@
                 </div>
                 <div class="m5-field">
                     <label for="mode_objectif">Fonction objectif</label>
-                    <select id="mode_objectif" name="mode_objectif">
+                    <select id="mode_objectif" name="mode_objectif" onchange="mettreAJourAideObjectif()">
                         <option value="makespan" {% if parametres.mode_objectif == 'makespan' %}selected{% endif %}>
                             Fin de journée + heures sup
                         </option>
@@ -1063,6 +1106,7 @@
                             Priorités pondérées + heures sup
                         </option>
                     </select>
+                    <small id="m5-obj-help" class="m5-obj-help"></small>
                 </div>
                 <div class="m5-field">
                     <label for="coloration_gantt">Coloration du Gantt</label>
@@ -1244,17 +1288,27 @@
             <h2>Résultats et visualisation du bloc</h2>
         </div>
         {% if planning_json %}
-        <form method="post" action="{{ url_for('m5.exporter_planning_csv') }}" style="margin: 0;">
-            <input type="hidden" name="planning_json" value="{{ planning_json }}">
-            <button type="submit" class="m5-btn m5-btn-secondaire">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                Exporter le planning (CSV)
-            </button>
-        </form>
+        <div class="m5-actions" style="margin-top: 0;">
+            <form method="post" action="{{ url_for('m5.exporter_planning_csv') }}" style="margin: 0;">
+                <input type="hidden" name="planning_json" value="{{ planning_json }}">
+                <button type="submit" class="m5-btn m5-btn-secondaire">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Exporter CSV
+                </button>
+            </form>
+            {% if resultat_json %}
+            <form method="post" action="{{ url_for('m5.exporter_solution_json') }}" style="margin: 0;">
+                <input type="hidden" name="resultat_json" value="{{ resultat_json }}">
+                <button type="submit" class="m5-btn m5-btn-secondaire">
+                    Exporter JSON
+                </button>
+            </form>
+            {% endif %}
+        </div>
         {% endif %}
     </div>
 
@@ -1452,6 +1506,30 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                {% if resultat.solution.equilibre_salles %}
+                {% set eq = resultat.solution.equilibre_salles %}
+                <div class="m5-equilibre-box">
+                    <div class="m5-equilibre-title">Équilibre de charge entre salles</div>
+                    <div class="m5-equilibre-grid">
+                        <div class="m5-equilibre-stat">
+                            <span>Min</span>
+                            <strong class="m5-mono">{{ eq.min_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Moyenne</span>
+                            <strong class="m5-mono">{{ eq.moyenne_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Max</span>
+                            <strong class="m5-mono">{{ eq.max_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Écart-type</span>
+                            <strong class="m5-mono">{{ eq.ecart_type_pct }} %</strong>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
 
             {% if resultat.solution.comparaison %}
@@ -1772,9 +1850,23 @@ function filtrerPlanningDetaille() {
     }
 }
 
-// Initialisation au chargement : jauge + bascule auto si un champ d'un autre onglet est invalide
+function mettreAJourAideObjectif() {
+    const select = document.getElementById("mode_objectif");
+    const aide = document.getElementById("m5-obj-help");
+    if (!select || !aide) {
+        return;
+    }
+    if (select.value === "priorite") {
+        aide.textContent = "Fait passer les opérations urgentes (priorité 1) en premier tout en pénalisant les heures sup.";
+    } else {
+        aide.textContent = "Ferme l'ensemble du bloc opératoire le plus tôt possible tout en pénalisant les heures sup.";
+    }
+}
+
+// Initialisation au chargement : jauge + aide objectif + bascule auto si un champ d'un autre onglet est invalide
 document.addEventListener("DOMContentLoaded", () => {
     mettreAJourIndicateurs();
+    mettreAJourAideObjectif();
 
     const mainForm = document.getElementById("m5-main-form");
     if (mainForm) {

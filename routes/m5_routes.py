@@ -551,6 +551,23 @@ def exporter_planning_csv() -> Response:
     )
 
 
+@bp.route("/exporter-json", methods=["POST"])
+def exporter_solution_json() -> Response:
+    """Exporte la solution complète (statut, objectif, planning, équilibre, comparaison) en JSON."""
+    brut = request.form.get("resultat_json", "{}")
+    try:
+        donnees = json.loads(brut)
+    except json.JSONDecodeError:
+        donnees = {}
+
+    contenu = json.dumps(donnees, ensure_ascii=False, indent=2)
+    return Response(
+        contenu,
+        mimetype="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="solution_blocs_m5.json"'},
+    )
+
+
 @bp.route("/", methods=["GET", "POST"])
 def page_m5():
     """Affiche la page du module M5 et traite la résolution via `modules.m5_blocs.solve`."""
@@ -564,6 +581,7 @@ def page_m5():
     graph_html = None
     comp_graph_html = None
     planning_json = ""
+    resultat_json = ""
     erreur = None
     info = None
     urgence_form = {"heure": "10:00", "duree": 60, "chirurgien": ""}
@@ -587,6 +605,7 @@ def page_m5():
                 graph_html=None,
                 comp_graph_html=None,
                 planning_json="",
+                resultat_json="",
                 parametres_json="",
                 operations_json="",
                 indisponibilites_json="",
@@ -638,6 +657,7 @@ def page_m5():
                         heure_arrivee_urgence_min=impact["heure_arrivee_min"],
                     )
                     planning_json = json.dumps(planning, ensure_ascii=False)
+                    resultat_json = json.dumps(resultat, ensure_ascii=False)
                     info = (
                         f"Urgence {impact['urgence_id']} insérée en {impact['salle_urgence']} "
                         f"({impact['horaire_urgence']}) : {impact['nb_figees']} figée(s), "
@@ -712,6 +732,7 @@ def page_m5():
             if planning:
                 graph_html = _construire_gantt_plotly(planning, parametres)
                 planning_json = json.dumps(planning, ensure_ascii=False)
+                resultat_json = json.dumps(resultat, ensure_ascii=False)
                 if resultat["solution"].get("comparaison"):
                     comp_graph_html = _construire_graphe_comparaison_plotly(resultat["solution"]["comparaison"])
 
@@ -731,6 +752,7 @@ def page_m5():
         graph_html=graph_html,
         comp_graph_html=comp_graph_html,
         planning_json=planning_json,
+        resultat_json=resultat_json,
         parametres_json=json.dumps(parametres, ensure_ascii=False),
         operations_json=json.dumps(operations, ensure_ascii=False),
         indisponibilites_json=json.dumps(indisponibilites, ensure_ascii=False),

@@ -280,12 +280,24 @@ def _calculer_indicateurs(
     planning.sort(key=lambda item: (item["salle"], item["debut_min"]))
 
     capacite_salle_min = nb_creneaux_normaux * duree_creneau
-    taux_occupation: dict[str, float] = {
-        f"Salle {s + 1}": round(100.0 * occupation_salles_min[s] / capacite_salle_min, 1)
-        for s in range(nb_salles)
-    }
+    taux_par_salle = [round(100.0 * occupation_salles_min[s] / capacite_salle_min, 1) for s in range(nb_salles)]
+    taux_occupation: dict[str, float] = {f"Salle {s + 1}": taux_par_salle[s] for s in range(nb_salles)}
     capacite_totale_min = nb_salles * capacite_salle_min
     taux_occupation["global"] = round(100.0 * sum(occupation_salles_min) / capacite_totale_min, 1)
+
+    moyenne_salles = sum(taux_par_salle) / len(taux_par_salle) if taux_par_salle else 0.0
+    variance_salles = (
+        sum((v - moyenne_salles) ** 2 for v in taux_par_salle) / len(taux_par_salle)
+        if taux_par_salle
+        else 0.0
+    )
+    equilibre_salles = {
+        "min_pct": round(min(taux_par_salle), 1) if taux_par_salle else 0.0,
+        "moyenne_pct": round(moyenne_salles, 1),
+        "max_pct": round(max(taux_par_salle), 1) if taux_par_salle else 0.0,
+        "ecart_type_pct": round(math.sqrt(variance_salles), 1),
+        "amplitude_pct": round(max(taux_par_salle) - min(taux_par_salle), 1) if taux_par_salle else 0.0,
+    }
 
     heures_sup_par_salle: dict[str, float] = {
         f"Salle {s + 1}": round(sup_salles_creneaux[s] * duree_creneau / 60.0, 2)
@@ -312,6 +324,7 @@ def _calculer_indicateurs(
         "fin_journee_heure": _formater_heure(debut_min + makespan_min),
         "planning": planning,
         "taux_occupation": taux_occupation,
+        "equilibre_salles": equilibre_salles,
         "heures_sup": total_heures_sup,
         "heures_sup_par_salle": heures_sup_par_salle,
     }
@@ -926,6 +939,7 @@ def solve(data: dict, params: dict) -> dict:
             solution: dict[str, Any] = {
                 "planning": ind["planning"],
                 "taux_occupation": ind["taux_occupation"],
+                "equilibre_salles": ind["equilibre_salles"],
                 "heures_sup": ind["heures_sup"],
                 "heures_sup_par_salle": ind["heures_sup_par_salle"],
                 "fin_journee_heure": ind["fin_journee_heure"],
@@ -1351,6 +1365,7 @@ def inserer_urgence(
                 "solution": {
                     "planning": ind["planning"],
                     "taux_occupation": ind["taux_occupation"],
+                    "equilibre_salles": ind["equilibre_salles"],
                     "heures_sup": ind["heures_sup"],
                     "heures_sup_par_salle": ind["heures_sup_par_salle"],
                     "fin_journee_heure": ind["fin_journee_heure"],
