@@ -34,7 +34,127 @@ PALETTE_CHIRURGIENS = (
     "#4f46e5",
 )
 
-MODES_COLORATION = ("priorite", "chirurgien")
+MODES_COLORATION = ("priorite", "chirurgien", "planning_chirurgiens")
+
+
+def _minutes_depuis_hhmm(valeur: str) -> int | None:
+    """Convertit une heure `HH:MM` en minutes depuis minuit, ou `None` si invalide."""
+    texte = _normaliser_heure_hhmm(valeur)
+    if ":" not in texte:
+        return None
+    try:
+        heures, minutes = texte.split(":", 1)
+        return int(heures) * 60 + int(minutes)
+    except ValueError:
+        return None
+
+
+def _calculer_contexte_kpis(resultat: dict[str, Any] | None, parametres: dict[str, Any]) -> dict[str, str]:
+    """Prépare des micro-phrases explicatives sous chaque KPI de la zone Résultats."""
+    if not resultat:
+        return {}
+
+    statut = resultat.get("statut", "")
+    solution = resultat.get("solution", {})
+    heure_fin = int(parametres.get("heure_fin", 16))
+    fin_officielle_min = heure_fin * 60
+    max_sup = float(parametres.get("max_heures_sup", 2.0))
+    mode = parametres.get("mode_objectif", "makespan")
+
+    # 1. Statut
+    if statut == "optimal":
+        ctx_statut = "Optimum prouvé par Gurobi"
+    elif statut == "faisable":
+        ctx_statut = "Solution réalisable (limite de temps)"
+    else:
+        ctx_statut = "Essayez une piste de correction ci-dessous"
+
+    # 2. Objectif (comparaison heuristique si disponible)
+    methodes = solution.get("comparaison", {}).get("methodes", [])
+    heur = next((m for m in methodes if "Heuristique" in m.get("nom", "")), None)
+    cpsat = next((m for m in methodes if "CP-SAT" in m.get("nom", "")), None)
+
+    if heur and heur.get("ecart_pct") is not None:
+        ecart = float(heur["ecart_pct"])
+        if ecart > 0:
+            ctx_obj = f"{ecart:.2f} % meilleur que l'heuristique"
+        elif ecart == 0:
+            ctx_obj = "Égal à l'heuristique (optimum atteint)"
+        else:
+            ctx_obj = f"Mode {'priorités' if mode == 'priorite' else 'fin de journée'}"
+    else:
+        ctx_obj = f"Mode {'priorités pondérées' if mode == 'priorite' else 'fin de journée'}"
+
+    # 3. Fin de journée par rapport à l'heure de fermeture officielle
+    fin_heure_str = solution.get("fin_journee_heure", "-")
+    fin_reelle_min = _minutes_depuis_hhmm(fin_heure_str) if fin_heure_str != "-" else None
+    if fin_reelle_min is not None:
+        diff = fin_reelle_min - fin_officielle_min
+        if diff < 0:
+            h, m = divmod(-diff, 60)
+            ctx_fin = f"{h}h{m:02d} avant la fermeture ({heure_fin:02d}:00)"
+        elif diff == 0:
+            ctx_fin = f"À l'heure exacte de fermeture ({heure_fin:02d}:00)"
+        else:
+            h, m = divmod(diff, 60)
+            ctx_fin = f"+{h}h{m:02d} après la fermeture ({heure_fin:02d}:00)"
+    else:
+        ctx_fin = f"Fermeture prévue à {heure_fin:02d}:00"
+
+    # 4. Occupation globale
+    eq = solution.get("equilibre_salles")
+    if eq:
+        ctx_occ = f"Salles : {eq['min_pct']} % à {eq['max_pct']} % (σ = {eq['ecart_type_pct']} %)"
+    else:
+        ctx_occ = f"Sur {parametres.get('nb_salles', 4)} salle(s)"
+
+    # 5. Heures supplémentaires
+    h_sup = float(solution.get("heures_sup", 0.0))
+    if h_sup == 0.0:
+        ctx_sup = "Aucun dépassement d'horaire"
+    elif heur and heur.get("statut") in {"optimal", "faisable"} and float(heur.get("heures_sup", 0.0)) > h_sup:
+        gain_h = round(float(heur["heures_sup"]) - h_sup, 2)
+        ctx_sup = f"{gain_h} h de moins que l'heuristique"
+    else:
+        ctx_sup = f"Plafond autorisé : {max_sup} h / salle"
+
+    # 6. Temps de calcul
+    if cpsat:
+        ctx_temps = f"CP-SAT : {cpsat['temps']} s"
+    else:
+        ctx_temps = "Ré-optimisation dynamique Gurobi"
+
+    return {
+        "statut": ctx_statut,
+        "objectif": ctx_obj,
+        "fin_journee": ctx_fin,
+        "occupation": ctx_occ,
+        "heures_sup": ctx_sup,
+        "temps": ctx_temps,
+    }
+
+
+def _normaliser_heure_hhmm(valeur: str) -> str:
+    """Normalise une heure en format `HH:MM` requis par `<input type="time">`."""
+    texte = str(valeur).strip().lower().replace("h", ":")
+    if ":" in texte:
+        parties = texte.split(":", 1)
+        try:
+            heures = int(parties[0])
+            minutes = int(parties[1]) if parties[1] else 0
+            return f"{heures:02d}:{minutes:02d}"
+        except ValueError:
+            return texte
+    return texte
+
+
+def _lire_etape_active(formulaire) -> int:
+    """Lit et borne l'indice d'onglet actif du stepper (1, 2 ou 3)."""
+    try:
+        etape = int(formulaire.get("etape_active", "1"))
+    except (TypeError, ValueError):
+        return 1
+    return etape if etape in (1, 2, 3) else 1
 
 
 def _charger_donnees_initiales() -> dict[str, Any]:
@@ -80,8 +200,8 @@ def _charger_donnees_initiales() -> dict[str, Any]:
                 indisponibilites.append(
                     {
                         "chirurgien": str(ligne["id"]).strip(),
-                        "debut": debut_txt.strip(),
-                        "fin": fin_txt.strip(),
+                        "debut": _normaliser_heure_hhmm(debut_txt),
+                        "fin": _normaliser_heure_hhmm(fin_txt),
                     }
                 )
 
@@ -171,7 +291,13 @@ def _lire_indisponibilites_formulaire(formulaire) -> list[dict[str, str]]:
             raise ValueError(
                 f"Indisponibilité #{index + 1} : renseignez le chirurgien, l'heure de début et l'heure de fin."
             )
-        indispos.append({"chirurgien": chir, "debut": deb, "fin": fin})
+        deb_norm = _normaliser_heure_hhmm(deb)
+        fin_norm = _normaliser_heure_hhmm(fin)
+        if fin_norm <= deb_norm:
+            raise ValueError(
+                f"Indisponibilité #{index + 1} ({chir}) : l'heure de fin ({fin_norm}) doit être postérieure au début ({deb_norm})."
+            )
+        indispos.append({"chirurgien": chir, "debut": deb_norm, "fin": fin_norm})
     return indispos
 
 
@@ -230,6 +356,7 @@ def _ajouter_trace_gantt(
     nom: str,
     couleur: str,
     ops_groupe: list[dict[str, Any]],
+    axe_y: str = "salle",
 ) -> None:
     """Ajoute un groupe de barres stylisées au diagramme de Gantt Plotly."""
     if not ops_groupe:
@@ -242,8 +369,9 @@ def _ajouter_trace_gantt(
     statuts_visuels = []
 
     for op in ops_groupe:
+        etiquette_secondaire = op["salle"] if axe_y == "chirurgien" else op["chirurgien"]
         if op.get("est_urgence"):
-            textes.append(f"URG · {op['id']} ({op['chirurgien']})")
+            textes.append(f"URG · {op['id']} ({etiquette_secondaire})")
             couleurs_bord.append("#881337")
             epaisseurs_bord.append(3.0)
             opacites.append(1.0)
@@ -261,17 +389,19 @@ def _ajouter_trace_gantt(
             opacites.append(0.98)
             statuts_visuels.append("Déplacée après ré-optimisation")
         else:
-            textes.append(f"{op['id']} ({op['chirurgien']})")
+            textes.append(f"{op['id']} ({etiquette_secondaire})")
             couleurs_bord.append("#b91c1c" if op.get("en_heures_sup") else "#ffffff")
             epaisseurs_bord.append(2.5 if op.get("en_heures_sup") else 2.0)
             opacites.append(0.95)
             statuts_visuels.append("Planifiée")
 
+    valeurs_y = [op["chirurgien"] if axe_y == "chirurgien" else op["salle"] for op in ops_groupe]
+
     fig.add_trace(
         go.Bar(
             name=nom,
             orientation="h",
-            y=[op["salle"] for op in ops_groupe],
+            y=valeurs_y,
             x=[(op["fin_min"] - op["debut_min"]) / 60.0 for op in ops_groupe],
             base=[op["debut_min"] / 60.0 for op in ops_groupe],
             text=textes,
@@ -286,7 +416,7 @@ def _ajouter_trace_gantt(
                 "cornerradius": 6,
             },
             hovertemplate=(
-                "<b>%{customdata[0]}</b> — %{y}<br>"
+                "<b>%{customdata[0]}</b> — %{customdata[8]}<br>"
                 "Chirurgien : <b>%{customdata[1]}</b><br>"
                 "Horaire : %{customdata[2]} → %{customdata[3]} (%{customdata[4]} min)<br>"
                 "Priorité : %{customdata[5]}<br>"
@@ -303,6 +433,7 @@ def _ajouter_trace_gantt(
                     "Urgence vitale" if op.get("est_urgence") else f"Priorité {op['priorite']}",
                     "Oui" if op.get("en_heures_sup") else "Non",
                     statuts_visuels[idx],
+                    op["salle"],
                 ]
                 for idx, op in enumerate(ops_groupe)
             ],
@@ -321,9 +452,9 @@ def _construire_graphe_comparaison_plotly(comparaison: dict[str, Any]) -> str | 
     for m in valides:
         nom = m["nom"]
         if "Gurobi" in nom:
-            libelles_courts.append("Gurobi PLNE")
+            libelles_courts.append("Gurobi")
         elif "CP-SAT" in nom:
-            libelles_courts.append("OR-Tools CP-SAT")
+            libelles_courts.append("CP-SAT")
         else:
             libelles_courts.append("Heuristique")
 
@@ -334,8 +465,8 @@ def _construire_graphe_comparaison_plotly(comparaison: dict[str, Any]) -> str | 
     fig = make_subplots(
         rows=1,
         cols=2,
-        subplot_titles=("Valeur de l'objectif (plus bas = meilleur)", "Temps de calcul (secondes)"),
-        horizontal_spacing=0.14,
+        subplot_titles=("Objectif (plus bas = meilleur)", "Temps de calcul (s)"),
+        horizontal_spacing=0.16,
     )
 
     fig.add_trace(
@@ -368,13 +499,15 @@ def _construire_graphe_comparaison_plotly(comparaison: dict[str, Any]) -> str | 
 
     max_obj = max(objectifs) if objectifs else 1.0
     max_t = max(temps) if temps else 0.01
-    fig.update_yaxes(range=[0, max_obj * 1.22 if max_obj > 0 else 1.0], gridcolor="#e2e8f0", row=1, col=1)
-    fig.update_yaxes(range=[0, max(max_t * 1.28, 0.002)], gridcolor="#e2e8f0", row=1, col=2)
+    fig.update_xaxes(fixedrange=True, tickangle=0)
+    fig.update_yaxes(range=[0, max_obj * 1.24 if max_obj > 0 else 1.0], gridcolor="#e2e8f0", fixedrange=True, row=1, col=1)
+    fig.update_yaxes(range=[0, max(max_t * 1.30, 0.002)], gridcolor="#e2e8f0", fixedrange=True, row=1, col=2)
 
     fig.update_layout(
         font={"family": "Inter, system-ui, -apple-system, sans-serif", "size": 12, "color": "#334155"},
-        height=270,
-        margin={"l": 45, "r": 25, "t": 45, "b": 35},
+        height=275,
+        margin={"l": 45, "r": 20, "t": 48, "b": 42},
+        dragmode=False,
         plot_bgcolor="#f8fbfd",
         paper_bgcolor="#ffffff",
     )
@@ -383,36 +516,91 @@ def _construire_graphe_comparaison_plotly(comparaison: dict[str, Any]) -> str | 
     return fig.to_html(
         full_html=False,
         include_plotlyjs=False,
-        config={"displayModeBar": False, "responsive": True},
+        config={"displayModeBar": False, "responsive": True, "scrollZoom": False},
     )
 
 
 def _construire_gantt_plotly(
     planning: list[dict[str, Any]],
     parametres: dict[str, Any],
+    indisponibilites: list[dict[str, str]] | None = None,
     heure_arrivee_urgence_min: int | None = None,
 ) -> str:
-    """Construit le diagramme de Gantt interactif par salle (coloré par priorité ou chirurgien)."""
+    """Construit le diagramme de Gantt interactif (par salle ou par chirurgien + indisponibilités)."""
     nb_salles = int(parametres["nb_salles"])
     heure_debut = int(parametres["heure_debut"])
     heure_fin = int(parametres["heure_fin"])
     max_heures_sup = float(parametres["max_heures_sup"])
     coloration = parametres.get("coloration_gantt", "priorite")
+    indisponibilites = indisponibilites or []
 
-    salles_ordonnees = [f"Salle {s + 1}" for s in range(nb_salles)]
     fig = go.Figure()
 
-    if coloration == "chirurgien":
-        chirurgiens = sorted({op["chirurgien"] for op in planning})
-        for idx, chir in enumerate(chirurgiens):
-            couleur = PALETTE_CHIRURGIENS[idx % len(PALETTE_CHIRURGIENS)]
-            ops_chir = [op for op in planning if op["chirurgien"] == chir]
-            _ajouter_trace_gantt(fig, chir, couleur, ops_chir)
-    else:
+    if coloration == "planning_chirurgiens":
+        categories_y = sorted(
+            {op["chirurgien"] for op in planning} | {ind["chirurgien"] for ind in indisponibilites}
+        )
+        # Blocs gris hachurés pour visualiser directement les indisponibilités chirurgiens
+        y_ind, x_ind, base_ind, custom_ind = [], [], [], []
+        for ind in indisponibilites:
+            deb_m = _minutes_depuis_hhmm(ind.get("debut", ""))
+            fin_m = _minutes_depuis_hhmm(ind.get("fin", ""))
+            if deb_m is not None and fin_m is not None and fin_m > deb_m:
+                y_ind.append(ind["chirurgien"])
+                x_ind.append((fin_m - deb_m) / 60.0)
+                base_ind.append(deb_m / 60.0)
+                custom_ind.append([ind["chirurgien"], ind["debut"], ind["fin"]])
+
+        if y_ind:
+            fig.add_trace(
+                go.Bar(
+                    name="Indisponible",
+                    orientation="h",
+                    y=y_ind,
+                    x=x_ind,
+                    base=base_ind,
+                    text=["Indisponible" for _ in y_ind],
+                    textposition="inside",
+                    insidetextanchor="middle",
+                    textfont={"color": "#475569", "size": 11},
+                    width=0.62,
+                    marker={
+                        "color": "rgba(148, 163, 184, 0.30)",
+                        "pattern": {"shape": "/", "fgcolor": "#64748b", "solidity": 0.35},
+                        "line": {"color": "#64748b", "width": 1.5},
+                        "cornerradius": 5,
+                    },
+                    hovertemplate=(
+                        "<b>Indisponible</b> — %{customdata[0]}<br>"
+                        "Plage bloquée : %{customdata[1]} → %{customdata[2]}<extra></extra>"
+                    ),
+                    customdata=custom_ind,
+                )
+            )
+
         for niveau in (0, 1, 2, 3):
             couleur, libelle = COULEURS_PRIORITE[niveau]
             ops_niveau = [op for op in planning if int(op["priorite"]) == niveau]
-            _ajouter_trace_gantt(fig, libelle, couleur, ops_niveau)
+            _ajouter_trace_gantt(fig, libelle, couleur, ops_niveau, axe_y="chirurgien")
+
+        titre_gantt = "Planning par chirurgien & indisponibilités"
+        nb_lignes_y = max(1, len(categories_y))
+    else:
+        categories_y = [f"Salle {s + 1}" for s in range(nb_salles)]
+        if coloration == "chirurgien":
+            chirurgiens = sorted({op["chirurgien"] for op in planning})
+            for idx, chir in enumerate(chirurgiens):
+                couleur = PALETTE_CHIRURGIENS[idx % len(PALETTE_CHIRURGIENS)]
+                ops_chir = [op for op in planning if op["chirurgien"] == chir]
+                _ajouter_trace_gantt(fig, chir, couleur, ops_chir, axe_y="salle")
+            titre_gantt = "Planning des blocs opératoires — Vue par chirurgien"
+        else:
+            for niveau in (0, 1, 2, 3):
+                couleur, libelle = COULEURS_PRIORITE[niveau]
+                ops_niveau = [op for op in planning if int(op["priorite"]) == niveau]
+                _ajouter_trace_gantt(fig, libelle, couleur, ops_niveau, axe_y="salle")
+            titre_gantt = "Planning des blocs opératoires — Vue par priorité"
+        nb_lignes_y = nb_salles
 
     fin_reelle_h = max([heure_fin] + [op["fin_min"] / 60.0 for op in planning])
     fin_axe_h = max(heure_fin + (0.5 if max_heures_sup > 0 else 0.0), fin_reelle_h + 0.5)
@@ -450,17 +638,19 @@ def _construire_gantt_plotly(
         )
 
     graduations = list(range(heure_debut, int(fin_axe_h) + 2))
-    titre_coloration = "par chirurgien" if coloration == "chirurgien" else "par priorité"
     fig.update_layout(
         title={
-            "text": f"Planning des blocs opératoires — Vue {titre_coloration}",
+            "text": titre_gantt,
             "font": {"size": 16, "color": "#0f172a"},
             "x": 0.01,
+            "y": 0.97,
+            "yanchor": "top",
         },
         font={"family": "Inter, system-ui, -apple-system, sans-serif", "color": "#334155"},
         barmode="overlay",
-        height=max(340, 88 * nb_salles + 145),
-        margin={"l": 85, "r": 30, "t": 75, "b": 50},
+        dragmode=False,
+        height=max(360, 88 * nb_lignes_y + 160),
+        margin={"l": 95, "r": 30, "t": 96, "b": 55},
         xaxis={
             "title": "Horaire de la journée",
             "range": [heure_debut, fin_axe_h],
@@ -469,13 +659,15 @@ def _construire_gantt_plotly(
             "showgrid": True,
             "gridcolor": "#e2e8f0",
             "zeroline": False,
+            "fixedrange": True,
         },
         yaxis={
             "title": "",
             "categoryorder": "array",
-            "categoryarray": salles_ordonnees,
+            "categoryarray": categories_y,
             "autorange": "reversed",
             "showgrid": False,
+            "fixedrange": True,
         },
         legend={
             "orientation": "h",
@@ -493,7 +685,22 @@ def _construire_gantt_plotly(
     return fig.to_html(
         full_html=False,
         include_plotlyjs=True,
-        config={"displayModeBar": True, "responsive": True},
+        config={
+            "displayModeBar": True,
+            "displaylogo": False,
+            "responsive": True,
+            "scrollZoom": False,
+            "modeBarButtonsToRemove": [
+                "zoom2d",
+                "pan2d",
+                "select2d",
+                "lasso2d",
+                "zoomIn2d",
+                "zoomOut2d",
+                "autoScale2d",
+                "resetScale2d",
+            ],
+        },
     )
 
 
@@ -584,13 +791,16 @@ def page_m5():
     resultat_json = ""
     erreur = None
     info = None
+    etape_active = 1
+    defilement_resultats = False
     urgence_form = {"heure": "10:00", "duree": 60, "chirurgien": ""}
 
     if request.method == "POST":
         action = request.form.get("action", "resoudre").strip()
+        etape_active = _lire_etape_active(request.form)
 
         if action == "reinitialiser":
-            info = "Données réinitialisées à partir des fichiers communs (data/*.csv)."
+            info = "Données réinitialisées aux valeurs par défaut."
             chirurgiens_disponibles = sorted({op["chirurgien"] for op in operations})
             urgence_form["chirurgien"] = chirurgiens_disponibles[0] if chirurgiens_disponibles else "CHIR-1"
             return render_template(
@@ -601,6 +811,8 @@ def page_m5():
                 indisponibilites=indisponibilites,
                 chirurgiens_disponibles=chirurgiens_disponibles,
                 urgence_form=urgence_form,
+                etape_active=1,
+                defilement_resultats=False,
                 resultat=None,
                 graph_html=None,
                 comp_graph_html=None,
@@ -623,7 +835,7 @@ def page_m5():
                 if request.form.get("indisponibilites_json"):
                     indisponibilites = json.loads(request.form["indisponibilites_json"])
 
-                urg_heure = request.form.get("urgence_heure", "10:00").strip()
+                urg_heure = _normaliser_heure_hhmm(request.form.get("urgence_heure", "10:00"))
                 urg_duree = int(request.form.get("urgence_duree", "60"))
                 urg_chir = request.form.get("urgence_chirurgien", "").strip()
                 urgence_form = {"heure": urg_heure, "duree": urg_duree, "chirurgien": urg_chir}
@@ -654,6 +866,7 @@ def page_m5():
                     graph_html = _construire_gantt_plotly(
                         planning,
                         parametres,
+                        indisponibilites=indisponibilites,
                         heure_arrivee_urgence_min=impact["heure_arrivee_min"],
                     )
                     planning_json = json.dumps(planning, ensure_ascii=False)
@@ -714,6 +927,20 @@ def page_m5():
 
                 if request.form.get("indisponibilites_presentes") == "1":
                     indisponibilites = _lire_indisponibilites_formulaire(request.form)
+
+                # Actions de correction rapide proposées en cas de résultat infaisable
+                if action == "corriger_plus_salle":
+                    parametres["nb_salles"] = min(20, parametres["nb_salles"] + 1)
+                    info = f"Correction rapide appliquée : passage à {parametres['nb_salles']} salles."
+                elif action == "corriger_plus_sup":
+                    parametres["max_heures_sup"] = min(6.0, round(parametres["max_heures_sup"] + 1.0, 1))
+                    info = (
+                        f"Correction rapide appliquée : plafond d'heures supplémentaires "
+                        f"porté à {parametres['max_heures_sup']} h."
+                    )
+                elif action == "corriger_creneau_15":
+                    parametres["duree_creneau"] = 15
+                    info = "Correction rapide appliquée : créneaux affinés à 15 minutes."
             except ValueError as exc:
                 erreur = str(exc)
 
@@ -728,15 +955,45 @@ def page_m5():
                 "comparer": True,
             }
             resultat = solve(data={"operations": operations}, params=params_solve)
+            defilement_resultats = True
             planning = resultat["solution"].get("planning", [])
             if planning:
-                graph_html = _construire_gantt_plotly(planning, parametres)
+                graph_html = _construire_gantt_plotly(planning, parametres, indisponibilites=indisponibilites)
                 planning_json = json.dumps(planning, ensure_ascii=False)
                 resultat_json = json.dumps(resultat, ensure_ascii=False)
                 if resultat["solution"].get("comparaison"):
                     comp_graph_html = _construire_graphe_comparaison_plotly(resultat["solution"]["comparaison"])
+        elif erreur is None and action == "inserer_urgence" and resultat is not None:
+            defilement_resultats = True
 
-    chirurgiens_disponibles = sorted({op["chirurgien"] for op in operations})
+    kpis_contexte = _calculer_contexte_kpis(resultat, parametres)
+    scenario_snapshot_json = ""
+    if resultat is not None:
+        impact_urg = resultat["solution"].get("impact_urgence")
+        libelle_mode = "Priorités" if parametres["mode_objectif"] == "priorite" else "Fin de journée"
+        libelle_sc = (
+            f"{parametres['nb_salles']} salles · Urgence {impact_urg['urgence_id']}"
+            if impact_urg
+            else f"{parametres['nb_salles']} salles · {libelle_mode}"
+        )
+        scenario_snapshot_json = json.dumps(
+            {
+                "label": libelle_sc,
+                "nb_salles": parametres["nb_salles"],
+                "mode_objectif": parametres["mode_objectif"],
+                "statut": resultat["statut"],
+                "objectif": resultat["objectif"],
+                "fin_journee_heure": resultat["solution"].get("fin_journee_heure", "-"),
+                "heures_sup": resultat["solution"].get("heures_sup", 0.0),
+                "occupation_global": resultat["solution"].get("taux_occupation", {}).get("global", 0.0),
+                "temps": resultat["temps"],
+            },
+            ensure_ascii=False,
+        )
+
+    chirurgiens_disponibles = sorted(
+        {op["chirurgien"] for op in operations} | {ind["chirurgien"] for ind in indisponibilites}
+    )
     if not urgence_form["chirurgien"]:
         urgence_form["chirurgien"] = chirurgiens_disponibles[0] if chirurgiens_disponibles else "CHIR-1"
 
@@ -748,7 +1005,11 @@ def page_m5():
         indisponibilites=indisponibilites,
         chirurgiens_disponibles=chirurgiens_disponibles,
         urgence_form=urgence_form,
+        etape_active=etape_active,
+        defilement_resultats=defilement_resultats,
         resultat=resultat,
+        kpis_contexte=kpis_contexte,
+        scenario_snapshot_json=scenario_snapshot_json,
         graph_html=graph_html,
         comp_graph_html=comp_graph_html,
         planning_json=planning_json,

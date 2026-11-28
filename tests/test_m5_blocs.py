@@ -320,7 +320,7 @@ def test_m5_route_coloration_export_et_insertion_urgence():
     assert reponse_chir.status_code == 200
     assert b"Vue par chirurgien" in reponse_chir.data
     assert b"plotly-graph-div" in reponse_chir.data
-    assert b"Gurobi PLNE" in reponse_chir.data
+    assert b"Objectif (plus bas = meilleur)" in reponse_chir.data
     assert b"filtre-salle" in reponse_chir.data
     assert b"filtre-chirurgien" in reponse_chir.data
 
@@ -380,3 +380,127 @@ def test_m5_route_coloration_export_et_insertion_urgence():
     assert "Impact de l'urgence" in corps or "Impact de l&#39;urgence" in corps
     assert "Arrivée urgence 10:00" in corps or "Arriv\\u00e9e urgence 10:00" in corps
     assert "plotly-graph-div" in corps
+
+
+def test_m5_fluidite_etape_memorisee_validation_et_correction_rapide():
+    """Vérifie la mémorisation d'onglet, le scroll résultats, la validation horaire et les corrections rapides."""
+    client = create_app().test_client()
+
+    # 1. Mémorisation de l'onglet actif + ancre #resultats + datalist chirurgiens + champs type=time
+    resp_tab = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "etape_active": "3",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "makespan",
+        },
+    )
+    assert resp_tab.status_code == 200
+    html_tab = resp_tab.get_data(as_text=True)
+    assert 'name="etape_active" value="3"' in html_tab
+    assert 'id="resultats"' in html_tab
+    assert 'data-scroll-resultats="1"' in html_tab
+    assert 'id="liste-chirurgiens"' in html_tab
+    assert 'type="time"' in html_tab
+
+    # 2. Validation serveur : indisponibilité avec fin <= début rejetée proprement
+    resp_invalide = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "makespan",
+            "indisponibilites_presentes": "1",
+            "indisp_chirurgien[]": ["CHIR-1"],
+            "indisp_debut[]": ["14:00"],
+            "indisp_fin[]": ["12:00"],
+        },
+    )
+    assert resp_invalide.status_code == 200
+    assert "postérieure au début" in resp_invalide.get_data(as_text=True)
+
+    # 3. Cas infaisable proposant les pistes de correction rapide, puis correction "+1 h d'heures sup"
+    donnees_saturees = {
+        "nb_salles": "1",
+        "heure_debut": "8",
+        "heure_fin": "11",
+        "duree_creneau": "30",
+        "max_heures_sup": "0",
+        "mode_objectif": "makespan",
+        "indisponibilites_presentes": "1",
+        "op_id[]": ["OP-1", "OP-2"],
+        "op_duree[]": ["120", "120"],
+        "op_chirurgien[]": ["CHIR-1", "CHIR-2"],
+        "op_priorite[]": ["1", "2"],
+    }
+    resp_inf = client.post("/m5/", data={"action": "resoudre", **donnees_saturees})
+    assert resp_inf.status_code == 200
+    html_inf = resp_inf.get_data(as_text=True)
+    assert "infaisable" in html_inf.lower()
+    assert "corriger_plus_salle" in html_inf
+    assert "corriger_plus_sup" in html_inf
+
+    # Correction rapide +1 h sup -> devient optimal (1 salle 8h-11h + 1h sup = 240 min = 120 + 120)
+    resp_fix = client.post("/m5/", data={"action": "corriger_plus_sup", **donnees_saturees})
+    assert resp_fix.status_code == 200
+    html_fix = resp_fix.get_data(as_text=True)
+    assert "Correction rapide appliquée" in html_fix
+    assert "plotly-graph-div" in html_fix
+
+
+def test_m5_lisibilite_gantt_indispos_kpis_et_historique():
+    """Vérifie la vue Gantt chirurgiens & indispos hachurées, la nav collante, les KPIs contextuels et le snapshot."""
+    client = create_app().test_client()
+
+    resp = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "priorite",
+            "coloration_gantt": "planning_chirurgiens",
+        },
+    )
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+
+    # B1 : barre de navigation collante dans les résultats
+    assert "m5-results-nav" in html
+    assert "#res-gantt" in html
+    assert "#res-comparaison" in html
+    assert "#res-historique" in html
+
+    # B2 : vue Gantt par chirurgien avec blocs d'indisponibilité hachurés
+    assert "Planning par chirurgien" in html
+    assert "Indisponible" in html
+    assert "plotly-graph-div" in html
+
+    # B3 : snapshot JSON embarqué pour l'historique localStorage
+    assert 'id="m5-scenario-courant"' in html
+
+    # B4 : sous-titres contextuels sous les KPIs
+    assert "Optimum prouvé par Gurobi" in html
+    assert "meilleur que l" in html
+    assert "avant la fermeture" in html
+    assert "Aucun dépassement" in html
+
+    # Bloc C : mode sombre, glossaire, accessibilité ARIA, responsive et impression
+    assert 'id="m5-theme-toggle"' in html
+    assert "m5-glossaire" in html
+    assert 'role="tabpanel"' in html
+    assert "m5-table-responsive" in html
+    assert "@media print" in html
+    assert "window.print()" in html
