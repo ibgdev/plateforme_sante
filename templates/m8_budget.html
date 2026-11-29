@@ -2,21 +2,711 @@
 
 {% block title %}M8 — Budget et achats de médicaments{% endblock %}
 
+{% macro nombre(v, d=2) -%}
+{%- if v is none or v == "" -%}—{%- else -%}{{ "{:,.{}f}".format(v|float, d).replace(",", " ") }}{%- endif -%}
+{%- endmacro %}
+
+{% macro champ(cle, libelle, aide="", step="any", min="0", placeholder="") -%}
+<div class="m8-field">
+    <label for="{{ cle }}">{{ libelle }}</label>
+    <input id="{{ cle }}" name="{{ cle }}" type="number" min="{{ min }}" step="{{ step }}"
+           value="{{ etat[cle] if etat[cle] is not none else '' }}" placeholder="{{ placeholder }}">
+    {% if aide %}<small>{{ aide }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro choix(nom, options, valeur) -%}
+<select name="{{ nom }}">
+    {% for cle, libelle in options.items() %}
+    <option value="{{ cle }}" {% if (valeur|string) == cle %}selected{% endif %}>{{ libelle }}</option>
+    {% endfor %}
+</select>
+{%- endmacro %}
+
+{% block extra_css %}
+<style>
+    /* --- Mise en page générale --- */
+    .m8 { --m8-bleu: #155e75; --m8-bord: #dbe3ea; --m8-gris: #64748b; }
+    .m8-intro { margin-bottom: 1.25rem; color: #475569; max-width: 80ch; }
+    .m8-form { display: grid; gap: 1rem; }
+    .m8-card { padding: 1.1rem; background: #fff; border: 1px solid var(--m8-bord); border-radius: 10px; margin-bottom: 1rem; min-width: 0; }
+    .m8-card > h2 { margin-bottom: .75rem; font-size: 1.15rem; }
+    .m8-card h3 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    .m8-groupes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 1rem; }
+    .m8-groupe { border: 1px solid #e2e8f0; border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; align-content: start; }
+    .m8-groupe h3 { margin: 0; font-size: .95rem; color: var(--m8-bleu); }
+    .m8-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; }
+    .m8-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+    .m8-field label { font-weight: 650; font-size: .88rem; }
+    .m8-field small { color: var(--m8-gris); font-size: .78rem; }
+    .m8-field input, .m8-field select { width: 100%; padding: .45rem; border: 1px solid #cbd5e1; border-radius: 5px; font: inherit; }
+    .m8-semaines { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; }
+    .m8-check { display: flex; gap: .5rem; align-items: center; font-weight: 650; font-size: .88rem; }
+    .m8-help { color: var(--m8-gris); font-size: .85rem; margin: .35rem 0 .6rem; }
+    .m8-help li { margin-left: 1.1rem; }
+
+    /* --- Blocs repliables --- */
+    details.m8-bloc { border-top: 1px solid #e2e8f0; padding-top: .3rem; margin-top: .6rem; }
+    details.m8-bloc > summary { cursor: pointer; font-weight: 700; font-size: 1rem; padding: .45rem 0; color: #0f172a;
+                                list-style: none; display: flex; align-items: center; gap: .5rem; }
+    details.m8-bloc > summary::-webkit-details-marker { display: none; }
+    details.m8-bloc > summary::before { content: "▸"; color: var(--m8-bleu); transition: transform .15s; }
+    details.m8-bloc[open] > summary::before { transform: rotate(90deg); }
+    .m8-compte { font-weight: 500; font-size: .82rem; color: var(--m8-gris); }
+
+    /* --- Tableaux : défilement horizontal, première colonne fixe --- */
+    .m8-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #e2e8f0; border-radius: 6px; }
+    .m8-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    .m8-table th, .m8-table td { border-bottom: 1px solid #e2e8f0; padding: .35rem .45rem; text-align: right;
+                                 white-space: nowrap; font-variant-numeric: tabular-nums; background: #fff; }
+    .m8-table th { background: #f1f5f9; text-align: center; font-size: .78rem; position: sticky; top: 0; z-index: 2; }
+    .m8-table th:first-child, .m8-table td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 #e2e8f0; }
+    .m8-table th:first-child { z-index: 3; }
+    .m8-table tbody tr:hover td { background: #f8fafc; }
+    .m8-table td.m8-texte { text-align: left; }
+    .m8-table input, .m8-table select { width: 100%; min-width: 4.2rem; padding: .25rem; border: 1px solid #cbd5e1; border-radius: 4px; font: inherit; }
+    .m8-table input.m8-large { min-width: 13rem; }
+    .m8-table input.m8-moyen { min-width: 8rem; }
+    /* Conditions avancées des devis : masquées par défaut, toujours envoyées au modèle. */
+    .m8-table .m8-av { display: none; }
+    .m8-avance-visible .m8-table .m8-av { display: table-cell; }
+
+    /* --- Boutons --- */
+    .m8-button { cursor: pointer; border: 0; border-radius: 5px; padding: .55rem .9rem; font: inherit; font-weight: 650; }
+    .m8-button-add { color: #075985; background: #e0f2fe; margin-top: .5rem; }
+    .m8-button-remove { color: #991b1b; background: #fee2e2; padding: .25rem .55rem; }
+    .m8-button-run { color: #fff; background: var(--m8-bleu); padding: .75rem 1.6rem; }
+    .m8-button-reset { color: #334155; background: #e2e8f0; }
+    .m8-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+    .m8-barre-outils { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
+
+    /* --- Messages et indicateurs --- */
+    .m8-error { padding: .75rem; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626; margin-bottom: 1rem; }
+    .m8-warning { padding: .75rem; background: #fffbeb; color: #92400e; border-left: 4px solid #f59e0b; margin: .75rem 0; }
+    .m8-warning li, .m8-error li { margin-left: 1.1rem; }
+    .m8-status { display: inline-block; border-radius: 999px; padding: .2rem .65rem; background: #dcfce7; color: #166534; font-weight: 700; font-size: .9rem; }
+    .m8-status-faisable { background: #fef3c7; color: #92400e; }
+    .m8-status-infaisable { background: #fee2e2; color: #991b1b; }
+    .m8-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .75rem; margin: .75rem 0; }
+    .m8-metric { padding: .7rem 1rem; background: #f8fafc; border-radius: 7px; border: 1px solid #e2e8f0; min-width: 0; }
+    .m8-metric span { display: block; color: var(--m8-gris); font-size: .8rem; }
+    .m8-metric strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .m8-metric-principal { background: #ecfeff; border-color: #a5f3fc; }
+    .m8-jauge { height: 8px; background: #e2e8f0; border-radius: 999px; margin-top: .4rem; overflow: hidden; }
+    .m8-jauge div { height: 100%; background: var(--m8-bleu); }
+    .m8-jauge div.m8-plein { background: #b45309; }
+    .m8-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 1rem; }
+    .m8-chart { min-height: 360px; min-width: 0; }
+    .m8-sature { color: #b45309; font-weight: 650; }
+    .m8-ok { color: #166534; font-weight: 650; }
+    .m8-ko { color: #991b1b; font-weight: 650; }
+    .m8-badge { display: inline-block; padding: .05rem .4rem; border-radius: 4px; font-size: .75rem; font-weight: 650; }
+    .m8-badge-princeps { background: #e0e7ff; color: #3730a3; }
+    .m8-badge-generique { background: #dcfce7; color: #166534; }
+    .m8-badge-biosimilaire { background: #fef3c7; color: #92400e; }
+
+    /* --- Petits écrans --- */
+    @media (max-width: 640px) {
+        .m8 h1 { font-size: 1.35rem; }
+        .m8-card { padding: .8rem; border-radius: 8px; }
+        .m8-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .m8-metric { padding: .55rem .7rem; }
+        .m8-metric strong { font-size: 1rem; }
+        .m8-actions .m8-button, .m8-button-add { width: 100%; }
+        .m8-table { font-size: .78rem; }
+        .m8-chart { min-height: 300px; }
+        .m8-semaines { gap: .2rem; }
+        .m8-semaines input { padding: .35rem .2rem; text-align: center; }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
+<div class="m8">
 <h1>M8 — Budget et achats de médicaments</h1>
+<p class="m8-intro">Aide à l'attribution des lots d'un appel d'offres : pour chaque lot (molécule, dosage, forme),
+    le modèle choisit le ou les titulaires (marque et fournisseur) et les volumes attribués sur la durée du marché,
+    au coût réel minimal, en respectant les règles de substitution, la sécurité d'approvisionnement, le stockage et le budget.</p>
 
-<section class="module-zone">
-    <h2>1. Entrées</h2>
-    <p>TODO (Responsable M8) : prix, capacités fournisseurs, demande, budget B, ajout médicament / fournisseur.</p>
-</section>
+{% if erreur %}<p class="m8-error" role="alert">{{ erreur }}</p>{% endif %}
 
-<section class="module-zone">
-    <h2>2. Résolution</h2>
-    <p>TODO (Responsable M8) : bouton Résoudre appelant <code>modules.m8_budget.solve</code>.</p>
-</section>
+<form class="m8-form" method="post" enctype="multipart/form-data" action="{{ url_for('m8.page_m8') }}" autocomplete="off">
+    <section class="m8-card">
+        <h2>1. Paramètres du marché</h2>
+        <div class="m8-groupes">
+            <div class="m8-groupe">
+                <h3>Objectif et budget</h3>
+                <input type="hidden" name="mode" value="automatique">
+                <p class="m8-help" style="margin:0">L'outil couvre tout le besoin au coût minimal. Si le budget ou les
+                    capacités ne le permettent pas, il recherche automatiquement la meilleure couverture possible.</p>
+                {{ champ("budget_max", "Budget du marché", "Vide = sans limite", placeholder="Illimité") }}
+                <div class="m8-field">
+                    <label>Taux de service minimal (%) par priorité 1 → 5</label>
+                    <div class="m8-semaines">
+                        {% for k in range(1, 6) %}
+                        <input name="taux_service_p{{ k }}" type="number" min="0" max="100" step="1" title="Priorité {{ k }}"
+                               value="{{ etat['taux_service_p%d'|format(k)] }}" aria-label="Taux de service minimal, priorité {{ k }}">
+                        {% endfor %}
+                    </div>
+                    <small>Si le budget ne suffit pas : part minimale du besoin couverte pour chaque lot</small>
+                </div>
+            </div>
+            <div class="m8-groupe">
+                <h3>Demande</h3>
+                {{ champ("facteur_demande", "Facteur de scénario", "1 = normal, 1.3 = épidémie…", step="0.05") }}
+                {{ champ("nb_patients_hospitalises", "Patients hospitalisés (sortie M7)", "Demande × patients / " ~ nb_patients_reference, step="1", placeholder="Optionnel") }}
+                <div class="m8-field">
+                    <label>Stock de sécurité (semaines) par priorité 1 → 5</label>
+                    <div class="m8-semaines">
+                        {% for k in range(1, 6) %}
+                        <input name="semaines_securite_p{{ k }}" type="number" min="0" step="0.5" title="Priorité {{ k }}"
+                               value="{{ etat['semaines_securite_p%d'|format(k)] }}" aria-label="Priorité {{ k }}">
+                        {% endfor %}
+                    </div>
+                    <small>Semaines de consommation gardées en réserve par l'hôpital</small>
+                </div>
+            </div>
+            <div class="m8-groupe">
+                <h3>Attribution et sécurité</h3>
+                {{ champ("nb_max_titulaires_lot", "Titulaires max. par lot (défaut)", "Pour les lots sans valeur propre ; 1 = mono-attributaire", step="1", min="1", placeholder="Aucune limite") }}
+                {{ champ("part_max_fournisseur", "Part max. d'un fournisseur (lots multi-attributaires, %)", "Garde un second titulaire actif", step="1", min="1") }}
+                {{ champ("marge_capacite", "Marge de capacité des lots critiques (%)", "Capacité exigée des titulaires au-delà du besoin", step="5") }}
+                {{ champ("priorite_min_marge", "Lot critique à partir de la priorité", step="1", min="1") }}
+            </div>
+            <div class="m8-groupe">
+                <h3>Logistique et calcul</h3>
+                {{ champ("capacite_stockage", "Stockage ambiant (L)", placeholder="Illimité") }}
+                {{ champ("capacite_froid", "Stockage réfrigéré 2–8 °C (L)", placeholder="Illimité") }}
+                {{ champ("capacite_congelation", "Stockage congelé (L)", placeholder="Illimité") }}
+                <label class="m8-check"><input type="checkbox" name="courbe_budget" {% if etat.courbe_budget %}checked{% endif %}>
+                    Courbe budget → couverture</label>
+            </div>
+        </div>
+    </section>
 
-<section class="module-zone">
-    <h2>3. Résultats</h2>
-    <p>TODO (Responsable M8) : quantités par fournisseur, coût total, budget consommé, graphiques en barres, prix duals.</p>
+    <section class="m8-card m8-avance-zone">
+        <h2>2. Données de l'appel d'offres</h2>
+        <div class="m8-barre-outils">
+            <p class="m8-help" style="margin:0">Modifiez les tableaux, ajoutez des lignes ou importez un CSV.</p>
+            <label class="m8-check"><input type="checkbox" id="m8-avance" onchange="m8Avance(this.checked)">
+                Afficher les conditions avancées</label>
+        </div>
+
+        <details class="m8-bloc">
+            <summary>Lots de l'appel d'offres <span class="m8-compte">({{ etat.medicaments|length }} lots)</span></summary>
+            <div class="m8-scroll">
+                <table class="m8-table">
+                    <thead><tr><th>Id</th><th>Lot (molécule, dosage, forme)</th><th>Demande</th><th>Priorité</th>
+                        <th>Conservation</th><th>Règle de substitution</th><th>Marque de référence</th><th>Part réf. %</th>
+                        <th title="1 = mono-attributaire ; 2 ou plus = multi-attributaire (la part max. par fournisseur s'applique) ; vide = valeur par défaut">Titulaires max.</th>
+                        <th title="Durée de validité restante à la livraison, en jours (vaccins, produits périssables). Le stock à l'arrivée d'une livraison doit être consommé avant cette durée. Vide = non périssable sur la durée du marché">Durée de conservation (j)</th>
+                        <th title="Prix d'un achat d'urgence hors marché (historique de la pharmacie, tarif grossiste). Vide = l'offre la plus chère reçue sur le lot. Risque = (1 − fiabilité) × (prix de dépannage − prix payé) × quantité">Prix de dépannage</th>
+                        <th class="m8-av">Stock initial</th><th class="m8-av">Volume (L)</th>
+                        <th class="m8-av" title="Vaccins : doses par personne">Doses / pers.</th><th class="m8-av" title="Vaccins : pertes de flacons multidoses">Perte %</th><th></th></tr></thead>
+                    <tbody id="m8-medicaments">
+                    {% for lot in etat.medicaments %}
+                        <tr>
+                            <td><input name="med_id[]" value="{{ lot.id }}" required></td>
+                            <td><input class="m8-large" name="med_nom[]" value="{{ lot.nom }}"></td>
+                            <td><input name="med_demande[]" type="number" min="0" step="any" value="{{ lot.demande }}" required></td>
+                            <td><input name="med_priorite[]" type="number" min="0.1" step="any" value="{{ lot.priorite or 1 }}"></td>
+                            <td>{{ choix("med_conservation[]", {"ambiante": "Ambiante", "froid": "Froid 2–8 °C", "congele": "Congelé"}, lot.conservation or "ambiante") }}</td>
+                            <td>{{ choix("med_regle_substitution[]", libelles_regles, lot.regle_substitution or "libre") }}</td>
+                            <td><input class="m8-moyen" name="med_marque_reference[]" value="{{ lot.marque_reference or '' }}"></td>
+                            <td><input name="med_part_reference[]" type="number" min="0" max="100" step="any" value="{{ lot.part_reference or 0 }}"></td>
+                            <td><input name="med_nb_max_titulaires[]" type="number" min="1" step="1" value="{{ lot.nb_max_titulaires or '' }}" placeholder="Défaut" aria-label="Titulaires max."></td>
+                            <td><input name="med_duree_conservation[]" type="number" min="1" step="1" value="{{ lot.duree_conservation if lot.duree_conservation is not none else '' }}" placeholder="—" aria-label="Durée de conservation"></td>
+                            <td><input name="med_prix_depannage[]" type="number" min="0" step="any" value="{{ lot.prix_depannage if lot.prix_depannage is not none else '' }}" placeholder="Offre max." aria-label="Prix de dépannage"></td>
+                            <td class="m8-av"><input name="med_stock_initial[]" type="number" min="0" step="any" value="{{ lot.stock_initial or 0 }}"></td>
+                            <td class="m8-av"><input name="med_volume_unitaire[]" type="number" min="0" step="any" value="{{ lot.volume_unitaire or 0 }}"></td>
+                            <td class="m8-av"><input name="med_doses_par_personne[]" type="number" min="0.01" step="any" value="{{ lot.doses_par_personne or 1 }}"></td>
+                            <td class="m8-av"><input name="med_taux_perte[]" type="number" min="0" step="any" value="{{ lot.taux_perte or 0 }}"></td>
+                            <td><button type="button" class="m8-button m8-button-remove" onclick="m8Supprimer(this)" aria-label="Supprimer">✕</button></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="m8-button m8-button-add" onclick="m8Ajouter('m8-medicaments')">+ Ajouter un lot</button>
+            <p class="m8-help">Besoin net = demande + stock de sécurité − stock initial. Règles : <strong>Libre</strong> = toute marque ;
+                <strong>Part minimale</strong> = au moins « Part réf. % » sur la marque de référence ; <strong>Marque imposée</strong> = seule la marque de référence.
+                Pour un vaccin, la demande est un nombre de personnes (conditions avancées : doses par personne, perte).</p>
+        </details>
+
+        <details class="m8-bloc">
+            <summary>Conditions des fournisseurs <span class="m8-compte">({{ etat.conditions_fournisseurs|length }} fournisseurs)</span></summary>
+            <div class="m8-scroll">
+                <table class="m8-table">
+                    <thead><tr><th>Fournisseur</th><th>Nom</th><th title="Taux de service mesuré (livraisons complètes et à l'heure)">Fiabilité %</th>
+                        <th title="Montant(s) d'achat à atteindre, paliers séparés par / (ex. 30000/60000)">Seuils remise</th>
+                        <th title="Taux de chaque palier (ex. 2/5) : le palier le plus élevé atteint s'applique à tout le montant">Remise %</th>
+                        <th title="Nombre de lots à obtenir, paliers séparés par / (ex. 2/4)">Remise lots : nb</th>
+                        <th title="Taux de chaque palier (ex. 1.5/3)">Remise lots %</th><th></th></tr></thead>
+                    <tbody id="m8-conditions">
+                    {% for c in (etat.conditions_fournisseurs or [{}]) %}
+                        <tr>
+                            <td><input name="frn_id[]" value="{{ c.id or '' }}"></td>
+                            <td><input class="m8-moyen" name="frn_nom[]" value="{{ c.nom or '' }}"></td>
+                            <td><input name="frn_fiabilite[]" type="number" min="0" max="100" step="any" value="{{ c.fiabilite if c.fiabilite not in (none, '') else 100 }}"></td>
+                            <td><input class="m8-moyen" name="frn_seuil_remise[]" value="{{ c.seuil_remise if c.seuil_remise is not none else '' }}" placeholder="ex. 30000/60000"></td>
+                            <td><input class="m8-moyen" name="frn_remise_pct[]" value="{{ c.remise_pct if c.remise_pct is not none else '' }}" placeholder="ex. 2/5"></td>
+                            <td><input name="frn_remise_lots_min[]" value="{{ c.remise_lots_min if c.remise_lots_min is not none else '' }}" placeholder="ex. 2/4"></td>
+                            <td><input name="frn_remise_lots_pct[]" value="{{ c.remise_lots_pct if c.remise_lots_pct is not none else '' }}" placeholder="ex. 1.5/3"></td>
+                            <td><button type="button" class="m8-button m8-button-remove" onclick="m8Vider(this)" aria-label="Supprimer">✕</button></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="m8-button m8-button-add" onclick="m8Ajouter('m8-conditions')">+ Ajouter un fournisseur</button>
+            <p class="m8-help">Conditions générales du devis, saisies une fois par fournisseur : fiabilité mesurée et remises par paliers
+                (le palier le plus élevé atteint s'applique à tout le montant). Case vide = condition absente.</p>
+        </details>
+
+        <details class="m8-bloc">
+            <summary>Offres reçues <span class="m8-compte">({{ etat.fournisseurs|length }} offres)</span></summary>
+            <div class="m8-scroll">
+                <table class="m8-table">
+                    <thead><tr><th>Fournisseur</th><th>Lot</th><th>Marque</th><th>Type</th><th>Prix</th><th>Capacité / an</th>
+                        <th title="Fréquences acceptées par le fournisseur, ex. 52/26/12">Livraisons / an</th>
+                        <th class="m8-av" title="Prix dégressif : dès que la quantité PAR LIVRAISON atteint ce seuil, tout est payé au prix du palier">Palier 2 : qté / livraison</th><th class="m8-av">Palier 2 : prix</th>
+                        <th class="m8-av">Palier 3 : qté / livraison</th><th class="m8-av">Palier 3 : prix</th>
+                        <th class="m8-av">Min. par livraison</th><th class="m8-av">Conditionnement</th><th class="m8-av">Délai (j)</th>
+                        <th class="m8-av" title="Quantité minimale annoncée par le fournisseur pour que ce lot compte dans ses remises multi-lots ; vide = être titulaire du lot">Qté min. remise</th>
+<th></th></tr></thead>
+                    <tbody id="m8-fournisseurs">
+                    {% for off in etat.fournisseurs %}
+                        <tr>
+                            <td><input name="off_id[]" value="{{ off.id }}" required></td>
+                            <td><input name="off_medicament_id[]" value="{{ off.medicament_id }}" required></td>
+                            <td><input class="m8-moyen" name="off_marque[]" value="{{ off.marque or '' }}"></td>
+                            <td>{{ choix("off_type[]", types_produits, off.type or "princeps") }}</td>
+                            <td><input name="off_prix[]" type="number" min="0" step="any" value="{{ off.prix }}" required></td>
+                            <td><input name="off_capacite[]" type="number" min="0" step="any" value="{{ off.capacite }}" required></td>
+                            <td><input name="off_frequences[]" value="{{ off.frequences or '' }}" placeholder="ex. 52/12"></td>
+                            {% for numero in [2, 3] %}
+                            {% set qte_palier = off['palier' ~ numero ~ '_qte'] %}{% set prix_palier = off['palier' ~ numero ~ '_prix'] %}
+                            <td class="m8-av"><input name="off_palier{{ numero }}_qte[]" type="number" min="0" step="any" value="{{ qte_palier if qte_palier is not none else '' }}"></td>
+                            <td class="m8-av"><input name="off_palier{{ numero }}_prix[]" type="number" min="0" step="any" value="{{ prix_palier if prix_palier is not none else '' }}"></td>
+                            {% endfor %}
+                            <td class="m8-av"><input name="off_minimum_commande[]" type="number" min="0" step="any" value="{{ off.minimum_commande or 0 }}"></td>
+                            <td class="m8-av"><input name="off_lot[]" type="number" min="1" step="any" value="{{ off.lot or 1 }}"></td>
+                            <td class="m8-av"><input name="off_delai[]" type="number" min="0" step="any" value="{{ off.delai or 0 }}"></td>
+                            
+                            <td class="m8-av"><input name="off_qte_min_remise[]" type="number" min="0" step="any" value="{{ off.qte_min_remise if off.qte_min_remise is not none else '' }}" placeholder="Titulaire"></td>
+                            <td><button type="button" class="m8-button m8-button-remove" onclick="m8Supprimer(this)" aria-label="Supprimer">✕</button></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="m8-button m8-button-add" onclick="m8Ajouter('m8-fournisseurs')">+ Ajouter une offre</button>
+            <p class="m8-help">Une ligne = le devis d'un fournisseur pour un lot. Le prix inclut la livraison ; la capacité est annuelle.
+                <strong>Livraisons / an</strong> : fréquences acceptées (ex. 52/26/12). L'outil choisit la fréquence : livrer moins souvent
+                augmente la quantité par livraison, ce qui peut atteindre un <strong>palier de prix</strong>, mais demande plus de place.
+                Les conditions avancées sont toujours prises en compte, même masquées. Case vide = condition absente du devis.</p>
+        </details>
+
+        <details class="m8-bloc">
+            <summary>Remises groupées <span class="m8-compte">({{ etat.remises_groupees|length }})</span></summary>
+            <div class="m8-scroll" style="max-width:640px">
+                <table class="m8-table">
+                    <thead><tr><th>Fournisseur</th><th>Lots du groupe (ex. L03+L04)</th><th>Remise %</th><th></th></tr></thead>
+                    <tbody id="m8-groupes">
+                    {% for g in (etat.remises_groupees or [{}]) %}
+                        <tr>
+                            <td><input name="grp_id[]" value="{{ g.id or '' }}"></td>
+                            <td><input class="m8-moyen" name="grp_lots[]" value="{{ g.lots or '' }}"></td>
+                            <td><input name="grp_remise_pct[]" type="number" min="0" max="99" step="any" value="{{ g.remise_pct if g.remise_pct is not none else '' }}"></td>
+                            <td><button type="button" class="m8-button m8-button-remove" onclick="m8Vider(this)" aria-label="Supprimer">✕</button></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="m8-button m8-button-add" onclick="m8Ajouter('m8-groupes')">+ Ajouter une remise groupée</button>
+            <p class="m8-help">La remise s'applique au montant des lots du groupe si le fournisseur obtient <em>tous</em> ces lots.</p>
+        </details>
+
+        <details class="m8-bloc">
+            <summary>Import CSV <span class="m8-compte">(remplace le tableau correspondant)</span></summary>
+            <div class="m8-grid">
+                <div class="m8-field">
+                    <label for="csv_medicaments">medicaments.csv (lots)</label>
+                    <input id="csv_medicaments" name="csv_medicaments" type="file" accept=".csv,text/csv">
+                    <small>id, nom, demande [, priorite, stock_initial, volume_unitaire, conservation, regle_substitution, marque_reference, part_reference, doses_par_personne, taux_perte, nb_max_titulaires, duree_conservation, prix_depannage]</small>
+                </div>
+                <div class="m8-field">
+                    <label for="csv_fournisseurs">fournisseurs.csv (offres)</label>
+                    <input id="csv_fournisseurs" name="csv_fournisseurs" type="file" accept=".csv,text/csv">
+                    <small>id, medicament_id, prix, capacite [, frequences, marque, type, palier2_qte, palier2_prix, palier3_qte, palier3_prix, minimum_commande, lot, delai, qte_min_remise]</small>
+                </div>
+                <div class="m8-field">
+                    <label for="csv_conditions">conditions_fournisseurs.csv</label>
+                    <input id="csv_conditions" name="csv_conditions" type="file" accept=".csv,text/csv">
+                    <small>id [, nom, fiabilite, seuil_remise, remise_pct, remise_lots_min, remise_lots_pct]</small>
+                </div>
+                <div class="m8-field">
+                    <label for="csv_remises">remises_groupees.csv</label>
+                    <input id="csv_remises" name="csv_remises" type="file" accept=".csv,text/csv">
+                    <small>id, lots, remise_pct</small>
+                </div>
+            </div>
+        </details>
+    </section>
+
+    <div class="m8-actions">
+        <button type="submit" name="action" value="resoudre" class="m8-button m8-button-run">Résoudre</button>
+        <button type="submit" name="action" value="reinitialiser" class="m8-button m8-button-reset" formnovalidate>Données par défaut</button>
+    </div>
+</form>
+
+{% if resultat %}
+{% set sol = resultat.solution %}
+{% set cout_mode = sol.mode == 'cout_minimal' %}
+<section class="m8-card" id="resultats" style="margin-top:1rem">
+    <h2>3. Résultats — {{ libelles_modes[sol.mode] }}
+        <span class="m8-status m8-status-{{ resultat.statut }}">{{ resultat.statut }}</span></h2>
+
+    {% if sol.mode_automatique and sol.mode_automatique.mode_retenu == 'demande_maximale' %}
+        <div class="m8-warning"><strong>Tout le besoin ne peut pas être couvert.</strong> {{ sol.mode_automatique.raison }}
+            L'outil a donc maximisé la couverture pondérée par la priorité{% if sol.couts %}, puis minimisé le coût{% endif %}.
+            {% if sol.mode_automatique.diagnostic_cout %}<ul>{% for ligne in sol.mode_automatique.diagnostic_cout %}<li>{{ ligne }}</li>{% endfor %}</ul>{% endif %}</div>
+        {% if sol.message and sol.couts %}<p class="m8-help">{{ sol.message.replace(sol.mode_automatique.raison, '').strip() }}</p>{% endif %}
+        {% if not sol.couts and sol.message %}<p class="m8-warning">{{ sol.message }}</p>{% endif %}
+    {% elif sol.message %}<p class="m8-warning">{{ sol.message }}</p>{% endif %}
+    {% if sol.diagnostic %}
+        <ul class="m8-warning">{% for ligne in sol.diagnostic %}<li>{{ ligne }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if sol.remarques %}
+        <ul class="m8-help">{% for ligne in sol.remarques %}<li>ℹ️ {{ ligne }}</li>{% endfor %}</ul>
+    {% endif %}
+
+    {% if sol.couts %}
+    <div class="m8-metrics">
+        {% if cout_mode %}
+            <div class="m8-metric m8-metric-principal"><span>Coût réel + risque (objectif)</span><strong>{{ nombre(resultat.objectif) }}</strong></div>
+        {% else %}
+            <div class="m8-metric m8-metric-principal"><span>Couverture pondérée (objectif)</span><strong>{{ nombre(resultat.objectif, 2) }} %</strong></div>
+        {% endif %}
+        <div class="m8-metric"><span>Coût réel payé</span><strong>{{ nombre(sol.couts.total) }}</strong>
+            <span>achats {{ nombre(sol.couts.achats_bruts, 0) }} − remises {{ nombre(sol.couts.remises, 0) }}</span></div>
+        <div class="m8-metric"><span>Coût espéré des ruptures</span><strong>{{ nombre(sol.couts.risque) }}</strong></div>
+        <div class="m8-metric"><span>Budget consommé</span>
+            <strong>{{ nombre(sol.budget.consomme, 0) }}{% if sol.budget.max is not none %} / {{ nombre(sol.budget.max, 0) }}{% endif %}</strong>
+            {% if sol.budget.taux is not none %}
+                <div class="m8-jauge"><div class="{{ 'm8-plein' if sol.budget.taux > 99 }}" style="width: {{ [sol.budget.taux, 100]|min }}%"></div></div>
+            {% endif %}
+        </div>
+        <div class="m8-metric"><span>Besoin net couvert</span>
+            <strong>{{ nombre(100 * sol.quantite_servie / sol.besoin_total if sol.besoin_total else 100, 1) }} %</strong></div>
+        <div class="m8-metric"><span>Génériques / biosimilaires</span><strong>{{ nombre(sol.indicateurs.part_generiques, 1) }} %</strong></div>
+        {% if sol.budget.prix_dual is not none %}
+        {% set valeur_budget = (-1000 if cout_mode else 1000) * sol.budget.prix_dual %}
+        <div class="m8-metric"><span>Valeur de 1 000 de budget en plus</span>
+            {% if valeur_budget|abs < 0.005 %}<strong>0</strong><span>budget non limitant</span>
+            {% elif cout_mode %}<strong>{{ nombre(valeur_budget) }}</strong>
+            {% else %}<strong>+{{ nombre(valeur_budget, 2) }} pts</strong><span>de couverture pondérée</span>{% endif %}</div>
+        {% endif %}
+        <div class="m8-metric"><span>Fournisseurs retenus</span><strong>{{ sol.par_fournisseur|length }}</strong></div>
+        <div class="m8-metric"><span>Modèle {{ sol.indicateurs.type }} · {{ resultat.temps }} s</span>
+            <strong style="font-size:.88rem">{{ sol.indicateurs.variables }} var. ({{ sol.indicateurs.binaires }} bin., {{ sol.indicateurs.entieres }} ent.) · {{ sol.indicateurs.contraintes }} contr.</strong>
+            <span>écart à l'optimum : {{ sol.indicateurs.ecart_mip }} %</span></div>
+    </div>
+    {% if sol.verification %}<ul class="m8-error">{% for v in sol.verification %}<li>{{ v }}</li>{% endfor %}</ul>{% endif %}
+    {% endif %}
+
+    {% if graphiques %}
+    <div class="m8-charts">
+        <div id="m8-graph-quantites" class="m8-chart"></div>
+        <div id="m8-graph-fournisseurs" class="m8-chart"></div>
+        <div id="m8-graph-couverture" class="m8-chart"></div>
+    </div>
+    {% endif %}
+
+    {% if sol.achats %}
+    <details class="m8-bloc" open>
+        <summary>Attribution des lots <span class="m8-compte">({{ sol.achats|length }} attributions)</span></summary>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Lot</th><th>Titulaire</th><th>Marque</th><th>Quantité / an</th>
+                    <th>Livraisons / an</th><th>Qté / livraison</th><th title="Commander quand le stock descend sous ce niveau">Point de commande</th>
+                    <th>Prix appliqué</th><th>Montant</th><th>Risque</th></tr></thead>
+                <tbody>
+                {% for a in sol.achats %}
+                    <tr><td class="m8-texte">{{ a.medicament_id }} — {{ a.medicament }}</td><td class="m8-texte">{{ a.fournisseur_id }} — {{ a.fournisseur }}</td>
+                        <td class="m8-texte">{{ a.marque or '—' }} {% if a.type %}<span class="m8-badge m8-badge-{{ a.type }}">{{ types_produits.get(a.type, a.type) }}</span>{% endif %}
+                            {% if a.reference %}<span class="m8-badge" style="background:#f1f5f9">réf.</span>{% endif %}</td>
+                        <td {% if a.sature %}class="m8-sature" title="Capacité annuelle saturée ({{ nombre(a.capacite, 0) }})"{% endif %}>{{ nombre(a.quantite, 0) }}</td>
+                        <td title="une livraison tous les {{ nombre(a.intervalle_jours, 0) }} jours">{{ a.frequence }}</td>
+                        <td>{{ nombre(a.quantite_livraison, 0) }}</td><td>{{ nombre(a.point_commande, 0) }}</td>
+                        <td>{{ nombre(a.prix) }}{% if a.nb_paliers > 1 %} <span class="m8-badge {{ 'm8-badge-generique' if a.palier > 1 else '' }}" title="Prix de base : {{ a.prix_base }}">palier {{ a.palier }}/{{ a.nb_paliers }}</span>{% endif %}</td>
+                        <td>{{ nombre(a.cout) }}</td><td>{{ nombre(a.risque) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+
+    <details class="m8-bloc">
+        <summary>Bilan par fournisseur <span class="m8-compte">(remises obtenues, coûts nets)</span></summary>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Fournisseur</th><th>Fiabilité</th><th>Lots attribués</th><th>Montant brut</th>
+                    <th>Remise montant</th><th>Remise nb lots</th><th>Remise groupée</th><th>Coût net</th><th>Risque</th></tr></thead>
+                <tbody>
+                {% for f in sol.par_fournisseur %}
+                    <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td><td>{{ f.fiabilite }} %</td>
+                        <td class="m8-texte">{{ f.lots_attribues|join(', ') or '—' }}</td><td>{{ nombre(f.montant_brut) }}</td>
+                        <td class="{{ 'm8-ok' if f.remise_volume > 0 }}">{{ nombre(f.remise_volume) }}</td>
+                        <td class="{{ 'm8-ok' if f.remise_lots > 0 }}">{{ nombre(f.remise_lots) }}</td>
+                        <td class="{{ 'm8-ok' if f.remise_groupee > 0 }}">{{ nombre(f.remise_groupee) }}</td>
+                        <td>{{ nombre(f.cout) }}</td><td>{{ nombre(f.risque) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if sol.remises_groupees %}
+        <p class="m8-help">Remises groupées :
+            {% for g in sol.remises_groupees %}<span class="{{ 'm8-ok' if g.obtenue else 'm8-ko' }}">{{ g.libelle }} — {{ 'obtenue' if g.obtenue else 'non retenue' }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+        {% endif %}
+    </details>
+    {% endif %}
+
+    <details class="m8-bloc">
+        <summary>Bilan par lot <span class="m8-compte">(couverture, règles, prix dual)</span></summary>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Lot</th><th>Règle</th><th>Part réf. (obtenue / min.)</th><th>Génériques</th><th>Titulaires</th>
+                    <th title="Stock de sécurité de l'hôpital">Sécurité (sem.)</th>
+                    <th title="Stock à l'arrivée d'une livraison : stock de sécurité + quantités livrées">Stock max</th>
+                    <th title="Capacité des titulaires attribués / capacité exigée (besoin + marge)">Capacité titulaires</th><th>Besoin net</th>
+                    <th>Attribué</th><th>Couverture</th><th>Coût</th><th>Prix moyen</th>
+                    <th title="{{ 'Coût d\'une unité de besoin en plus' if cout_mode else 'Points de couverture par unité de besoin en plus' }}">Prix dual</th></tr></thead>
+                <tbody>
+                {% for m in sol.par_medicament %}
+                    <tr><td class="m8-texte">{{ m.id }} — {{ m.nom }}</td><td class="m8-texte">{{ m.regle }}</td>
+                        <td>{% if m.part_reference is not none %}{{ m.part_reference }} %{% if m.part_reference_min %} / {{ m.part_reference_min }} %{% endif %}{% else %}—{% endif %}</td>
+                        <td>{% if m.part_generiques is not none %}{{ m.part_generiques }} %{% else %}—{% endif %}</td>
+                        <td>{{ m.titulaires }}{% if m.titulaires_max %} / {{ m.titulaires_max }}{% endif %}</td>
+                        <td>{{ nombre(m.semaines_securite, 1) }}</td><td>{{ nombre(m.stock_max, 0) }}</td>
+                        {% set capacite_titulaires = m.capacite_titulaires|default(0) %}
+                        <td>{% if m.capacite_requise %}<span class="{{ 'm8-ok' if capacite_titulaires >= m.capacite_requise - 0.01 else 'm8-ko' }}">{{ nombre(capacite_titulaires, 0) }} / {{ nombre(m.capacite_requise, 0) }}</span>{% else %}{{ nombre(capacite_titulaires, 0) }}{% endif %}</td>
+                        <td>{{ nombre(m.besoin, 0) }}</td><td>{{ nombre(m.quantite, 0) }}</td>
+                        <td class="{{ 'm8-ok' if m.satisfaction >= 99.9 else 'm8-ko' }}"
+                            {% if m.service_min %}title="Plancher garanti : {{ m.service_min }} %"{% endif %}>{{ m.satisfaction }} %{% if m.satisfaction < 99.9 and m.service_min %} <small>(min. {{ m.service_min }} %)</small>{% endif %}</td>
+                        <td>{{ nombre(m.cout) }}</td><td>{{ nombre(m.prix_moyen, 3) }}</td><td>{{ nombre(m.prix_dual, 4) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+
+    {% if sol.stockage %}
+    <details class="m8-bloc">
+        <summary>Stockage <span class="m8-compte">(stock maximal, à l'arrivée des livraisons)</span></summary>
+        <p class="m8-help">Une zone peut limiter la solution sans être pleine : elle interdit alors les grosses livraisons qui
+            donneraient un meilleur prix. Le « prix de la place » est le gain obtenu si cette seule zone était illimitée. Deux contraintes peuvent aussi bloquer
+            ensemble (place et durée de conservation) : agrandir l'une seule ne rapporte alors rien.</p>
+        <div class="m8-metrics">
+            {% for s in sol.stockage %}
+            <div class="m8-metric"><span>{{ s.libelle }}</span>
+                <strong>{{ nombre(s.volume, 1) }} L{% if s.capacite %} / {{ nombre(s.capacite, 0) }} L{% endif %}</strong>
+                {% if s.taux is not none %}<div class="m8-jauge"><div class="{{ 'm8-plein' if s.taux > 99 or s.limitante }}" style="width: {{ [s.taux, 100]|min }}%"></div></div>{% endif %}
+                {% if s.limitante %}<span class="m8-ko">Limitante : plus de place ferait gagner {{ nombre(s.prix_place) }}</span>
+                {% elif s.prix_place is not none %}<span>Aucun gain si seule cette zone est agrandie</span>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </details>
+    {% endif %}
+
+    {% if courbe %}
+    <details class="m8-bloc" open>
+        <summary>Courbe budget → couverture</summary>
+        <p class="m8-help">Couvrir 100 % du besoin coûte au minimum <strong>{{ nombre(courbe.cout_couverture_totale) }}</strong>.
+            Pour chaque budget, l'outil résout le mode « demande maximale » avec les mêmes règles.</p>
+        <div class="m8-charts">
+            <div id="m8-graph-courbe" class="m8-chart"></div>
+            <div class="m8-scroll" style="align-self:start">
+                <table class="m8-table">
+                    <thead><tr><th>Budget</th><th>% du coût total</th><th>Couverture</th><th>Coût payé</th>
+                        <th>Lots non couverts à 100 %</th><th title="Points de couverture gagnés par 1 000 de budget en plus">+1 000 →</th></tr></thead>
+                    <tbody>
+                    {% for pt in courbe.points %}
+                        <tr><td>{{ nombre(pt.budget, 0) }}</td><td>{{ (100 * pt.ratio)|round|int }} %</td>
+                            {% if pt.couverture is none %}<td colspan="4" class="m8-ko m8-texte">Infaisable (taux de service minimal ou règles)</td>
+                            {% else %}<td>{{ nombre(pt.couverture, 1) }} %</td><td>{{ nombre(pt.cout, 0) }}</td>
+                            <td class="m8-texte">{{ pt.lots_incomplets|join(', ') or '—' }}</td><td>{{ nombre(pt.valeur_1000, 2) }} pts</td>{% endif %}</tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </details>
+    {% endif %}
+
+    {% if sol.comparaisons %}
+    <details class="m8-bloc" open>
+        <summary>Comparaison avec d'autres méthodes <span class="m8-compte">(même calcul de coût réel)</span></summary>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Méthode</th><th>{{ 'Coût réel + risque' if cout_mode else 'Couverture (%)' }}</th><th>Coût réel payé</th><th>Écart vs Gurobi</th>
+                    <th>Fournisseurs</th><th>Réalisable</th><th>Temps (s)</th></tr></thead>
+                <tbody>
+                    <tr><td class="m8-texte"><strong>Gurobi — modèle complet ({{ sol.indicateurs.type }})</strong></td>
+                        <td>{{ nombre(resultat.objectif) }}</td><td>{{ nombre(sol.couts.total) }}</td><td>—</td><td>{{ sol.par_fournisseur|length }}</td><td class="m8-ok">oui</td><td>{{ resultat.temps }}</td></tr>
+                {% for c in sol.comparaisons %}
+                    <tr><td class="m8-texte">{{ c.methode }}</td><td>{{ nombre(c.objectif) }}</td><td>{{ nombre(c.cout) }}</td>
+                        <td>{% if c.ecart_pct is not none %}{{ '%+.2f'|format(c.ecart_pct) }} %{% else %}—{% endif %}</td>
+                        <td>{{ c.nb_fournisseurs }}</td>
+                        <td class="m8-texte {{ 'm8-ok' if c.realisable else 'm8-ko' }}" title="{{ c.violations|join(' ; ') }}">
+                            {{ 'oui' if c.realisable else 'non : ' ~ c.violations[0] }}</td>
+                        <td>{{ c.temps }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="m8-help">Une méthode moins chère mais non réalisable viole une règle réelle (conditionnement, part de référence,
+            nombre de titulaires…) : son plan n'est pas applicable. « Meilleur devis lot par lot » mesure le gain de l'optimisation globale,
+            « Sans substitution » celui des génériques. La « relaxation continue » autorise des boîtes fractionnées :
+            c'est une borne inférieure que l'optimum entier ne peut pas battre, et l'écart mesure le coût de l'intégrité.</p>
+    </details>
+    {% endif %}
+
+    {% if sol.sensibilite %}
+    <details class="m8-bloc">
+        <summary>Sensibilité du modèle <span class="m8-compte">(prix duals à titulaires fixés)</span></summary>
+        {% if sol.sensibilite.fixe %}<p class="m8-help">Modèle en nombres entiers : les choix de titulaires, de fournisseurs et de remises
+            sont fixés à leur valeur optimale ; les valeurs s'interprètent à ces choix donnés.</p>{% endif %}
+        {% if sol.sensibilite.ressources %}
+        <p class="m8-help">Prix duals des ressources :
+            {% for nom, valeur in sol.sensibilite.ressources.items() %}<strong>{{ nom }}</strong> = {{ nombre(valeur, 4) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+        {% endif %}
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Lot</th><th>Fournisseur</th><th>Marque</th><th>Prix</th><th>Coût réduit</th><th>Dual capacité</th>
+                    {% if sol.sensibilite.offres and sol.sensibilite.offres[0].prix_min is defined %}<th>Prix min</th><th>Prix max</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for s in sol.sensibilite.offres %}
+                    <tr><td class="m8-texte">{{ s.medicament_id }}</td><td class="m8-texte">{{ s.fournisseur_id }} — {{ s.fournisseur }}</td><td class="m8-texte">{{ s.marque or '—' }}</td>
+                        <td>{{ nombre(s.prix) }}</td><td>{{ nombre(s.cout_reduit, 4) }}</td><td>{{ nombre(s.dual_capacite, 4) }}</td>
+                        {% if s.prix_min is defined %}<td>{{ nombre(s.prix_min, 4) }}</td><td>{{ nombre(s.prix_max, 4) }}</td>{% endif %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% endif %}
+
+    {% if sol.offres_exclues %}
+    <details class="m8-bloc">
+        <summary>Offres écartées avant optimisation <span class="m8-compte">({{ sol.offres_exclues|length }})</span></summary>
+        <ul class="m8-help">{% for o in sol.offres_exclues %}<li>{{ o.fournisseur_id }} / {{ o.medicament_id }} / {{ o.marque or 'sans marque' }} : {{ o.raison }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
 </section>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function m8Ajouter(idCorps) {
+        const corps = document.getElementById(idCorps);
+        const modele = corps.querySelector('tr');
+        if (!modele) return;
+        const ligne = modele.cloneNode(true);
+        ligne.querySelectorAll('input').forEach(function (champ) { champ.value = ''; });
+        ligne.querySelectorAll('select').forEach(function (champ) { champ.selectedIndex = 0; });
+        corps.appendChild(ligne);
+        ligne.querySelector('input').focus();
+    }
+
+    function m8Vider(bouton) {
+        const corps = bouton.closest('tbody');
+        if (corps.querySelectorAll('tr').length > 1) { bouton.closest('tr').remove(); return; }
+        bouton.closest('tr').querySelectorAll('input').forEach(function (champ) { champ.value = ''; });
+    }
+
+    function m8Supprimer(bouton) {
+        const corps = bouton.closest('tbody');
+        if (corps.querySelectorAll('tr').length > 1) bouton.closest('tr').remove();
+    }
+
+    // Affichage des conditions avancées des devis (préférence mémorisée dans le navigateur si possible).
+    function m8Avance(visible) {
+        document.querySelectorAll('.m8-avance-zone').forEach(function (zone) { zone.classList.toggle('m8-avance-visible', visible); });
+        try { localStorage.setItem('m8-avance', visible ? '1' : '0'); } catch (e) { /* stockage indisponible */ }
+    }
+    (function () {
+        let visible = false;
+        try { visible = localStorage.getItem('m8-avance') === '1'; } catch (e) { /* stockage indisponible */ }
+        const case_avance = document.getElementById('m8-avance');
+        if (case_avance) { case_avance.checked = visible; m8Avance(visible); }
+    })();
+</script>
+{% if graphiques or courbe %}
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+    (function () {
+        const config = { responsive: true, displaylogo: false };
+        const etroit = window.innerWidth < 640;
+        const police = { size: etroit ? 10 : 12 };
+        const c = {{ courbe|tojson }};
+        if (c) {
+            const pts = c.points.filter(function (p) { return p.couverture !== null; });
+            Plotly.newPlot('m8-graph-courbe', [{
+                type: 'scatter', mode: 'lines+markers', x: pts.map(function (p) { return p.budget; }),
+                y: pts.map(function (p) { return p.couverture; }), line: { color: '#155e75', width: 3 },
+                text: pts.map(function (p) { return (p.lots_incomplets || []).join(', '); }),
+                hovertemplate: 'Budget %{x:,.0f}<br>Couverture %{y:.1f} %<br>Lots incomplets : %{text}<extra></extra>'
+            }], { title: { text: 'Couverture selon le budget', font: { size: etroit ? 13 : 16 } }, font: police,
+                  margin: { t: 45, l: 50, r: 15, b: 45 }, autosize: true,
+                  xaxis: { title: 'Budget' }, yaxis: { title: 'Couverture (%)', range: [0, 105] } }, config);
+        }
+        const g = {{ graphiques|tojson }};
+        if (!g) { document.getElementById('resultats').scrollIntoView({ behavior: 'smooth' }); return; }
+        const titre = function (texte) { return { text: texte, font: { size: etroit ? 13 : 15 } }; };
+        const legende = { orientation: 'h', y: -0.18, font: { size: etroit ? 9 : 11 } };
+
+        // 1. Part de chaque titulaire dans chaque lot (100 % = quantité attribuée au lot).
+        //    Couleur = fournisseur ; hachures = générique ou biosimilaire.
+        Plotly.newPlot('m8-graph-quantites', g.repartition.map(function (s) {
+            return { type: 'bar', name: s.nom, x: g.lots, y: s.parts, customdata: s.details,
+                     marker: { color: s.couleur, line: { color: '#fff', width: 1 },
+                               pattern: { shape: s.motifs, fillmode: 'overlay', fgcolor: '#ffffff', fgopacity: 0.55, size: 7 } },
+                     hovertemplate: '<b>%{x}</b> — ' + s.nom + ' : %{y:.1f} %<br>%{customdata}<extra></extra>' };
+        }), { title: titre('Répartition de chaque lot entre titulaires'), barmode: 'stack', font: police,
+              margin: { t: 45, l: 50, r: 10, b: 40 }, legend: legende, bargap: 0.25,
+              yaxis: { range: [0, 100], ticksuffix: ' %', automargin: true } }, config);
+
+        // 2. Coût par fournisseur : coût net payé + risque de rupture (détail au survol).
+        Plotly.newPlot('m8-graph-fournisseurs', [
+            { type: 'bar', orientation: 'h', name: 'Coût net payé', y: g.fournisseurs, x: g.couts_nets,
+              customdata: g.details_fournisseurs, marker: { color: g.couleurs_fournisseurs },
+              hovertemplate: '<b>%{y}</b><br>Coût net : %{x:,.0f}<br>%{customdata}<extra></extra>' },
+            { type: 'bar', orientation: 'h', name: 'Risque de rupture', y: g.fournisseurs, x: g.risques,
+              marker: { color: '#fca5a5' }, hovertemplate: '<b>%{y}</b><br>Risque espéré : %{x:,.0f}<extra></extra>' }
+        ], { title: titre('Coût par fournisseur <span style="font-size:11px;color:#dc2626">(rose : risque de rupture)</span>'),
+             barmode: 'stack', font: police, showlegend: false,
+             margin: { t: 45, l: etroit ? 95 : 120, r: 10, b: 40 },
+             yaxis: { autorange: 'reversed', automargin: true, ticksuffix: '  ' } }, config);
+
+        // 3. En coût minimal : coût par lot ; en budget limité : couverture du besoin (elle varie).
+        const pl = g.par_lot;
+        Plotly.newPlot('m8-graph-couverture', [{
+            type: 'bar', orientation: 'h', y: g.lots, x: pl.valeurs, customdata: g.noms,
+            marker: { color: pl.couverture
+                ? pl.valeurs.map(function (v) { return v >= 99.9 ? '#16a34a' : (v >= 50 ? '#f59e0b' : '#dc2626'); })
+                : '#155e75' },
+            text: pl.valeurs.map(function (v) { return pl.couverture ? v.toFixed(1) + ' %' : Math.round(v).toLocaleString('fr-FR'); }),
+            textposition: 'auto', hovertemplate: '<b>%{y}</b> — %{customdata}<br>%{text}<extra></extra>'
+        }], { title: titre(pl.titre), font: police, margin: { t: 45, l: 45, r: 10, b: 40 },
+              xaxis: pl.couverture ? { range: [0, 105], ticksuffix: ' %' } : { title: pl.unite },
+              yaxis: { autorange: 'reversed' } }, config);
+        document.getElementById('resultats').scrollIntoView({ behavior: 'smooth' });
+    })();
+</script>
+{% endif %}
 {% endblock %}
