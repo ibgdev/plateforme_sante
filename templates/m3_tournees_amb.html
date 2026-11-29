@@ -25,6 +25,12 @@
     .m3-table th, .m3-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e4ebef; }
     .m3-table th { background: #f2f6f8; font-size: .85rem; color: #34454f; }
     .m3-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+    .m3-btn.secondaire { background: #fff; color: #1a5f7a; border: 2px solid #1a5f7a; margin-left: 10px; }
+    .m3-btn.secondaire:hover { background: #eaf3f7; }
+    .m3-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 14px 0; }
+    .m3-carte { background: #fff; border: 1px solid #dbe4e9; border-radius: 12px; padding: 16px 18px; }
+    .m3-carte h4 { margin: 0 0 8px; color: #1a5f7a; }
+    .m3-carte p { margin: 4px 0; }
     .m3-map { margin: 10px 0 24px; border-radius: 10px; overflow: hidden; border: 1px solid #dbe4e9; }
 </style>
 
@@ -73,7 +79,8 @@
     <section class="module-zone">
         <h2>2. Résolution</h2>
         <p>Le solveur (OR-Tools) construit les tournées à partir des paramètres ci-dessus.</p>
-        <button type="submit" class="m3-btn">Résoudre</button>
+        <button type="submit" name="action" value="resoudre" class="m3-btn">Résoudre</button>
+        <button type="submit" name="action" value="comparer" class="m3-btn secondaire">Comparer OR-Tools / Gurobi</button>
     </section>
 </form>
 
@@ -83,7 +90,7 @@
     {% if erreur %}
         <div class="m3-alert">{{ erreur }}</div>
     {% elif not resultat %}
-        <p class="m3-hint">Réglez les paramètres puis cliquez sur « Résoudre » pour afficher les tournées.</p>
+        <p class="m3-hint">Réglez les paramètres puis cliquez sur « Résoudre » pour afficher les tournées détaillées.</p>
     {% else %}
         <div class="m3-kpis">
             <div class="m3-kpi"><span>Statut</span><b>{{ kpis.statut }}</b></div>
@@ -120,7 +127,7 @@
             <tbody>
             {% for r in lignes %}
                 <tr>
-                    <td><td><span class="m3-dot" data-couleur="{{ r.couleur }}"></span>Ambulance {{ r.ambulance }}</td></td>
+                    <td><span class="m3-dot" style="background: {{ r.couleur }};"></span>Ambulance {{ r.ambulance }}</td>
                     <td>Base →
                         {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → {% endfor %}
                         Base</td>
@@ -133,9 +140,57 @@
         </table>
     {% endif %}
 </section>
-<script>
-    document.querySelectorAll(".m3-dot").forEach(function (el) {
-        el.style.background = el.dataset.couleur;
-    });
-</script>
+<section class="module-zone">
+    <h2>4. Comparaison : heuristique (OR-Tools) et exact (Gurobi)</h2>
+    <p class="m3-intro">
+        OR-Tools construit rapidement de bonnes tournées sans preuve d'optimalité ; Gurobi résout le modèle en nombres entiers
+        (PLNE) et prouve l'optimalité, mais son temps de calcul explose avec la taille. Le bouton « Comparer » les lance
+        tous les deux sur vos paramètres (limité à {{ max_patients_exact }} patients pour Gurobi).
+    </p>
+
+    {% if comparaison %}
+        {% if comparaison.erreur %}
+            <div class="m3-alert">{{ comparaison.erreur }}</div>
+        {% else %}
+            {% if comparaison.plafonne %}
+            <div class="m3-warn">Comparaison limitée aux {{ comparaison.nb_patients }} premiers patients (Gurobi serait trop lent au-delà).</div>
+            {% endif %}
+            <div class="m3-duo">
+                <div class="m3-carte">
+                    <h4>OR-Tools (heuristique)</h4>
+                    <p>Statut : <b>{{ comparaison.heuristique.statut }}</b></p>
+                    <p>Coût de la solution : <b>{{ comparaison.heuristique.cout }}</b></p>
+                    <p>Temps de calcul : <b>{{ comparaison.heuristique.temps }} s</b> (durée de recherche choisie)</p>
+                </div>
+                <div class="m3-carte">
+                    <h4>Gurobi (exact)</h4>
+                    {% if comparaison.exact.erreur %}
+                        <p>{{ comparaison.exact.erreur }}</p>
+                    {% else %}
+                        <p>Statut : <b>{{ comparaison.exact.statut }}</b></p>
+                        <p>Coût de la solution : <b>{{ comparaison.exact.cout }}</b></p>
+                        <p>Temps de calcul : <b>{{ comparaison.exact.temps }} s</b></p>
+                        {% if comparaison.exact.ecart_optimalite is not none %}
+                        <p>Écart d'optimalité : <b>{{ comparaison.exact.ecart_optimalite }} %</b></p>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            {% if comparaison.ecart_pct is not none %}
+            <p>
+                Écart de coût d'OR-Tools par rapport à Gurobi : <b>{{ comparaison.ecart_pct }} %</b>
+                {% if comparaison.ecart_pct == 0 %}— l'heuristique a trouvé la même solution que l'exact.{% endif %}
+            </p>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+
+    {% if benchmark_html %}
+        <h3>Comportement selon la taille de l'instance</h3>
+        {{ benchmark_html | safe }}
+        <p class="m3-hint">Banc d'essai pré-calculé (3 ambulances) : l'axe des temps est logarithmique.</p>
+    {% else %}
+        <p class="m3-hint">Pour afficher les courbes de comparaison, lancez <code>python -m modules.m3_benchmark</code>.</p>
+    {% endif %}
+</section>
 {% endblock %}

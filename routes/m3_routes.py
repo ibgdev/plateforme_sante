@@ -1,9 +1,12 @@
 """Routes Flask — Module M3 : Tournées d'ambulances."""
 
+from pathlib import Path
+
 import folium
 import pandas as pd
 import plotly.graph_objects as go
 from flask import Blueprint, render_template, request
+from plotly.subplots import make_subplots
 
 from modules.m3_donnees import charger_donnees
 from modules.m3_tournees_amb import solve
@@ -13,6 +16,9 @@ bp = Blueprint("m3", __name__, url_prefix="/m3")
 PARAMS_DEFAUT = {"nb_ambulances": 3, "duree_max": 480, "nb_patients": 15,
                  "base_id": "", "vitesse_kmh": 50, "limite_temps": 5}
 TEMPS_SERVICE = 10  # minutes de prise en charge sur place (identique à solve())
+MAX_PATIENTS_EXACT = 14   # au-delà, Gurobi devient trop lent pour une page web
+LIMITE_EXACT = 20         # secondes max laissées à Gurobi sur la page
+FICHIER_BENCHMARK = Path(__file__).resolve().parent.parent / "docs" / "m3_benchmark.csv"
 
 COULEURS_AMB = ["#e6194b", "#4363d8", "#3cb44b", "#f58231", "#911eb4", "#008080", "#9a6324", "#800000"]
 COULEURS_URG = {1: "#d62728", 2: "#ff7f0e", 3: "#2ca02c"}
@@ -149,7 +155,7 @@ def _gantt(solution):
 # ---------------------------------------------------------------------------
 # Résultats
 # ---------------------------------------------------------------------------
-def _preparer_resultats(data, res, nb_patients_demandes):
+def _preparer_resultats(data, res):
     solution = res["solution"]
     routes = solution.get("routes", [])
     erreur = solution.get("erreur") if res["statut"] == "infaisable" else None
@@ -175,6 +181,61 @@ def _preparer_resultats(data, res, nb_patients_demandes):
 
 
 # ---------------------------------------------------------------------------
+# Comparaison OR-Tools (heuristique) / Gurobi (exact)
+# ---------------------------------------------------------------------------
+def _resume(res):
+    sol = res["solution"]
+    return {"statut": LIBELLES_STATUT.get(res["statut"], res["statut"]), "cout": res["objectif"],
+            "temps": res["temps"], "erreur": sol.get("erreur"),
+            "ecart_optimalite": (sol.get("exact") or {}).get("ecart_pct")}
+
+
+def _comparaison(data, form):
+    """Lance les deux approches sur la même instance (nombre de patients plafonné pour Gurobi)."""
+    try:
+        from modules.m3_exact import comparer  # import paresseux : gurobipy peut être absent
+    except ImportError:
+        return {"erreur": "gurobipy n'est pas installé : impossible de lancer l'approche exacte."}
+    nb = min(form["nb_patients"], MAX_PATIENTS_EXACT)
+    params = {"nb_ambulances": form["nb_ambulances"], "duree_max": form["duree_max"], "nb_patients": nb,
+              "vitesse_kmh": form["vitesse_kmh"], "limite_temps": form["limite_temps"],
+              "temps_service": TEMPS_SERVICE, "base_id": form["base_id"] or None}
+    c = comparer(data, params)
+    return {"erreur": None, "nb_patients": nb, "plafonne": form["nb_patients"] > MAX_PATIENTS_EXACT,
+            "heuristique": _resume(c["heuristique"]), "exact": _resume(c["exact"]),
+            "ecart_pct": c["ecart_cout_pct"]}
+
+
+def _graphique_benchmark_brut():
+    """Courbes issues du banc d'essai (docs/m3_benchmark.csv, produit par `python -m modules.m3_benchmark`)."""
+    if not FICHIER_BENCHMARK.exists():
+        return ""
+    df = pd.read_csv(FICHIER_BENCHMARK)
+    fig = make_subplots(rows=1, cols=2, subplot_titles=("Temps de résolution de Gurobi (s)", "Coût de la solution"))
+    fig.add_trace(go.Scatter(x=df["patients"], y=df["Gurobi temps (s)"], mode="lines+markers",
+                             name="Gurobi (temps)", line=dict(color="#1a5f7a")), row=1, col=1)
+    limite = df[df["Gurobi statut"] != "optimal"]
+    if not limite.empty:
+        fig.add_trace(go.Scatter(x=limite["patients"], y=limite["Gurobi temps (s)"], mode="markers",
+                                 name="Optimalité non prouvée (limite de temps)",
+                                 marker=dict(color="#d62728", size=12, symbol="diamond")), row=1, col=1)
+    fig.update_yaxes(type="log", row=1, col=1)
+    fig.add_trace(go.Bar(x=df["patients"], y=df["OR-Tools coût"], name="OR-Tools", marker_color="#f58231"), row=1, col=2)
+    fig.add_trace(go.Bar(x=df["patients"], y=df["Gurobi coût"], name="Gurobi", marker_color="#1a5f7a"), row=1, col=2)
+    fig.update_xaxes(title_text="Nombre de patients")
+    fig.update_layout(barmode="group", template="plotly_white", height=380,
+                      legend=dict(orientation="h", y=-0.25), margin=dict(l=10, r=10, t=50, b=40))
+    return fig.to_html(full_html=False, include_plotlyjs="cdn")
+
+
+def _graphique_benchmark():
+    try:
+        return _graphique_benchmark_brut()
+    except Exception:  # fichier absent, mal formé, colonnes manquantes...
+        return ""
+
+
+# ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
 @bp.route("/", methods=["GET", "POST"])
@@ -186,11 +247,17 @@ def page_m3():
 
     form = dict(PARAMS_DEFAUT)
     contexte = {"form": form, "bases": bases, "resultat": None, "solution": None, "erreur": None,
-                "kpis": None, "lignes": [], "carte_html": "", "gantt_html": ""}
+                "kpis": None, "lignes": [], "carte_html": "", "gantt_html": "",
+                "comparaison": None, "benchmark_html": _graphique_benchmark(),
+                "max_patients_exact": MAX_PATIENTS_EXACT}
 
     if request.method == "POST":
         form.update(_lire_formulaire(request.form))
+        action = request.form.get("action", "resoudre")
         try:
+            if action == "comparer":
+                contexte["comparaison"] = _comparaison(data, form)
+                return render_template("m3_tournees_amb.html", **contexte)
             params = {
                 "nb_ambulances": form["nb_ambulances"], "duree_max": form["duree_max"],
                 "nb_patients": form["nb_patients"], "vitesse_kmh": form["vitesse_kmh"],
@@ -198,7 +265,7 @@ def page_m3():
                 "base_id": form["base_id"] or None,
             }
             res = solve(data, params)
-            contexte.update(_preparer_resultats(data, res, form["nb_patients"]))
+            contexte.update(_preparer_resultats(data, res))
         except Exception as exc:  # affichage lisible plutôt qu'une page d'erreur
             contexte["erreur"] = f"Erreur pendant la résolution : {exc}"
 
