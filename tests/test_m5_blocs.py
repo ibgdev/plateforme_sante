@@ -504,3 +504,45 @@ def test_m5_lisibilite_gantt_indispos_kpis_et_historique():
     assert "m5-table-responsive" in html
     assert "@media print" in html
     assert "window.print()" in html
+
+
+def test_m5_formulaires_equipe_chirurgiens_et_ids_verrouilles():
+    """Vérifie la gestion de l'équipe chirurgicale (<select>), les IDs readonly et la persistance POST."""
+    client = create_app().test_client()
+
+    # 1. Rendu GET initial : IDs verrouillés, listes déroulantes chirurgiens et gestion d'équipe
+    resp_get = client.get("/m5/")
+    assert resp_get.status_code == 200
+    html_get = resp_get.get_data(as_text=True)
+    assert 'name="op_id[]" class="m5-input-readonly"' in html_get
+    assert "readonly" in html_get
+    assert '<select name="op_chirurgien[]"' in html_get
+    assert '<select name="indisp_chirurgien[]"' in html_get
+    assert 'id="nouveau-chirurgien-id"' in html_get
+    assert 'name="chirurgiens_actifs[]"' in html_get
+
+    # 2. Persistance d'un chirurgien ajouté sans opération (CHIR-5) après résolution POST
+    resp_post = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "makespan",
+            "chirurgiens_actifs[]": ["CHIR-1", "CHIR-2", "CHIR-3", "CHIR-4", "CHIR-5"],
+        },
+    )
+    assert resp_post.status_code == 200
+    html_post = resp_post.get_data(as_text=True)
+    assert 'value="CHIR-5"' in html_post
+    assert ">CHIR-5</option>" in html_post
+
+    # 3. Réinitialisation remet l'équipe par défaut (sans CHIR-5 dans les options ni champs actifs)
+    resp_reset = client.post("/m5/", data={"action": "reinitialiser"})
+    assert resp_reset.status_code == 200
+    html_reset = resp_reset.get_data(as_text=True)
+    assert 'value="CHIR-5"' not in html_reset
+    assert ">CHIR-5</option>" not in html_reset

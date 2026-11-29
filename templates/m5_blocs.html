@@ -105,6 +105,23 @@
         color: rgba(240, 249, 255, 0.88);
         font-size: 0.94rem;
     }
+    .m5-page-credit {
+        display: flex;
+        justify-content: flex-end;
+        margin: -0.5rem 0.25rem 0.35rem;
+    }
+    .m5-hero-author {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.34rem;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #475569;
+    }
+    body.m5-dark .m5-hero-author {
+        color: #94b8cc;
+    }
     .m5-hero-stats {
         position: relative;
         z-index: 1;
@@ -273,6 +290,13 @@
     .m5-step-tab.actif .m5-step-num {
         background: linear-gradient(135deg, #0e7490, #0284c7);
         color: #ffffff;
+    }
+    .m5-step-tab.a-erreur {
+        border-color: #fca5a5 !important;
+    }
+    .m5-step-tab.a-erreur .m5-step-num {
+        background: #dc2626 !important;
+        color: #ffffff !important;
     }
     .m5-step-meta {
         min-width: 0;
@@ -469,23 +493,105 @@
         to { transform: rotate(360deg); }
     }
 
-    /* Résumé chirurgiens en direct dans l'étape 3 */
+    /* Gestion de l'équipe chirurgicale en direct dans l'étape 3 */
+    .m5-chir-box {
+        padding: 0.9rem 1rem;
+        margin-bottom: 1.15rem;
+        border-radius: 11px;
+        background: #f8fbfd;
+        border: 1px solid #dbe7ef;
+    }
+    .m5-chir-add-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .m5-chir-add-bar input {
+        width: 155px;
+        padding: 0.42rem 0.65rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-transform: uppercase;
+        background: #ffffff;
+        color: #0f172a;
+    }
+    .m5-chir-add-bar input:focus {
+        outline: none;
+        border-color: #0e7490;
+        box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.14);
+    }
+    .m5-chir-feedback {
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 0.45rem;
+        min-height: 0;
+    }
+    .m5-chir-feedback.err {
+        color: #b91c1c;
+    }
+    .m5-chir-feedback.ok {
+        color: #047857;
+    }
     .m5-chir-summary {
         display: flex;
         flex-wrap: wrap;
         gap: 0.55rem;
-        margin-bottom: 1rem;
+        margin-top: 0.55rem;
     }
     .m5-chir-pill {
-        padding: 0.42rem 0.78rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.4rem 0.72rem;
         border-radius: 9px;
-        background: #f8fafc;
+        background: #ffffff;
         border: 1px solid #dbe7ef;
         font-size: 0.82rem;
         color: #334155;
     }
     .m5-chir-pill strong {
         color: #0e7490;
+    }
+    .m5-chir-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+        font-size: 0.85rem;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0;
+    }
+    .m5-chir-remove:hover:not(:disabled) {
+        background: #fee2e2;
+    }
+    .m5-chir-remove:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        border-color: #cbd5e1;
+        background: #f1f5f9;
+        color: #64748b;
+    }
+    .m5-input-readonly {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border-color: #dbe7ef !important;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        cursor: default;
+    }
+    .m5-input-readonly:focus {
+        outline: none;
+        box-shadow: none;
     }
 
     /* Accordéon CSV */
@@ -653,8 +759,15 @@
         font-weight: 600;
         cursor: pointer;
     }
-    .m5-btn-danger:hover {
+    .m5-btn-danger:hover:not(:disabled) {
         background: #fee2e2;
+    }
+    .m5-btn-danger:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+        background: #f1f5f9;
+        color: #64748b;
+        border-color: #cbd5e1;
     }
 
     /* KPIs résultats */
@@ -696,6 +809,14 @@
         background: #ffffff;
         overflow-x: hidden;
         contain: layout style;
+    }
+    .js-plotly-plot,
+    .js-plotly-plot .nsewdrag {
+        touch-action: pan-y !important;
+        cursor: default !important;
+    }
+    body.m5-scrolling .js-plotly-plot {
+        pointer-events: none !important;
     }
     .m5-gantt-toolbar {
         display: flex;
@@ -1169,6 +1290,7 @@
     body.m5-dark .m5-equilibre-box,
     body.m5-dark .m5-equilibre-stat,
     body.m5-dark .m5-accordion,
+    body.m5-dark .m5-chir-box,
     body.m5-dark .m5-chir-pill,
     body.m5-dark .m5-hopital-card,
     body.m5-dark .m5-empty-state,
@@ -1211,10 +1333,29 @@
     body.m5-dark .m5-field select,
     body.m5-dark .m5-table input,
     body.m5-dark .m5-table select,
-    body.m5-dark .m5-filter-bar select {
+    body.m5-dark .m5-filter-bar select,
+    body.m5-dark .m5-chir-add-bar input {
         background: #07141f;
         border-color: #26495f;
         color: #f0f9ff;
+    }
+    body.m5-dark .m5-input-readonly {
+        background: #0b2030 !important;
+        color: #bae6fd !important;
+        border-color: #1e3a4c !important;
+    }
+    body.m5-dark .m5-chir-pill strong {
+        color: #38bdf8;
+    }
+    body.m5-dark .m5-chir-remove {
+        background: #2b1218;
+        border-color: #7f1d1d;
+        color: #fca5a5;
+    }
+    body.m5-dark .m5-chir-remove:disabled {
+        background: #0e2436;
+        border-color: #1e3a4c;
+        color: #64748b;
     }
     body.m5-dark .m5-table-scroll {
         border-color: #1e3a4c;
@@ -1529,6 +1670,15 @@
 {% endblock %}
 
 {% block content %}
+<div class="m5-page-credit">
+    <span class="m5-hero-author">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <span>Baha Eddine Manai</span>
+    </span>
+</div>
 <header class="m5-hero">
     <!-- Tracé ECG subtil en filigrane (100 % SVG hors ligne) -->
     <svg class="m5-hero-ecg" viewBox="0 0 1200 180" preserveAspectRatio="none" aria-hidden="true">
@@ -1569,8 +1719,8 @@
                 <strong id="hero-nb-salles">{{ parametres.nb_salles }}</strong>
             </div>
             <div class="m5-hero-pill">
-                <span>Indispos</span>
-                <strong id="hero-nb-indispos">{{ indisponibilites | length }}</strong>
+                <span>Chirurgiens</span>
+                <strong id="hero-nb-chirurgiens">{{ chirurgiens_disponibles | length }}</strong>
             </div>
             <div class="m5-hero-pill">
                 <span>Charge est.</span>
@@ -1584,6 +1734,11 @@
     <input type="hidden" name="indisponibilites_presentes" value="1">
     <input type="hidden" id="etape_active" name="etape_active" value="{{ etape_active | default(1) }}">
     <input type="hidden" id="coloration_gantt" name="coloration_gantt" value="{{ parametres.coloration_gantt | default('priorite') }}">
+    <div id="m5-chirurgiens-hidden" hidden>
+        {% for chir in chirurgiens_disponibles %}
+        <input type="hidden" name="chirurgiens_actifs[]" value="{{ chir }}">
+        {% endfor %}
+    </div>
 
     <datalist id="liste-chirurgiens">
         {% for chir in chirurgiens_disponibles %}
@@ -1686,7 +1841,7 @@
                 </div>
                 <div class="m5-field">
                     <label for="duree_creneau">Durée d'un créneau (min)</label>
-                    <input id="duree_creneau" name="duree_creneau" type="number" min="10" max="120" step="5" value="{{ parametres.duree_creneau }}" required>
+                    <input id="duree_creneau" name="duree_creneau" type="number" min="10" max="120" step="5" value="{{ parametres.duree_creneau }}" oninput="mettreAJourIndicateurs()" required>
                 </div>
                 <div class="m5-field">
                     <label for="max_heures_sup">
@@ -1741,9 +1896,15 @@
                     <tbody id="tbody-operations">
                         {% for op in operations %}
                         <tr>
-                            <td data-label="ID Opération"><input type="text" name="op_id[]" value="{{ op.id }}" oninput="validerFormulaireEnDirect()" required></td>
+                            <td data-label="ID Opération"><input type="text" name="op_id[]" class="m5-input-readonly" value="{{ op.id }}" readonly tabindex="-1" aria-label="Identifiant opération (automatique)" required></td>
                             <td data-label="Durée (min)"><input type="number" name="op_duree[]" min="15" max="480" step="15" value="{{ op.duree }}" oninput="mettreAJourIndicateurs()" required></td>
-                            <td data-label="Chirurgien"><input type="text" name="op_chirurgien[]" list="liste-chirurgiens" value="{{ op.chirurgien }}" oninput="mettreAJourIndicateurs()" required></td>
+                            <td data-label="Chirurgien">
+                                <select name="op_chirurgien[]" onchange="mettreAJourIndicateurs()" required>
+                                    {% for chir in chirurgiens_disponibles %}
+                                    <option value="{{ chir }}" {% if op.chirurgien == chir %}selected{% endif %}>{{ chir }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
                             <td data-label="Priorité">
                                 <select name="op_priorite[]">
                                     <option value="1" {% if op.priorite == 1 %}selected{% endif %}>1 — Urgente</option>
@@ -1770,7 +1931,7 @@
                     </p>
                     <div class="m5-csv-bar">
                         <input type="file" id="fichier_csv" name="fichier_csv" accept=".csv">
-                        <button class="m5-btn m5-btn-secondaire" type="submit" name="action" value="importer_csv">
+                        <button class="m5-btn m5-btn-secondaire" type="submit" name="action" value="importer_csv" formnovalidate>
                             Importer le CSV et résoudre
                         </button>
                     </div>
@@ -1789,8 +1950,29 @@
 
         <!-- ÉTAPE 3 : Chirurgiens & Indisponibilités -->
         <div class="m5-step-panel {% if etape_courante == 3 %}actif{% endif %}" id="step-panel-3" role="tabpanel" aria-labelledby="step-tab-3">
-            <p class="m5-section-label">Charge actuelle par chirurgien (calculée en direct)</p>
-            <div class="m5-chir-summary" id="m5-chir-summary"></div>
+            <div class="m5-chir-box">
+                <div class="m5-sous-bloc-head" style="margin-bottom: 0.4rem;">
+                    <h3>Équipe chirurgicale <span class="m5-count-badge" id="badge-nb-chirs">{{ chirurgiens_disponibles | length }}</span></h3>
+                    <div class="m5-chir-add-bar">
+                        <input
+                            type="text"
+                            id="nouveau-chirurgien-id"
+                            placeholder="ex. CHIR-5"
+                            maxlength="24"
+                            aria-label="Identifiant du nouveau chirurgien"
+                            onkeydown="if (event.key === 'Enter') { event.preventDefault(); ajouterChirurgien(); }"
+                        >
+                        <button type="button" class="m5-btn m5-btn-secondaire m5-btn-sm" onclick="ajouterChirurgien()">
+                            + Ajouter un chirurgien
+                        </button>
+                    </div>
+                </div>
+                <p class="m5-hint" style="margin-bottom: 0.35rem;">
+                    Ajoutez un chirurgien ici pour le rendre disponible dans les listes de choix des opérations et des indisponibilités. La suppression (×) est autorisée uniquement s'il n'est utilisé nulle part.
+                </p>
+                <div id="m5-chir-feedback" class="m5-chir-feedback" aria-live="polite"></div>
+                <div class="m5-chir-summary" id="m5-chir-summary"></div>
+            </div>
 
             <div class="m5-sous-bloc-head">
                 <h3>Plages d'indisponibilité des chirurgiens <span class="m5-count-badge" id="badge-nb-indispos">{{ indisponibilites | length }} plages</span></h3>
@@ -1798,7 +1980,7 @@
                     + Ajouter une indisponibilité
                 </button>
             </div>
-            <p class="m5-hint">Sélectionnez les horaires de début et de fin pour chaque indisponibilité.</p>
+            <p class="m5-hint">Sélectionnez le chirurgien ainsi que les horaires de début et de fin pour chaque indisponibilité.</p>
             <div class="m5-table-scroll">
                 <table class="m5-table m5-table-responsive" id="table-indispos">
                     <thead>
@@ -1812,7 +1994,13 @@
                     <tbody id="tbody-indispos">
                         {% for ind in indisponibilites %}
                         <tr>
-                            <td data-label="Chirurgien"><input type="text" name="indisp_chirurgien[]" list="liste-chirurgiens" value="{{ ind.chirurgien }}" oninput="validerFormulaireEnDirect()" required></td>
+                            <td data-label="Chirurgien">
+                                <select name="indisp_chirurgien[]" onchange="mettreAJourIndicateurs()" required>
+                                    {% for chir in chirurgiens_disponibles %}
+                                    <option value="{{ chir }}" {% if ind.chirurgien == chir %}selected{% endif %}>{{ chir }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
                             <td data-label="Début"><input type="time" name="indisp_debut[]" step="900" value="{{ ind.debut }}" oninput="validerFormulaireEnDirect()" required></td>
                             <td data-label="Fin"><input type="time" name="indisp_fin[]" step="900" value="{{ ind.fin }}" oninput="validerFormulaireEnDirect()" required></td>
                             <td data-label="Action"><button type="button" class="m5-btn-danger" onclick="supprimerLigne(this)">Supprimer</button></td>
@@ -2067,6 +2255,7 @@
                 <input type="hidden" name="parametres_json" value="{{ parametres_json }}">
                 <input type="hidden" name="operations_json" value="{{ operations_json }}">
                 <input type="hidden" name="indisponibilites_json" value="{{ indisponibilites_json }}">
+                <input type="hidden" name="chirurgiens_json" value="{{ chirurgiens_json }}">
                 <div class="m5-urgence-grid">
                     <div class="m5-field">
                         <label for="urgence_heure">Heure d'arrivée</label>
@@ -2364,12 +2553,75 @@ function allerEtape(numero) {
     }
 }
 
+let equipeChirurgiens = [];
+
+function trierChirurgiens(liste) {
+    return Array.from(new Set(liste.map((n) => String(n || "").trim()).filter((n) => n && n !== "Non assigné")))
+        .sort((a, b) => a.localeCompare(b, "fr", { numeric: true, sensitivity: "base" }));
+}
+
+function prochainIdChirurgien() {
+    let maxNum = 0;
+    const existants = new Set(equipeChirurgiens.map((c) => c.toUpperCase()));
+    equipeChirurgiens.forEach((nom) => {
+        const m = /^CHIR-(\d+)$/i.exec(nom);
+        if (m) {
+            maxNum = Math.max(maxNum, Number(m[1]));
+        }
+    });
+    let candidat = maxNum + 1;
+    while (existants.has("CHIR-" + candidat)) {
+        candidat += 1;
+    }
+    return "CHIR-" + candidat;
+}
+
+function prochainIdOperation() {
+    let maxNum = 0;
+    const existants = new Set();
+    document.querySelectorAll('#tbody-operations input[name="op_id[]"]').forEach((el) => {
+        const val = (el.value || "").trim().toUpperCase();
+        if (val) {
+            existants.add(val);
+            const m = /^OP-(\d+)$/i.exec(val);
+            if (m) {
+                maxNum = Math.max(maxNum, Number(m[1]));
+            }
+        }
+    });
+    let num = maxNum + 1;
+    let idAuto = "OP-" + String(num).padStart(2, "0");
+    while (existants.has(idAuto)) {
+        num += 1;
+        idAuto = "OP-" + String(num).padStart(2, "0");
+    }
+    return idAuto;
+}
+
+function construireSelectChirurgien(nomChamp, valeurSelectionnee) {
+    const select = document.createElement("select");
+    select.name = nomChamp;
+    select.required = true;
+    select.addEventListener("change", () => mettreAJourIndicateurs());
+    const options = equipeChirurgiens.length > 0 ? equipeChirurgiens : ["CHIR-1"];
+    options.forEach((chir) => {
+        const opt = document.createElement("option");
+        opt.value = chir;
+        opt.textContent = chir;
+        if (chir === valeurSelectionnee) {
+            opt.selected = true;
+        }
+        select.appendChild(opt);
+    });
+    return select;
+}
+
 function mettreAJourDatalistChirurgiens(noms) {
     const datalist = document.getElementById("liste-chirurgiens");
     if (!datalist) {
         return;
     }
-    const uniques = Array.from(new Set(noms.filter((n) => n && n !== "Non assigné"))).sort();
+    const uniques = trierChirurgiens(noms);
     datalist.innerHTML = "";
     uniques.forEach((nom) => {
         const opt = document.createElement("option");
@@ -2378,14 +2630,151 @@ function mettreAJourDatalistChirurgiens(noms) {
     });
 }
 
+function synchroniserEquipeChirurgiens() {
+    equipeChirurgiens = trierChirurgiens(equipeChirurgiens);
+    if (equipeChirurgiens.length === 0) {
+        equipeChirurgiens = ["CHIR-1"];
+    }
+
+    // 1. Persistance via champs cachés chirurgiens_actifs[] et chirurgiens_json
+    const conteneurHidden = document.getElementById("m5-chirurgiens-hidden");
+    if (conteneurHidden) {
+        conteneurHidden.innerHTML = "";
+        equipeChirurgiens.forEach((chir) => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "chirurgiens_actifs[]";
+            input.value = chir;
+            conteneurHidden.appendChild(input);
+        });
+    }
+    const hiddenUrgChir = document.querySelector('#m5-urgence-form input[name="chirurgiens_json"]');
+    if (hiddenUrgChir) {
+        hiddenUrgChir.value = JSON.stringify(equipeChirurgiens);
+    }
+
+    // 2. Synchronisation de tous les <select> chirurgiens (opérations, indispos, urgence)
+    const selecteurs = document.querySelectorAll(
+        'select[name="op_chirurgien[]"], select[name="indisp_chirurgien[]"], #urgence_chirurgien'
+    );
+    selecteurs.forEach((select) => {
+        const courant = select.value;
+        select.innerHTML = "";
+        equipeChirurgiens.forEach((chir) => {
+            const opt = document.createElement("option");
+            opt.value = chir;
+            opt.textContent = chir;
+            select.appendChild(opt);
+        });
+        if (courant && equipeChirurgiens.includes(courant)) {
+            select.value = courant;
+        } else if (equipeChirurgiens.length > 0) {
+            select.value = equipeChirurgiens[0];
+        }
+    });
+
+    // 3. Synchronisation du datalist + badges + placeholder d'ajout
+    mettreAJourDatalistChirurgiens(equipeChirurgiens);
+    const heroChirs = document.getElementById("hero-nb-chirurgiens");
+    if (heroChirs) {
+        heroChirs.textContent = equipeChirurgiens.length;
+    }
+    const badgeChirs = document.getElementById("badge-nb-chirs");
+    if (badgeChirs) {
+        badgeChirs.textContent = equipeChirurgiens.length;
+    }
+    const champAjout = document.getElementById("nouveau-chirurgien-id");
+    if (champAjout) {
+        champAjout.placeholder = "ex. " + prochainIdChirurgien();
+    }
+}
+
+function initialiserEquipeChirurgiens() {
+    const noms = [];
+    document.querySelectorAll('#m5-chirurgiens-hidden input[name="chirurgiens_actifs[]"]').forEach((el) => {
+        if (el.value) {
+            noms.push(el.value);
+        }
+    });
+    document.querySelectorAll('[name="op_chirurgien[]"], [name="indisp_chirurgien[]"]').forEach((el) => {
+        if (el.value) {
+            noms.push(el.value);
+        }
+    });
+    equipeChirurgiens = trierChirurgiens(noms);
+    synchroniserEquipeChirurgiens();
+}
+
+function afficherFeedbackChirurgien(message, type) {
+    const fb = document.getElementById("m5-chir-feedback");
+    if (!fb) {
+        return;
+    }
+    fb.textContent = message;
+    fb.className = "m5-chir-feedback" + (type ? " " + type : "");
+}
+
+function ajouterChirurgien() {
+    const champ = document.getElementById("nouveau-chirurgien-id");
+    const brut = champ ? champ.value.trim() : "";
+    const nom = (brut || prochainIdChirurgien()).toUpperCase().replace(/\s+/g, "-");
+
+    if (!/^[A-Z0-9_-]{2,24}$/.test(nom)) {
+        afficherFeedbackChirurgien(
+            "Identifiant invalide (2 à 24 caractères : lettres, chiffres, - ou _).",
+            "err"
+        );
+        champ?.focus();
+        return;
+    }
+    if (equipeChirurgiens.some((c) => c.toUpperCase() === nom)) {
+        afficherFeedbackChirurgien(`Le chirurgien « ${nom} » existe déjà dans l'équipe.`, "err");
+        champ?.focus();
+        return;
+    }
+
+    equipeChirurgiens.push(nom);
+    if (champ) {
+        champ.value = "";
+    }
+    synchroniserEquipeChirurgiens();
+    mettreAJourIndicateurs();
+    afficherFeedbackChirurgien(`Chirurgien « ${nom} » ajouté aux listes de choix.`, "ok");
+}
+
+function supprimerChirurgien(nom) {
+    if (equipeChirurgiens.length <= 1) {
+        afficherFeedbackChirurgien("Au moins un chirurgien doit rester dans l'équipe.", "err");
+        return;
+    }
+    const utiliseOp = Array.from(document.querySelectorAll('[name="op_chirurgien[]"]')).some(
+        (el) => el.value === nom
+    );
+    const utiliseInd = Array.from(document.querySelectorAll('[name="indisp_chirurgien[]"]')).some(
+        (el) => el.value === nom
+    );
+    if (utiliseOp || utiliseInd) {
+        afficherFeedbackChirurgien(
+            `Impossible de retirer « ${nom} » : encore affecté à une opération ou une indisponibilité.`,
+            "err"
+        );
+        return;
+    }
+    equipeChirurgiens = equipeChirurgiens.filter((c) => c !== nom);
+    synchroniserEquipeChirurgiens();
+    mettreAJourIndicateurs();
+    afficherFeedbackChirurgien(`Chirurgien « ${nom} » retiré de l'équipe.`, "ok");
+}
+
 function validerFormulaireEnDirect() {
     document.querySelectorAll(".m5-input-invalid").forEach((el) => el.classList.remove("m5-input-invalid"));
     document.querySelectorAll(".m5-row-invalid").forEach((el) => el.classList.remove("m5-row-invalid"));
 
     const erreurs = [];
+    const etapesEnErreur = new Set();
     let premierChampFautif = null;
 
-    const signaler = (el, msg) => {
+    const signaler = (el, msg, etapeExplicite = null) => {
         if (el) {
             el.classList.add("m5-input-invalid");
             const tr = el.closest("tr");
@@ -2395,24 +2784,65 @@ function validerFormulaireEnDirect() {
             if (!premierChampFautif) {
                 premierChampFautif = el;
             }
+            const panel = el.closest(".m5-step-panel");
+            if (panel) {
+                const num = Number(panel.id.replace("step-panel-", ""));
+                if (num) {
+                    etapesEnErreur.add(num);
+                }
+            }
+        }
+        if (etapeExplicite) {
+            etapesEnErreur.add(etapeExplicite);
         }
         erreurs.push(msg);
     };
 
-    // 1. Horaires d'ouverture
+    // 1. Paramètres du bloc (Étape 1)
+    const nbSallesEl = document.getElementById("nb_salles");
     const hDebEl = document.getElementById("heure_debut");
     const hFinEl = document.getElementById("heure_fin");
-    if (hDebEl && hFinEl && Number(hFinEl.value) <= Number(hDebEl.value)) {
-        signaler(hFinEl, "L'heure de fermeture doit être strictement supérieure à l'heure d'ouverture.");
-        hDebEl.classList.add("m5-input-invalid");
+    const creneauEl = document.getElementById("duree_creneau");
+    const maxSupEl = document.getElementById("max_heures_sup");
+
+    const nbSallesVal = Number(nbSallesEl?.value);
+    if (!nbSallesEl?.value || !Number.isInteger(nbSallesVal) || nbSallesVal < 1 || nbSallesVal > 20) {
+        signaler(nbSallesEl, "Nombre de salles : entier attendu entre 1 et 20.", 1);
     }
 
-    // 2. Opérations : doublons d'ID, durées hors bornes, champs vides
+    const hDebVal = Number(hDebEl?.value);
+    const hFinVal = Number(hFinEl?.value);
+    if (hDebEl?.value === "" || !Number.isInteger(hDebVal) || hDebVal < 0 || hDebVal > 23) {
+        signaler(hDebEl, "Heure d'ouverture : entier attendu entre 0 et 23.", 1);
+    }
+    if (hFinEl?.value === "" || !Number.isInteger(hFinVal) || hFinVal < 1 || hFinVal > 24) {
+        signaler(hFinEl, "Heure de fermeture : entier attendu entre 1 et 24.", 1);
+    } else if (Number.isInteger(hDebVal) && hFinVal <= hDebVal) {
+        signaler(hFinEl, "L'heure de fermeture doit être strictement supérieure à l'heure d'ouverture.", 1);
+        hDebEl?.classList.add("m5-input-invalid");
+    }
+
+    const creneauVal = Number(creneauEl?.value);
+    if (!creneauEl?.value || !Number.isInteger(creneauVal) || creneauVal < 10 || creneauVal > 120) {
+        signaler(creneauEl, "Durée d'un créneau : entier attendu entre 10 et 120 minutes.", 1);
+    }
+
+    const maxSupVal = Number(maxSupEl?.value);
+    if (maxSupEl?.value === "" || !Number.isFinite(maxSupVal) || maxSupVal < 0 || maxSupVal > 6) {
+        signaler(maxSupEl, "Heures sup max / salle : valeur attendue entre 0 et 6 h.", 1);
+    }
+
+    // 2. Opérations (Étape 2) : au moins 1 opération, ID unique, durées bornées, chirurgien requis
+    const lignesOps = document.querySelectorAll("#tbody-operations tr");
+    if (lignesOps.length === 0) {
+        signaler(null, "Ajoutez au moins une opération avant de lancer la résolution.", 2);
+    }
+
     const vusParId = new Map();
-    document.querySelectorAll("#tbody-operations tr").forEach((tr, idx) => {
+    lignesOps.forEach((tr, idx) => {
         const idEl = tr.querySelector('input[name="op_id[]"]');
         const durEl = tr.querySelector('input[name="op_duree[]"]');
-        const chirEl = tr.querySelector('input[name="op_chirurgien[]"]');
+        const chirEl = tr.querySelector('[name="op_chirurgien[]"]');
 
         const idVal = (idEl?.value || "").trim();
         const idCle = idVal.toUpperCase();
@@ -2420,27 +2850,28 @@ function validerFormulaireEnDirect() {
         const chirVal = (chirEl?.value || "").trim();
 
         if (!idVal) {
-            signaler(idEl, `Opération ligne ${idx + 1} : identifiant requis.`);
+            signaler(idEl, `Opération ligne ${idx + 1} : identifiant requis.`, 2);
         } else if (vusParId.has(idCle)) {
             const precedent = vusParId.get(idCle);
             precedent.classList.add("m5-input-invalid");
             precedent.closest("tr")?.classList.add("m5-row-invalid");
-            signaler(idEl, `Identifiant d'opération en doublon : « ${idVal} ».`);
+            signaler(idEl, `Identifiant d'opération en doublon : « ${idVal} ».`, 2);
         } else {
             vusParId.set(idCle, idEl);
         }
 
-        if (!Number.isFinite(durVal) || durVal < 15 || durVal > 480) {
-            signaler(durEl, `Opération « ${idVal || idx + 1} » : durée attendue entre 15 et 480 min.`);
+        if (!Number.isInteger(durVal) || durVal < 15 || durVal > 480) {
+            signaler(durEl, `Opération « ${idVal || idx + 1} » : durée entière attendue entre 15 et 480 min.`, 2);
         }
         if (!chirVal) {
-            signaler(chirEl, `Opération « ${idVal || idx + 1} » : chirurgien requis.`);
+            signaler(chirEl, `Opération « ${idVal || idx + 1} » : chirurgien requis.`, 2);
         }
     });
 
-    // 3. Indisponibilités : fin > début
+    // 3. Indisponibilités (Étape 3) : fin > début et absence de doublon exact
+    const indisposVues = new Map();
     document.querySelectorAll("#tbody-indispos tr").forEach((tr, idx) => {
-        const chirEl = tr.querySelector('input[name="indisp_chirurgien[]"]');
+        const chirEl = tr.querySelector('[name="indisp_chirurgien[]"]');
         const debEl = tr.querySelector('input[name="indisp_debut[]"]');
         const finEl = tr.querySelector('input[name="indisp_fin[]"]');
         const chirVal = (chirEl?.value || "").trim();
@@ -2451,13 +2882,29 @@ function validerFormulaireEnDirect() {
             return;
         }
         if (!chirVal) {
-            signaler(chirEl, `Indisponibilité ligne ${idx + 1} : chirurgien requis.`);
+            signaler(chirEl, `Indisponibilité ligne ${idx + 1} : chirurgien requis.`, 3);
         }
         if (!debVal || !finVal) {
-            signaler(!debVal ? debEl : finEl, `Indisponibilité ligne ${idx + 1} : renseignez début et fin.`);
+            signaler(!debVal ? debEl : finEl, `Indisponibilité ligne ${idx + 1} : renseignez début et fin.`, 3);
         } else if (finVal <= debVal) {
             debEl.classList.add("m5-input-invalid");
-            signaler(finEl, `Indisponibilité (${chirVal || "ligne " + (idx + 1)}) : fin (${finVal}) doit être après début (${debVal}).`);
+            signaler(finEl, `Indisponibilité (${chirVal || "ligne " + (idx + 1)}) : fin (${finVal}) doit être après début (${debVal}).`, 3);
+        } else if (chirVal) {
+            const cleInd = `${chirVal.toUpperCase()}|${debVal}|${finVal}`;
+            if (indisposVues.has(cleInd)) {
+                const prec = indisposVues.get(cleInd);
+                prec.classList.add("m5-row-invalid");
+                signaler(finEl, `Indisponibilité en doublon pour ${chirVal} (${debVal} → ${finVal}).`, 3);
+            } else {
+                indisposVues.set(cleInd, tr);
+            }
+        }
+    });
+
+    [1, 2, 3].forEach((num) => {
+        const tab = document.getElementById("step-tab-" + num);
+        if (tab) {
+            tab.classList.toggle("a-erreur", etapesEnErreur.has(num));
         }
     });
 
@@ -2475,7 +2922,7 @@ function validerFormulaireEnDirect() {
         }
     }
 
-    return { valide: erreurs.length === 0, premierChampFautif };
+    return { valide: erreurs.length === 0, premierChampFautif, etapesEnErreur };
 }
 
 function formaterDureeHeures(minutes) {
@@ -2497,7 +2944,6 @@ function mettreAJourIndicateurs() {
     document.getElementById("hero-nb-ops").textContent = nbOps;
     document.getElementById("badge-nb-ops").textContent = nbOps;
     document.getElementById("tab-nb-ops").textContent = nbOps + (nbOps > 1 ? " opérations programmées" : " opération programmée");
-    document.getElementById("hero-nb-indispos").textContent = nbInd;
     document.getElementById("badge-nb-indispos").textContent = nbInd + (nbInd > 1 ? " plages" : " plage");
     document.getElementById("tab-nb-indispos").textContent = nbInd + (nbInd > 1 ? " plages bloquées" : " plage bloquée");
     document.getElementById("hero-nb-salles").textContent = nbSalles || "-";
@@ -2509,9 +2955,15 @@ function mettreAJourIndicateurs() {
     // Calcul de la charge totale et par chirurgien en direct
     let totalMin = 0;
     const chargeChir = {};
+    const indisposChir = {};
+    equipeChirurgiens.forEach((chir) => {
+        chargeChir[chir] = { nb: 0, min: 0 };
+        indisposChir[chir] = 0;
+    });
+
     lignesOps.forEach((tr) => {
         const dInput = tr.querySelector('input[name="op_duree[]"]');
-        const cInput = tr.querySelector('input[name="op_chirurgien[]"]');
+        const cInput = tr.querySelector('[name="op_chirurgien[]"]');
         const duree = Math.max(0, Number(dInput ? dInput.value : 0));
         const chir = (cInput ? cInput.value : "").trim() || "Non assigné";
         totalMin += duree;
@@ -2521,6 +2973,19 @@ function mettreAJourIndicateurs() {
         chargeChir[chir].nb += 1;
         chargeChir[chir].min += duree;
     });
+
+    lignesInd.forEach((tr) => {
+        const cInput = tr.querySelector('[name="indisp_chirurgien[]"]');
+        const chir = (cInput ? cInput.value : "").trim();
+        if (chir) {
+            indisposChir[chir] = (indisposChir[chir] || 0) + 1;
+        }
+    });
+
+    const heroChirs = document.getElementById("hero-nb-chirurgiens");
+    if (heroChirs) {
+        heroChirs.textContent = equipeChirurgiens.length;
+    }
 
     const capNormaleMin = Math.max(0, nbSalles * Math.max(0, hFin - hDeb) * 60);
     const capMaxMin = capNormaleMin + nbSalles * maxSup * 60;
@@ -2550,27 +3015,50 @@ function mettreAJourIndicateurs() {
     resume.textContent = `${formaterDureeHeures(totalMin)} / ${formaterDureeHeures(capNormaleMin)} (${pct} % — ${libelleEtat})`;
     heroCharge.textContent = pct + " %";
 
-    // Mise à jour du résumé par chirurgien (Étape 3) et des suggestions <datalist>
-    const nomsChir = Object.keys(chargeChir);
-    document.querySelectorAll('#tbody-indispos input[name="indisp_chirurgien[]"]').forEach((el) => {
-        const v = (el.value || "").trim();
-        if (v) {
-            nomsChir.push(v);
-        }
-    });
-    mettreAJourDatalistChirurgiens(nomsChir);
-
+    // Mise à jour de l'équipe chirurgicale (Étape 3) avec charge et bouton de retrait sécurisé
     const zoneChir = document.getElementById("m5-chir-summary");
     if (zoneChir) {
         zoneChir.innerHTML = "";
-        Object.keys(chargeChir).sort().forEach((chir) => {
-            const info = chargeChir[chir];
+        equipeChirurgiens.forEach((chir) => {
+            const info = chargeChir[chir] || { nb: 0, min: 0 };
+            const nbIndChir = indisposChir[chir] || 0;
+            const peutSupprimer = info.nb === 0 && nbIndChir === 0 && equipeChirurgiens.length > 1;
+
             const pill = document.createElement("div");
             pill.className = "m5-chir-pill";
-            pill.innerHTML = `<strong>${chir}</strong> : ${info.nb} op. (${formaterDureeHeures(info.min)})`;
+
+            const strong = document.createElement("strong");
+            strong.textContent = chir;
+            pill.appendChild(strong);
+
+            const txt = document.createElement("span");
+            txt.textContent = ` : ${info.nb} op. (${formaterDureeHeures(info.min)})`;
+            pill.appendChild(txt);
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "m5-chir-remove";
+            btn.textContent = "×";
+            btn.disabled = !peutSupprimer;
+            btn.setAttribute("aria-label", `Retirer ${chir}`);
+            btn.title = peutSupprimer
+                ? `Retirer ${chir} de l'équipe`
+                : equipeChirurgiens.length <= 1
+                ? "Au moins un chirurgien est requis"
+                : `${chir} est utilisé (${info.nb} op., ${nbIndChir} indispo.)`;
+            btn.addEventListener("click", () => supprimerChirurgien(chir));
+            pill.appendChild(btn);
+
             zoneChir.appendChild(pill);
         });
     }
+
+    // Protection : désactive le bouton Supprimer s'il ne reste qu'une seule opération
+    document.querySelectorAll("#tbody-operations .m5-btn-danger").forEach((btn) => {
+        const bloque = nbOps <= 1;
+        btn.disabled = bloque;
+        btn.title = bloque ? "Au moins une opération est requise." : "";
+    });
 
     validerFormulaireEnDirect();
 }
@@ -2582,43 +3070,139 @@ function selectionnerHopital(bouton, nbSalles) {
 
 function supprimerLigne(bouton) {
     const ligne = bouton.closest("tr");
-    if (ligne) {
-        ligne.remove();
-        mettreAJourIndicateurs();
+    if (!ligne) {
+        return;
     }
+    const tbody = ligne.closest("tbody");
+    if (tbody && tbody.id === "tbody-operations") {
+        if (tbody.querySelectorAll("tr").length <= 1) {
+            return;
+        }
+        const opId = ligne.querySelector('input[name="op_id[]"]')?.value || "cette opération";
+        const chir = ligne.querySelector('[name="op_chirurgien[]"]')?.value || "";
+        const duree = ligne.querySelector('input[name="op_duree[]"]')?.value || "";
+        if (!window.confirm(`Supprimer l'opération ${opId} (${chir}, ${duree} min) ?`)) {
+            return;
+        }
+    } else if (tbody && tbody.id === "tbody-indispos") {
+        const chir = ligne.querySelector('[name="indisp_chirurgien[]"]')?.value || "ce chirurgien";
+        const deb = ligne.querySelector('input[name="indisp_debut[]"]')?.value || "";
+        const fin = ligne.querySelector('input[name="indisp_fin[]"]')?.value || "";
+        if (!window.confirm(`Supprimer l'indisponibilité de ${chir} (${deb} → ${fin}) ?`)) {
+            return;
+        }
+    }
+    ligne.remove();
+    mettreAJourIndicateurs();
 }
 
 function ajouterOperation() {
     const tbody = document.getElementById("tbody-operations");
-    const numero = tbody.querySelectorAll("tr").length + 1;
-    const idAuto = "OP-" + String(numero).padStart(2, "0");
+    const idAuto = prochainIdOperation();
+    const chirDefaut = equipeChirurgiens[0] || "CHIR-1";
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-        <td data-label="ID Opération"><input type="text" name="op_id[]" value="${idAuto}" oninput="validerFormulaireEnDirect()" required></td>
-        <td data-label="Durée (min)"><input type="number" name="op_duree[]" min="15" max="480" step="15" value="60" oninput="mettreAJourIndicateurs()" required></td>
-        <td data-label="Chirurgien"><input type="text" name="op_chirurgien[]" list="liste-chirurgiens" value="CHIR-1" oninput="mettreAJourIndicateurs()" required></td>
-        <td data-label="Priorité">
-            <select name="op_priorite[]">
-                <option value="1">1 — Urgente</option>
-                <option value="2" selected>2 — Moyenne</option>
-                <option value="3">3 — Normale</option>
-            </select>
-        </td>
-        <td data-label="Action"><button type="button" class="m5-btn-danger" onclick="supprimerLigne(this)">Supprimer</button></td>
+
+    const tdId = document.createElement("td");
+    tdId.dataset.label = "ID Opération";
+    const inId = document.createElement("input");
+    inId.type = "text";
+    inId.name = "op_id[]";
+    inId.className = "m5-input-readonly";
+    inId.value = idAuto;
+    inId.readOnly = true;
+    inId.tabIndex = -1;
+    inId.required = true;
+    tdId.appendChild(inId);
+
+    const tdDuree = document.createElement("td");
+    tdDuree.dataset.label = "Durée (min)";
+    const inDuree = document.createElement("input");
+    inDuree.type = "number";
+    inDuree.name = "op_duree[]";
+    inDuree.min = "15";
+    inDuree.max = "480";
+    inDuree.step = "15";
+    inDuree.value = "60";
+    inDuree.required = true;
+    inDuree.addEventListener("input", () => mettreAJourIndicateurs());
+    tdDuree.appendChild(inDuree);
+
+    const tdChir = document.createElement("td");
+    tdChir.dataset.label = "Chirurgien";
+    tdChir.appendChild(construireSelectChirurgien("op_chirurgien[]", chirDefaut));
+
+    const tdPrio = document.createElement("td");
+    tdPrio.dataset.label = "Priorité";
+    tdPrio.innerHTML = `
+        <select name="op_priorite[]">
+            <option value="1">1 — Urgente</option>
+            <option value="2" selected>2 — Moyenne</option>
+            <option value="3">3 — Normale</option>
+        </select>
     `;
+
+    const tdAct = document.createElement("td");
+    tdAct.dataset.label = "Action";
+    const btnSup = document.createElement("button");
+    btnSup.type = "button";
+    btnSup.className = "m5-btn-danger";
+    btnSup.textContent = "Supprimer";
+    btnSup.addEventListener("click", () => supprimerLigne(btnSup));
+    tdAct.appendChild(btnSup);
+
+    tr.append(tdId, tdDuree, tdChir, tdPrio, tdAct);
     tbody.appendChild(tr);
     mettreAJourIndicateurs();
+
+    const scrollBox = tbody.closest(".m5-table-scroll");
+    if (scrollBox) {
+        scrollBox.scrollTop = scrollBox.scrollHeight;
+    }
+    inDuree.focus();
+    inDuree.select();
 }
 
 function ajouterIndisponibilite() {
     const tbody = document.getElementById("tbody-indispos");
+    const chirDefaut = equipeChirurgiens[0] || "CHIR-1";
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-        <td data-label="Chirurgien"><input type="text" name="indisp_chirurgien[]" list="liste-chirurgiens" value="CHIR-1" oninput="validerFormulaireEnDirect()" required></td>
-        <td data-label="Début"><input type="time" name="indisp_debut[]" step="900" value="10:00" oninput="validerFormulaireEnDirect()" required></td>
-        <td data-label="Fin"><input type="time" name="indisp_fin[]" step="900" value="11:00" oninput="validerFormulaireEnDirect()" required></td>
-        <td data-label="Action"><button type="button" class="m5-btn-danger" onclick="supprimerLigne(this)">Supprimer</button></td>
-    `;
+
+    const tdChir = document.createElement("td");
+    tdChir.dataset.label = "Chirurgien";
+    tdChir.appendChild(construireSelectChirurgien("indisp_chirurgien[]", chirDefaut));
+
+    const tdDeb = document.createElement("td");
+    tdDeb.dataset.label = "Début";
+    const inDeb = document.createElement("input");
+    inDeb.type = "time";
+    inDeb.name = "indisp_debut[]";
+    inDeb.step = "900";
+    inDeb.value = "10:00";
+    inDeb.required = true;
+    inDeb.addEventListener("input", () => validerFormulaireEnDirect());
+    tdDeb.appendChild(inDeb);
+
+    const tdFin = document.createElement("td");
+    tdFin.dataset.label = "Fin";
+    const inFin = document.createElement("input");
+    inFin.type = "time";
+    inFin.name = "indisp_fin[]";
+    inFin.step = "900";
+    inFin.value = "11:00";
+    inFin.required = true;
+    inFin.addEventListener("input", () => validerFormulaireEnDirect());
+    tdFin.appendChild(inFin);
+
+    const tdAct = document.createElement("td");
+    tdAct.dataset.label = "Action";
+    const btnSup = document.createElement("button");
+    btnSup.type = "button";
+    btnSup.className = "m5-btn-danger";
+    btnSup.textContent = "Supprimer";
+    btnSup.addEventListener("click", () => supprimerLigne(btnSup));
+    tdAct.appendChild(btnSup);
+
+    tr.append(tdChir, tdDeb, tdFin, tdAct);
     tbody.appendChild(tr);
     mettreAJourIndicateurs();
 }
@@ -2656,19 +3240,6 @@ function filtrerPlanningDetaille() {
     const badge = document.getElementById("badge-planning-filtre");
     if (badge) {
         badge.textContent = visibles + " / " + lignes.length;
-    }
-}
-
-function mettreAJourAideObjectif() {
-    const select = document.getElementById("mode_objectif");
-    const aide = document.getElementById("m5-obj-help");
-    if (!select || !aide) {
-        return;
-    }
-    if (select.value === "priorite") {
-        aide.textContent = "Fait passer les opérations urgentes (priorité 1) en premier tout en pénalisant les heures sup.";
-    } else {
-        aide.textContent = "Ferme l'ensemble du bloc opératoire le plus tôt possible tout en pénalisant les heures sup.";
     }
 }
 
@@ -2902,6 +3473,22 @@ function adapterPlotlyPourImpression(enImpression) {
 window.addEventListener("beforeprint", () => adapterPlotlyPourImpression(true));
 window.addEventListener("afterprint", () => adapterPlotlyPourImpression(false));
 
+// Empêche Plotly de recalculer les infobulles SVG pendant un scroll actif (supprime la pause sur le Gantt)
+(function initialiserScrollFluidePlotly() {
+    let chronoScroll = null;
+    const activerModeScroll = () => {
+        if (!document.body.classList.contains("m5-scrolling")) {
+            document.body.classList.add("m5-scrolling");
+        }
+        clearTimeout(chronoScroll);
+        chronoScroll = setTimeout(() => {
+            document.body.classList.remove("m5-scrolling");
+        }, 160);
+    };
+    window.addEventListener("wheel", activerModeScroll, { passive: true });
+    window.addEventListener("scroll", activerModeScroll, { passive: true });
+})();
+
 function basculerThemeSombre() {
     appliquerTheme(!document.body.classList.contains("m5-dark"), true);
 }
@@ -2938,8 +3525,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch {
         // Ignore
     }
+    initialiserEquipeChirurgiens();
     mettreAJourIndicateurs();
-    mettreAJourAideObjectif();
     enregistrerScenarioCourant();
     afficherHistoriqueScenarios();
     initialiserNavigationResultats();
@@ -2959,6 +3546,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
         mainForm.addEventListener("submit", (event) => {
             const actionSoumise = event.submitter?.value || "resoudre";
+            if (actionSoumise === "importer_csv") {
+                const csvInput = document.getElementById("fichier_csv");
+                const fichier = csvInput?.files?.[0];
+                if (!fichier || !fichier.name.toLowerCase().endsWith(".csv")) {
+                    event.preventDefault();
+                    allerEtape(2);
+                    const acc = csvInput?.closest("details");
+                    if (acc) {
+                        acc.open = true;
+                    }
+                    csvInput?.classList.add("m5-input-invalid");
+                    const banner = document.getElementById("m5-validation-banner");
+                    if (banner) {
+                        banner.innerHTML =
+                            "<strong>Import CSV impossible :</strong><ul><li>Sélectionnez d'abord un fichier au format <code>.csv</code> avant d'importer.</li></ul>";
+                        banner.classList.add("visible");
+                    }
+                    csvInput?.focus();
+                    return;
+                }
+            }
             const actionsSansValidation = new Set(["reinitialiser", "scenario_sature", "importer_csv"]);
             if (!actionsSansValidation.has(actionSoumise)) {
                 const verif = validerFormulaireEnDirect();
@@ -2973,6 +3581,8 @@ document.addEventListener("DOMContentLoaded", () => {
                             }
                         }
                         verif.premierChampFautif.focus();
+                    } else if (verif.etapesEnErreur && verif.etapesEnErreur.size > 0) {
+                        allerEtape(Array.from(verif.etapesEnErreur)[0]);
                     }
                     return;
                 }

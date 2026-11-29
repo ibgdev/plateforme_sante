@@ -783,6 +783,7 @@ def page_m5():
     hopitaux = etat["hopitaux"]
     operations = etat["operations"]
     indisponibilites = etat["indisponibilites"]
+    chirurgiens_actifs: list[str] = []
 
     resultat = None
     graph_html = None
@@ -800,8 +801,9 @@ def page_m5():
         etape_active = _lire_etape_active(request.form)
 
         if action == "reinitialiser":
-            info = "Données réinitialisées aux valeurs par défaut."
-            chirurgiens_disponibles = sorted({op["chirurgien"] for op in operations})
+            chirurgiens_disponibles = sorted(
+                {op["chirurgien"] for op in operations} | {ind["chirurgien"] for ind in indisponibilites}
+            )
             urgence_form["chirurgien"] = chirurgiens_disponibles[0] if chirurgiens_disponibles else "CHIR-1"
             return render_template(
                 "m5_blocs.html",
@@ -821,8 +823,9 @@ def page_m5():
                 parametres_json="",
                 operations_json="",
                 indisponibilites_json="",
+                chirurgiens_json=json.dumps(chirurgiens_disponibles, ensure_ascii=False),
                 erreur=None,
-                info=info,
+                info=None,
             )
 
         if action == "inserer_urgence":
@@ -834,6 +837,10 @@ def page_m5():
                     operations = json.loads(request.form["operations_json"])
                 if request.form.get("indisponibilites_json"):
                     indisponibilites = json.loads(request.form["indisponibilites_json"])
+                if request.form.get("chirurgiens_json"):
+                    chirurgiens_actifs = [
+                        str(c).strip() for c in json.loads(request.form["chirurgiens_json"]) if str(c).strip()
+                    ]
 
                 urg_heure = _normaliser_heure_hhmm(request.form.get("urgence_heure", "10:00"))
                 urg_duree = int(request.form.get("urgence_duree", "60"))
@@ -928,6 +935,11 @@ def page_m5():
                 if request.form.get("indisponibilites_presentes") == "1":
                     indisponibilites = _lire_indisponibilites_formulaire(request.form)
 
+                if request.form.getlist("chirurgiens_actifs[]"):
+                    chirurgiens_actifs = [
+                        c.strip() for c in request.form.getlist("chirurgiens_actifs[]") if c.strip()
+                    ]
+
                 # Actions de correction rapide proposées en cas de résultat infaisable
                 if action == "corriger_plus_salle":
                     parametres["nb_salles"] = min(20, parametres["nb_salles"] + 1)
@@ -992,7 +1004,9 @@ def page_m5():
         )
 
     chirurgiens_disponibles = sorted(
-        {op["chirurgien"] for op in operations} | {ind["chirurgien"] for ind in indisponibilites}
+        {c for c in chirurgiens_actifs if c}
+        | {op["chirurgien"] for op in operations}
+        | {ind["chirurgien"] for ind in indisponibilites}
     )
     if not urgence_form["chirurgien"]:
         urgence_form["chirurgien"] = chirurgiens_disponibles[0] if chirurgiens_disponibles else "CHIR-1"
@@ -1017,6 +1031,7 @@ def page_m5():
         parametres_json=json.dumps(parametres, ensure_ascii=False),
         operations_json=json.dumps(operations, ensure_ascii=False),
         indisponibilites_json=json.dumps(indisponibilites, ensure_ascii=False),
+        chirurgiens_json=json.dumps(chirurgiens_disponibles, ensure_ascii=False),
         erreur=erreur,
         info=info,
     )
