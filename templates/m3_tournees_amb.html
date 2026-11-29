@@ -3,20 +3,139 @@
 {% block title %}M3 — Tournées d'ambulances{% endblock %}
 
 {% block content %}
+<style>
+    .m3-intro { color: #5b6b76; max-width: 820px; margin-bottom: 1.5rem; }
+    .m3-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-top: 12px; }
+    .m3-field label { display: block; font-size: .85rem; font-weight: 600; color: #34454f; margin-bottom: 4px; }
+    .m3-field input, .m3-field select { width: 100%; padding: 8px 10px; border: 1px solid #c5d0d7; border-radius: 8px; font-size: 1rem; background: #fff; }
+    .m3-field small { color: #7b8a94; }
+    .m3-btn { margin-top: 18px; padding: 11px 28px; font-size: 1rem; font-weight: 700; color: #fff; background: #1a5f7a;
+              border: 0; border-radius: 10px; cursor: pointer; transition: background .15s, transform .05s; }
+    .m3-btn:hover { background: #134a5f; }
+    .m3-btn:active { transform: translateY(1px); }
+    .m3-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 14px 0 22px; }
+    .m3-kpi { background: #fff; border: 1px solid #dbe4e9; border-left: 5px solid #1a5f7a; border-radius: 10px; padding: 12px 16px; }
+    .m3-kpi span { display: block; font-size: .8rem; color: #6b7b86; }
+    .m3-kpi b { font-size: 1.6rem; color: #1b2a33; }
+    .m3-kpi.alerte { border-left-color: #d62728; }
+    .m3-alert { background: #fdecea; border: 1px solid #f5c2be; color: #8a1f17; padding: 12px 16px; border-radius: 10px; margin: 14px 0; }
+    .m3-warn { background: #fff6e5; border: 1px solid #f3d9a4; color: #7a5200; padding: 12px 16px; border-radius: 10px; margin: 14px 0; }
+    .m3-hint { color: #6b7b86; font-style: italic; }
+    .m3-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .m3-table th, .m3-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e4ebef; }
+    .m3-table th { background: #f2f6f8; font-size: .85rem; color: #34454f; }
+    .m3-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+    .m3-map { margin: 10px 0 24px; border-radius: 10px; overflow: hidden; border: 1px solid #dbe4e9; }
+</style>
+
 <h1>M3 — Tournées d'ambulances</h1>
+<p class="m3-intro">
+    Affecte les interventions aux ambulances et ordonne les passages : les urgences sont servies en priorité
+    (chaque minute d'attente est pondérée par la gravité du patient), sous la contrainte de durée maximale par ambulance.
+</p>
 
-<section class="module-zone">
-    <h2>1. Entrées</h2>
-    <p>TODO (Responsable M3) : nombre d'ambulances, durée maximale T, ajout d'une urgence, base de départ.</p>
-</section>
+<form method="post">
+    <section class="module-zone">
+        <h2>1. Entrées</h2>
+        <div class="m3-form-grid">
+            <div class="m3-field">
+                <label for="nb_ambulances">Nombre d'ambulances</label>
+                <input type="number" id="nb_ambulances" name="nb_ambulances" min="1" max="8" value="{{ form.nb_ambulances }}">
+            </div>
+            <div class="m3-field">
+                <label for="duree_max">Durée maximale T (min)</label>
+                <input type="number" id="duree_max" name="duree_max" min="60" max="720" step="10" value="{{ form.duree_max }}">
+            </div>
+            <div class="m3-field">
+                <label for="nb_patients">Nombre de patients à transporter</label>
+                <input type="number" id="nb_patients" name="nb_patients" min="1" max="40" value="{{ form.nb_patients }}">
+            </div>
+            <div class="m3-field">
+                <label for="base_id">Base de départ</label>
+                <select id="base_id" name="base_id">
+                    <option value="">Première base disponible</option>
+                    {% for b in bases %}
+                    <option value="{{ b }}" {% if form.base_id|string == b|string %}selected{% endif %}>Base {{ b }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m3-field">
+                <label for="vitesse_kmh">Vitesse moyenne (km/h)</label>
+                <input type="number" id="vitesse_kmh" name="vitesse_kmh" min="20" max="120" value="{{ form.vitesse_kmh }}">
+            </div>
+            <div class="m3-field">
+                <label for="limite_temps">Temps de calcul max (s)</label>
+                <input type="number" id="limite_temps" name="limite_temps" min="1" max="30" value="{{ form.limite_temps }}">
+            </div>
+        </div>
+    </section>
 
-<section class="module-zone">
-    <h2>2. Résolution</h2>
-    <p>TODO (Responsable M3) : bouton Résoudre appelant <code>modules.m3_tournees_amb.solve</code>.</p>
-</section>
+    <section class="module-zone">
+        <h2>2. Résolution</h2>
+        <p>Le solveur (OR-Tools) construit les tournées à partir des paramètres ci-dessus.</p>
+        <button type="submit" class="m3-btn">Résoudre</button>
+    </section>
+</form>
 
 <section class="module-zone">
     <h2>3. Résultats</h2>
-    <p>TODO (Responsable M3) : routes sur carte, temps total, temps par ambulance, temps de calcul.</p>
+
+    {% if erreur %}
+        <div class="m3-alert">{{ erreur }}</div>
+    {% elif not resultat %}
+        <p class="m3-hint">Réglez les paramètres puis cliquez sur « Résoudre » pour afficher les tournées.</p>
+    {% else %}
+        <div class="m3-kpis">
+            <div class="m3-kpi"><span>Statut</span><b>{{ kpis.statut }}</b></div>
+            <div class="m3-kpi"><span>Temps total des tournées</span><b>{{ kpis.temps_total }} min</b></div>
+            <div class="m3-kpi"><span>Patients servis</span><b>{{ kpis.servis }} / {{ kpis.total }}</b></div>
+            <div class="m3-kpi"><span>Ambulances utilisées</span><b>{{ kpis.ambulances_utilisees }} / {{ form.nb_ambulances }}</b></div>
+            <div class="m3-kpi alerte"><span>Attente moyenne des cas critiques</span>
+                <b>{% if kpis.attente_critique is not none %}{{ kpis.attente_critique }} min{% else %}—{% endif %}</b></div>
+            <div class="m3-kpi"><span>Attente maximale</span><b>{{ kpis.attente_max }} min</b></div>
+            <div class="m3-kpi"><span>Temps de calcul</span><b>{{ kpis.temps_calcul }} s</b></div>
+        </div>
+
+        {% if solution.non_servis %}
+        <div class="m3-warn">
+            Patients non servis (durée maximale ou nombre d'ambulances insuffisant) :
+            {{ solution.non_servis | join(", ") }}. Augmentez T ou le nombre d'ambulances.
+        </div>
+        {% endif %}
+        {% if solution.ignores %}
+        <div class="m3-warn">Patients ignorés (commune introuvable dans les données) : {{ solution.ignores | join(", ") }}.</div>
+        {% endif %}
+
+        <h3>Carte des tournées</h3>
+        <div class="m3-map">{{ carte_html | safe }}</div>
+
+        <h3>Planning par ambulance</h3>
+        {{ gantt_html | safe }}
+
+        <h3>Détail des tournées</h3>
+        <table class="m3-table">
+            <thead>
+                <tr><th>Ambulance</th><th>Ordre de passage</th><th>Patients</th><th>Durée</th><th>Distance</th></tr>
+            </thead>
+            <tbody>
+            {% for r in lignes %}
+                <tr>
+                    <td><td><span class="m3-dot" data-couleur="{{ r.couleur }}"></span>Ambulance {{ r.ambulance }}</td></td>
+                    <td>Base →
+                        {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → {% endfor %}
+                        Base</td>
+                    <td>{{ r.arrets | length }}</td>
+                    <td>{{ r.duree_min }} min</td>
+                    <td>{{ r.distance_km }} km</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
 </section>
+<script>
+    document.querySelectorAll(".m3-dot").forEach(function (el) {
+        el.style.background = el.dataset.couleur;
+    });
+</script>
 {% endblock %}
