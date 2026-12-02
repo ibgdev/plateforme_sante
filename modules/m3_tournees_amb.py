@@ -1,8 +1,12 @@
-"""M3 — Tournées d'ambulances (VRP avec urgences) : approche heuristique OR-Tools.
+"""M3 — Tournées d'ambulances (VRP avec urgences et livraison à l'hôpital) : approche heuristique OR-Tools.
 
-Plusieurs bases d'ambulances ; chaque ambulance part de sa base et y revient. Chaque patient est visité
-(ou, à défaut, déclaré non servi) ; les urgences sont traitées en priorité grâce à des délais cibles
-pénalisés selon la gravité. L'approche exacte (Gurobi) se trouve dans `modules/m3_exact.py`.
+Plusieurs bases d'ambulances ; chaque ambulance part de sa base, prend en charge un patient, le dépose à un
+hôpital choisi par le solveur (lits libres limités), puis passe au patient suivant ou rentre à la base. Les
+urgences sont traitées en priorité grâce à des délais cibles pénalisés selon la gravité. L'approche exacte
+(Gurobi) se trouve dans `modules/m3_exact.py`.
+
+Modélisation : un noeud « mission » par couple (patient, hôpital). Une mission représente tout le trajet
+patient -> hôpital ; au plus une mission par patient est choisie (disjonction), ce qui choisit l'hôpital.
 
 Contrat commun : solve(data, params) -> {statut, objectif, solution, temps}.
 Aucune dépendance au web : ce fichier ne connaît que les données et les paramètres.
@@ -17,8 +21,9 @@ from modules.m3_commun import (PENALITE_NON_SERVI, cible, construire_solution,
 
 
 def solve(data: dict, params: dict) -> dict:
-    """Paramètres (tous optionnels) : bases_ids, par_base (ou nb_ambulances), duree_max (480 min),
-    nb_patients (15), vitesse_kmh (50), temps_service (10 min), limite_temps (5 s de recherche).
+    """Paramètres (tous optionnels) : bases_ids, par_base (ou nb_ambulances), hopitaux_ids,
+    taux_lits_libres (0.05), duree_max (480 min), nb_patients (15), vitesse_kmh (50),
+    temps_service (10 min), temps_hopital (10 min), limite_temps (5 s de recherche).
     """
     t0 = time.perf_counter()
     params = params or {}
@@ -26,33 +31,54 @@ def solve(data: dict, params: dict) -> dict:
     if "erreur" in inst:
         return resultat("infaisable", 0, {"erreur": inst["erreur"]}, t0)
 
-    noeuds, temps, service = inst["noeuds"], inst["temps"], inst["service"]
+    noeuds, hopitaux, temps = inst["noeuds"], inst["hopitaux"], inst["temps"]
+    s, s_h, Hd = inst["service"], inst["temps_hopital"], inst["debut_hop"]
     B, vehicules = inst["nb_bases"], inst["vehicules"]
+    n, H = len(noeuds), len(hopitaux)
     if not noeuds:
         return resultat("optimal", 0, {"routes": [], "non_servis": [], "ignores": inst["ignores"]}, t0)
-    n = B + len(noeuds)
+
+    N = B + n * H   # noeuds OR-Tools : les bases, puis un noeud « mission » par couple (patient, hôpital)
+
+    def point_patient(m):          # numéro du patient (dans les matrices) d'un noeud mission
+        return B + (m - B) // H
+
+    def duree_transit(a, b):
+        """Temps écoulé entre l'arrivée au noeud a et l'arrivée au noeud b."""
+        if a < B:                                           # départ de la base
+            return temps[a][point_patient(b)] if b >= B else 0
+        pa, ha = point_patient(a), Hd + (a - B) % H
+        mission = s + temps[pa][ha] + s_h                   # prise en charge + transport + dépose
+        suite = temps[ha][point_patient(b)] if b >= B else temps[ha][b]
+        return mission + suite
+
+    matrice = [[duree_transit(a, b) for b in range(N)] for a in range(N)]
 
     # --- Modèle OR-Tools : chaque ambulance démarre et finit à sa base -------
-    manager = pywrapcp.RoutingIndexManager(n, len(vehicules), vehicules, vehicules)
+    manager = pywrapcp.RoutingIndexManager(N, len(vehicules), vehicules, vehicules)
     routing = pywrapcp.RoutingModel(manager)
 
-    def transit(i, j):
-        a, b = manager.IndexToNode(i), manager.IndexToNode(j)
-        return temps[a][b] + (service if a >= B else 0)
-
-    cb = routing.RegisterTransitCallback(transit)
+    cb = routing.RegisterTransitCallback(
+        lambda i, j: matrice[manager.IndexToNode(i)][manager.IndexToNode(j)])
     routing.SetArcCostEvaluatorOfAllVehicles(cb)
     routing.AddDimension(cb, 0, inst["duree_max"], True, "Temps")
     dim_temps = routing.GetDimensionOrDie("Temps")
 
-    # Délai cible selon la gravité : chaque minute de retard est pénalisée (50 / 10 / 2 par minute)
-    for noeud in range(B, n):
-        u = noeuds[noeud - B]["urgence"]
-        dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(noeud), cible(u), penalite(u))
+    # Délai cible d'arrivée chez le patient selon la gravité (50 / 10 / 2 par minute de retard)
+    for m in range(B, N):
+        u = noeuds[(m - B) // H]["urgence"]
+        dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(m), cible(u), penalite(u))
 
-    # Un patient peut rester non servi (très forte pénalité) -> évite l'infaisabilité totale
-    for noeud in range(B, n):
-        routing.AddDisjunction([manager.NodeToIndex(noeud)], PENALITE_NON_SERVI)
+    # Au plus une mission (= un hôpital) par patient ; aucune -> patient non servi (très forte pénalité)
+    for i in range(n):
+        alternatives = [manager.NodeToIndex(B + i * H + h) for h in range(H)]
+        routing.AddDisjunction(alternatives, PENALITE_NON_SERVI, 1)
+
+    # Lits libres : nombre limité de patients par hôpital
+    for h, hop in enumerate(hopitaux):
+        if hop["capacite"] < n:
+            actifs = [routing.ActiveVar(manager.NodeToIndex(B + i * H + h)) for i in range(n)]
+            routing.solver().Add(sum(actifs) <= hop["capacite"])
 
     recherche = pywrapcp.DefaultRoutingSearchParameters()
     recherche.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
@@ -63,14 +89,14 @@ def solve(data: dict, params: dict) -> dict:
     if sol is None:
         return resultat("infaisable", 0, {"erreur": "Aucune solution trouvée"}, t0)
 
-    # --- Extraction : (base, séquence de patients) de chaque ambulance ------
+    # --- Extraction : (base, [(point du patient, hôpital), ...]) de chaque ambulance --------
     routes_noeuds = []
     for k, depot in enumerate(vehicules):
         idx, seq = routing.Start(k), []
         while not routing.IsEnd(idx):
-            noeud = manager.IndexToNode(idx)
-            if noeud >= B:
-                seq.append(noeud)
+            m = manager.IndexToNode(idx)
+            if m >= B:
+                seq.append((point_patient(m), (m - B) % H))
             idx = sol.Value(routing.NextVar(idx))
         routes_noeuds.append((depot, seq))
 

@@ -19,7 +19,9 @@ def _donnees():
          "duree_soin": 20, "fenetre_debut": 0, "fenetre_fin": 480, "sexe": "F", "isolement": 0}
         for i in range(1, 6)
     ]
-    return {"communes": communes, "sites_candidats": sites, "patients": patients}
+    hopitaux = [{"id": 1, "nom": "Hôpital 1", "x": 25, "y": 15, "nb_lits": 400, "nb_salles_operation": 5},
+                {"id": 2, "nom": "Hôpital 2", "x": 8, "y": 22, "nb_lits": 600, "nb_salles_operation": 8}]
+    return {"communes": communes, "sites_candidats": sites, "patients": patients, "hopitaux": hopitaux}
 
 
 def test_structure_du_resultat():
@@ -62,3 +64,23 @@ def test_patients_de_la_meme_commune_ne_se_superposent_pas():
     a, b = inst["noeuds"][0], inst["noeuds"][1]
     assert (a["x"], a["y"]) != (b["x"], b["y"])
     assert preparer_instance(data, {"nb_patients": 5})["noeuds"][0]["x"] == a["x"]   # reproductible
+
+
+def test_chaque_patient_est_depose_a_un_hopital():
+    res = solve(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "limite_temps": 1})
+    for r in res["solution"]["routes"]:
+        for a in r["arrets"]:
+            assert a["hopital_id"] in (1, 2)
+            assert a["arrivee_hopital_min"] > a["arrivee_min"]       # le transport prend du temps
+    recus = sum(h["recus"] for h in res["solution"]["hopitaux"])
+    assert recus == 5
+
+
+def test_capacite_des_hopitaux_respectee():
+    # 0,1 % de 400 et 600 lits -> arrondi à 1 lit libre par hôpital (minimum) -> 2 patients au plus
+    res = solve(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "taux_lits_libres": 0.001, "limite_temps": 1})
+    sol = res["solution"]
+    for h in sol["hopitaux"]:
+        assert h["recus"] <= h["capacite"]
+    assert len(sol["non_servis"]) == 5 - sum(h["recus"] for h in sol["hopitaux"])
+    assert len(sol["non_servis"]) >= 3

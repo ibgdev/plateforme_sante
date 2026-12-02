@@ -16,7 +16,7 @@ from modules.m3_exact import solve_exact
 from modules.m3_tournees_amb import solve as solve_ortools
 
 
-def benchmark(data, tailles=(6, 8, 10, 12, 14, 16), params=None, limite_ortools=3, limite_exact=30):
+def benchmark(data, tailles=(4, 6, 8, 10, 12, 14), params=None, limite_ortools=3, limite_exact=30):
     """Une ligne par taille d'instance (nombre de patients).
 
     OR-Tools utilise toute la limite de temps qu'on lui donne (c'est une recherche locale) : son

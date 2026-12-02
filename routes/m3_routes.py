@@ -1,5 +1,6 @@
 """Routes Flask — Module M3 : Tournées d'ambulances."""
 
+import math
 from pathlib import Path
 
 import folium
@@ -13,10 +14,10 @@ from modules.m3_tournees_amb import solve
 
 bp = Blueprint("m3", __name__, url_prefix="/m3")
 
-PARAMS_DEFAUT = {"par_base": 1, "duree_max": 480, "nb_patients": 15,
-                 "bases_ids": [], "vitesse_kmh": 50, "limite_temps": 5}  # bases_ids vide = toutes les bases
-TEMPS_SERVICE = 10  # minutes de prise en charge sur place (identique à solve())
-MAX_PATIENTS_EXACT = 14   # au-delà, Gurobi devient trop lent pour une page web
+PARAMS_DEFAUT = {"par_base": 1, "duree_max": 480, "nb_patients": 15, "bases_ids": [],   # vide = toutes les bases
+                 "taux_lits_libres": 5, "temps_hopital": 10, "vitesse_kmh": 50, "limite_temps": 5}
+TEMPS_SERVICE = 10        # minutes de prise en charge chez le patient
+MAX_PATIENTS_EXACT = 12   # au-delà, Gurobi devient trop lent pour une page web
 LIMITE_EXACT = 20         # secondes max laissées à Gurobi sur la page
 FICHIER_BENCHMARK = Path(__file__).resolve().parent.parent / "docs" / "m3_benchmark.csv"
 
@@ -54,22 +55,58 @@ def _lire_formulaire(form):
         "duree_max": _entier(form.get("duree_max"), 480, 60, 720),
         "nb_patients": _entier(form.get("nb_patients"), 15, 1, 40),
         "bases_ids": form.getlist("bases_ids"),
+        "taux_lits_libres": _entier(form.get("taux_lits_libres"), 5, 1, 100),
+        "temps_hopital": _entier(form.get("temps_hopital"), 10, 0, 60),
         "vitesse_kmh": _entier(form.get("vitesse_kmh"), 50, 20, 120),
         "limite_temps": _entier(form.get("limite_temps"), 5, 1, 30),
+    }
+
+
+def _params_solveur(form, nb_patients=None):
+    """Paramètres de `solve` à partir du formulaire (bases_ids vide = toutes les bases)."""
+    return {
+        "par_base": form["par_base"], "bases_ids": form["bases_ids"] or None,
+        "duree_max": form["duree_max"], "nb_patients": nb_patients or form["nb_patients"],
+        "taux_lits_libres": form["taux_lits_libres"] / 100, "temps_hopital": form["temps_hopital"],
+        "vitesse_kmh": form["vitesse_kmh"], "limite_temps": form["limite_temps"],
+        "temps_service": TEMPS_SERVICE,
     }
 
 
 # ---------------------------------------------------------------------------
 # Carte (Folium) — coordonnées en km : repère simple, sans fond de carte réel
 # ---------------------------------------------------------------------------
+def _fleche(m, p1, p2, couleur, taille=20):
+    """Petite flèche au milieu du segment p1 -> p2 (points en (y, x)), orientée dans le sens du déplacement."""
+    (y1, x1), (y2, x2) = p1, p2
+    if abs(x2 - x1) + abs(y2 - y1) < 1e-9:
+        return
+    angle = math.degrees(math.atan2(-(y2 - y1), x2 - x1))   # l'axe y de l'écran est inversé
+    html = (f'<div style="transform:rotate({angle:.1f}deg);font-size:{taille}px;line-height:{taille}px;'
+            f'width:{taille}px;height:{taille}px;text-align:center;color:{couleur};'
+            f'text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;">&#9654;</div>')
+    folium.Marker([(y1 + y2) / 2, (x1 + x2) / 2],
+                  icon=folium.DivIcon(html=html, icon_size=(taille, taille),
+                                      icon_anchor=(taille / 2, taille / 2))).add_to(m)
+
+
+def _segment(m, p1, p2, couleur, genre, texte):
+    """Trait + flèche. genre : 'approche' (vers le patient), 'transport' (patient -> hôpital), 'retour' (base)."""
+    styles = {"approche": dict(weight=4, opacity=0.9),
+              "transport": dict(weight=5, opacity=0.95, dash_array="10,8"),
+              "retour": dict(weight=2, opacity=0.55, dash_array="2,6")}
+    folium.PolyLine([p1, p2], color=couleur, tooltip=texte, **styles[genre]).add_to(m)
+    _fleche(m, p1, p2, couleur, 15 if genre == "retour" else 20)
+
+
 def _carte(data, solution):
     communes = _df(data, "communes")
-    hopitaux = _df(data, "hopitaux")
-    bases = solution["bases"]
+    bases, hopitaux = solution["bases"], solution["hopitaux"]
     coord_base = {str(b["id"]): (b["x"], b["y"]) for b in bases}
+    patients_xy = [(a["x"], a["y"]) for r in solution["routes"] for a in r["arrets"]]
 
-    xs = list(communes["x"]) + list(hopitaux["x"]) + [b["x"] for b in bases]
-    ys = list(communes["y"]) + list(hopitaux["y"]) + [b["y"] for b in bases]
+    xs = list(communes["x"]) + [b["x"] for b in bases] + [h["x"] for h in hopitaux] + [p[0] for p in patients_xy]
+    ys = list(communes["y"]) + [b["y"] for b in bases] + [h["y"] for h in hopitaux] + [p[1] for p in patients_xy]
     xmin, xmax, ymin, ymax = min(xs) - 5, max(xs) + 5, min(ys) - 5, max(ys) + 5
 
     m = folium.Map(location=[(ymin + ymax) / 2, (xmin + xmax) / 2], zoom_start=3,
@@ -84,42 +121,54 @@ def _carte(data, solution):
                             weight=1, fill=True, fill_color="#aab6bf", fill_opacity=0.6,
                             tooltip=f"{c['nom']} — {int(c['population']):,} hab.".replace(",", " ")).add_to(m)
 
-    # Hôpitaux
-    for _, h in hopitaux.iterrows():
-        folium.Marker([float(h["y"]), float(h["x"])],
-                      icon=folium.Icon(color="darkblue", icon="plus", prefix="fa"),
-                      tooltip=f"{h['nom']} — {int(h['nb_lits'])} lits").add_to(m)
-
-    # Bases d'ambulances
+    # Hôpitaux et bases d'ambulances
+    for h in hopitaux:
+        folium.Marker([h["y"], h["x"]], icon=folium.Icon(color="darkblue", icon="plus", prefix="fa"),
+                      tooltip=f"{h['nom']} — {h['recus']} patient(s) reçu(s) / {h['capacite']} lits libres").add_to(m)
     for b in bases:
         folium.Marker([b["y"], b["x"]], icon=folium.Icon(color="green", icon="ambulance", prefix="fa"),
                       tooltip=f"Base d'ambulances {b['id']}").add_to(m)
 
-    # Routes
+    # Tournées : base -> patient -> hôpital -> patient -> ... -> base
     for i, r in enumerate(solution["routes"]):
         col = COULEURS_AMB[i % len(COULEURS_AMB)]
         bx, by = coord_base[str(r["base_id"])]
-        trace = [(by, bx)] + [(a["y"], a["x"]) for a in r["arrets"]] + [(by, bx)]
-        folium.PolyLine(trace, color=col, weight=4, opacity=0.85,
-                        tooltip=f"Ambulance {r['ambulance']} (base {r['base_id']}) — {r['duree_min']} min, "
-                                f"{r['distance_km']} km").add_to(m)
+        nom, pos = f"Ambulance {r['ambulance']}", (by, bx)
+        for a in r["arrets"]:
+            pat, hop = (a["y"], a["x"]), (a["hopital_y"], a["hopital_x"])
+            _segment(m, pos, pat, col, "approche",
+                     f"{nom} : en route vers le patient {a['patient_id']} (arrivée {a['arrivee_min']} min)")
+            _segment(m, pat, hop, col, "transport",
+                     f"{nom} : patient {a['patient_id']} → hôpital {a['hopital_id']} "
+                     f"(arrivée {a['arrivee_hopital_min']} min)")
+            pos = hop
+        _segment(m, pos, (by, bx), col, "retour", f"{nom} : retour à la base {r['base_id']}")
+
+    # Patients (le numéro dans le cercle est l'identifiant du patient)
+    for i, r in enumerate(solution["routes"]):
+        col = COULEURS_AMB[i % len(COULEURS_AMB)]
         for ordre, a in enumerate(r["arrets"], start=1):
             u = _urg(a["urgence"])
             html = (f'<div style="background:{COULEURS_URG.get(u, "#888")};border:3px solid {col};color:#fff;'
                     f'font:700 11px sans-serif;width:26px;height:26px;border-radius:50%;display:flex;'
                     f'align-items:center;justify-content:center;">{a["patient_id"]}</div>')
             folium.Marker([a["y"], a["x"]], icon=folium.DivIcon(html=html, icon_size=(26, 26), icon_anchor=(13, 13)),
-                          tooltip=f"Patient {a['patient_id']} · {LIBELLES_URG.get(u, '')} · arrêt n°{ordre} de "
+                          tooltip=f"Patient {a['patient_id']} · {LIBELLES_URG.get(u, '')} · mission n°{ordre} de "
                                   f"l'ambulance {r['ambulance']} · arrivée {a['arrivee_min']} min").add_to(m)
 
     m.fit_bounds([[ymin, xmin], [ymax, xmax]])
 
+    trait = ('<span style="display:inline-block;width:34px;border-top:{style};border-color:#555;'
+             'vertical-align:middle;margin-right:6px;"></span>')
     legende = ('<div style="position:fixed;bottom:18px;left:18px;z-index:9999;background:#fff;padding:10px 14px;'
                'border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:13px sans-serif;">'
+               '<b>Trajets (la flèche donne le sens)</b><br>'
+               + trait.format(style="4px solid") + 'vers le patient<br>'
+               + trait.format(style="5px dashed") + 'patient → hôpital<br>'
+               + trait.format(style="2px dotted") + 'retour à la base<br>'
                '<b>Gravité</b><br>'
                + "".join(f'<span style="color:{COULEURS_URG[k]};">●</span> {LIBELLES_URG[k]}<br>' for k in (1, 2, 3))
-               + '<span style="color:#8a98a3;">●</span> Commune (taille = population)<br>'
-               '<small>Numéro dans le cercle = n° du patient</small></div>')
+               + '<small>Numéro dans le cercle = n° du patient</small></div>')
     m.get_root().html.add_child(folium.Element(legende))
     return m._repr_html_()
 
@@ -133,6 +182,7 @@ def _nom_amb(r):
 
 def _gantt(solution):
     routes = solution["routes"]
+    s, s_h = solution["service"], solution["temps_hopital"]
     fig = go.Figure()
 
     # Durée totale de chaque tournée (fond gris)
@@ -140,24 +190,47 @@ def _gantt(solution):
                          base=[0] * len(routes), orientation="h", marker=dict(color="rgba(150,150,150,0.22)"),
                          hoverinfo="skip", showlegend=False))
 
-    # Prise en charge de chaque patient, colorée par gravité
+    # Transport patient -> hôpital
+    y, x, base = [], [], []
+    for r in routes:
+        for a in r["arrets"]:
+            y.append(_nom_amb(r))
+            base.append(a["arrivee_min"] + s)
+            x.append(a["arrivee_hopital_min"] - a["arrivee_min"] - s)
+    fig.add_trace(go.Bar(y=y, x=x, base=base, orientation="h", name="Transport vers l'hôpital",
+                         marker=dict(color="rgba(67,99,216,0.35)"),
+                         hovertemplate="Transport : %{x} min<extra></extra>"))
+
+    # Prise en charge chez le patient, colorée par gravité
     for u in (1, 2, 3):
         y, x, base, texte = [], [], [], []
         for r in routes:
             for a in r["arrets"]:
                 if _urg(a["urgence"]) == u:
                     y.append(_nom_amb(r))
-                    x.append(TEMPS_SERVICE)
+                    x.append(s)
                     base.append(a["arrivee_min"])
                     texte.append(f"#{a['patient_id']}")
         if y:
-            fig.add_trace(go.Bar(y=y, x=x, base=base, orientation="h", name=LIBELLES_URG[u],
+            fig.add_trace(go.Bar(y=y, x=x, base=base, orientation="h", name=f"Patient {LIBELLES_URG[u].lower()}",
                                  marker=dict(color=COULEURS_URG[u]), text=texte, textposition="inside",
                                  hovertemplate="Patient %{text}<br>Arrivée : %{base} min<extra></extra>"))
 
-    fig.update_layout(barmode="overlay", template="plotly_white", height=90 * len(routes) + 140,
+    # Dépose à l'hôpital
+    y, x, base, texte = [], [], [], []
+    for r in routes:
+        for a in r["arrets"]:
+            y.append(_nom_amb(r))
+            x.append(s_h)
+            base.append(a["arrivee_hopital_min"])
+            texte.append(f"H{a['hopital_id']}")
+    fig.add_trace(go.Bar(y=y, x=x, base=base, orientation="h", name="Dépose à l'hôpital",
+                         marker=dict(color="#1a5f7a"), text=texte, textposition="inside",
+                         hovertemplate="Hôpital %{text}<br>Arrivée : %{base} min<extra></extra>"))
+
+    fig.update_layout(barmode="overlay", template="plotly_white", height=90 * len(routes) + 160,
                       xaxis_title="Temps écoulé depuis l'alerte (min)", yaxis=dict(autorange="reversed"),
-                      legend=dict(orientation="h", y=1.15), margin=dict(l=10, r=10, t=40, b=40))
+                      legend=dict(orientation="h", y=1.2), margin=dict(l=10, r=10, t=40, b=40))
     return fig.to_html(full_html=False, include_plotlyjs="cdn")
 
 
@@ -207,10 +280,8 @@ def _comparaison(data, form):
     except ImportError:
         return {"erreur": "gurobipy n'est pas installé : impossible de lancer l'approche exacte."}
     nb = min(form["nb_patients"], MAX_PATIENTS_EXACT)
-    params = {"par_base": form["par_base"], "bases_ids": form["bases_ids"] or None,
-              "duree_max": form["duree_max"], "nb_patients": nb,
-              "vitesse_kmh": form["vitesse_kmh"], "limite_temps": form["limite_temps"],
-              "temps_service": TEMPS_SERVICE}
+    params = _params_solveur(form, nb_patients=nb)
+    params["limite_temps"] = form["limite_temps"]
     c = comparer(data, params)
     return {"erreur": None, "nb_patients": nb, "plafonne": form["nb_patients"] > MAX_PATIENTS_EXACT,
             "heuristique": _resume(c["heuristique"]), "exact": _resume(c["exact"]),
@@ -228,7 +299,7 @@ def _graphique_benchmark_brut():
     limite = df[df["Gurobi statut"] != "optimal"]
     if not limite.empty:
         fig.add_trace(go.Scatter(x=limite["patients"], y=limite["Gurobi temps (s)"], mode="markers",
-                                 name="Optimalité non prouvée (limite de temps)",
+                                 name="Optimalité non prouvée (limite de temps ou de licence)",
                                  marker=dict(color="#d62728", size=12, symbol="diamond")), row=1, col=1)
     fig.update_yaxes(type="log", row=1, col=1)
     fig.add_trace(go.Bar(x=df["patients"], y=df["OR-Tools coût"], name="OR-Tools", marker_color="#f58231"), row=1, col=2)
@@ -269,13 +340,7 @@ def page_m3():
             if action == "comparer":
                 contexte["comparaison"] = _comparaison(data, form)
                 return render_template("m3_tournees_amb.html", **contexte)
-            params = {
-                "par_base": form["par_base"], "bases_ids": form["bases_ids"] or None,
-                "duree_max": form["duree_max"], "nb_patients": form["nb_patients"],
-                "vitesse_kmh": form["vitesse_kmh"], "limite_temps": form["limite_temps"],
-                "temps_service": TEMPS_SERVICE,
-            }
-            res = solve(data, params)
+            res = solve(data, _params_solveur(form))
             contexte.update(_preparer_resultats(data, res))
         except Exception as exc:  # affichage lisible plutôt qu'une page d'erreur
             contexte["erreur"] = f"Erreur pendant la résolution : {exc}"

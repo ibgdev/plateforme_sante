@@ -39,8 +39,9 @@
 
 <h1>M3 — Tournées d'ambulances</h1>
 <p class="m3-intro">
-    Affecte les interventions aux ambulances et ordonne les passages : les urgences sont servies en priorité
-    (chaque minute d'attente est pondérée par la gravité du patient), sous la contrainte de durée maximale par ambulance.
+    Chaque ambulance part de sa base, prend en charge un patient, le dépose à l'hôpital choisi par le solveur
+    (lits libres limités), puis repart vers le patient suivant ou rentre à la base. Les urgences sont servies en priorité
+    (délai cible selon la gravité, pénalité pour chaque minute de retard), sous la contrainte de durée maximale par ambulance.
 </p>
 
 <form method="post">
@@ -70,6 +71,15 @@
                     {% endfor %}
                 </div>
                 <small>Bases issues de M2 ; chaque ambulance part de sa base et y revient.</small>
+            </div>
+            <div class="m3-field">
+                <label for="taux_lits_libres">Lits libres par hôpital (%)</label>
+                <input type="number" id="taux_lits_libres" name="taux_lits_libres" min="1" max="100" value="{{ form.taux_lits_libres }}">
+                <small>Part des lits de chaque hôpital disponible pour ces patients.</small>
+            </div>
+            <div class="m3-field">
+                <label for="temps_hopital">Temps de dépose à l'hôpital (min)</label>
+                <input type="number" id="temps_hopital" name="temps_hopital" min="0" max="60" value="{{ form.temps_hopital }}">
             </div>
             <div class="m3-field">
                 <label for="vitesse_kmh">Vitesse moyenne (km/h)</label>
@@ -128,7 +138,7 @@
         <h3>Détail des tournées</h3>
         <table class="m3-table">
             <thead>
-                <tr><th>Ambulance</th><th>Base</th><th>Ordre de passage</th><th>Patients</th><th>Durée</th><th>Distance</th></tr>
+                <tr><th>Ambulance</th><th>Base</th><th>Missions (patient → hôpital)</th><th>Patients</th><th>Durée</th><th>Distance</th></tr>
             </thead>
             <tbody>
             {% for r in lignes %}
@@ -136,11 +146,26 @@
                     <td><span class="m3-dot" style="background: {{ r.couleur }};"></span>Ambulance {{ r.ambulance }}</td>
                     <td>Base {{ r.base_id }}</td>
                     <td>Base →
-                        {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → {% endfor %}
+                        {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → Hôpital {{ a.hopital_id }} ({{ a.arrivee_hopital_min }} min) → {% endfor %}
                         Base</td>
                     <td>{{ r.arrets | length }}</td>
                     <td>{{ r.duree_min }} min</td>
                     <td>{{ r.distance_km }} km</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
+        <h3>Hôpitaux : patients reçus et lits libres</h3>
+        <table class="m3-table">
+            <thead><tr><th>Hôpital</th><th>Patients reçus</th><th>Lits libres (capacité)</th><th>Remplissage</th></tr></thead>
+            <tbody>
+            {% for h in solution.hopitaux %}
+                <tr>
+                    <td>{{ h.nom }} (n° {{ h.id }})</td>
+                    <td>{{ h.recus }}</td>
+                    <td>{{ h.capacite }}</td>
+                    <td>{{ (100 * h.recus / h.capacite) | round | int }} %</td>
                 </tr>
             {% endfor %}
             </tbody>
