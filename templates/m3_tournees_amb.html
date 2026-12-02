@@ -25,6 +25,9 @@
     .m3-table th, .m3-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e4ebef; }
     .m3-table th { background: #f2f6f8; font-size: .85rem; color: #34454f; }
     .m3-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+    .m3-bases { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
+    .m3-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500 !important; }
+    .m3-check input { width: auto !important; }
     .m3-btn.secondaire { background: #fff; color: #1a5f7a; border: 2px solid #1a5f7a; margin-left: 10px; }
     .m3-btn.secondaire:hover { background: #eaf3f7; }
     .m3-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 14px 0; }
@@ -45,8 +48,8 @@
         <h2>1. Entrées</h2>
         <div class="m3-form-grid">
             <div class="m3-field">
-                <label for="nb_ambulances">Nombre d'ambulances</label>
-                <input type="number" id="nb_ambulances" name="nb_ambulances" min="1" max="8" value="{{ form.nb_ambulances }}">
+                <label for="par_base">Ambulances par base</label>
+                <input type="number" id="par_base" name="par_base" min="1" max="3" value="{{ form.par_base }}">
             </div>
             <div class="m3-field">
                 <label for="duree_max">Durée maximale T (min)</label>
@@ -57,13 +60,16 @@
                 <input type="number" id="nb_patients" name="nb_patients" min="1" max="40" value="{{ form.nb_patients }}">
             </div>
             <div class="m3-field">
-                <label for="base_id">Base de départ</label>
-                <select id="base_id" name="base_id">
-                    <option value="">Première base disponible</option>
+                <label>Bases d'ambulances utilisées</label>
+                <div class="m3-bases">
                     {% for b in bases %}
-                    <option value="{{ b }}" {% if form.base_id|string == b|string %}selected{% endif %}>Base {{ b }}</option>
+                    <label class="m3-check">
+                        <input type="checkbox" name="bases_ids" value="{{ b }}"
+                               {% if not form.bases_ids or b|string in form.bases_ids %}checked{% endif %}> Base {{ b }}
+                    </label>
                     {% endfor %}
-                </select>
+                </div>
+                <small>Bases issues de M2 ; chaque ambulance part de sa base et y revient.</small>
             </div>
             <div class="m3-field">
                 <label for="vitesse_kmh">Vitesse moyenne (km/h)</label>
@@ -96,7 +102,7 @@
             <div class="m3-kpi"><span>Statut</span><b>{{ kpis.statut }}</b></div>
             <div class="m3-kpi"><span>Temps total des tournées</span><b>{{ kpis.temps_total }} min</b></div>
             <div class="m3-kpi"><span>Patients servis</span><b>{{ kpis.servis }} / {{ kpis.total }}</b></div>
-            <div class="m3-kpi"><span>Ambulances utilisées</span><b>{{ kpis.ambulances_utilisees }} / {{ form.nb_ambulances }}</b></div>
+            <div class="m3-kpi"><span>Ambulances utilisées</span><b>{{ kpis.ambulances_utilisees }} / {{ kpis.ambulances_total }}</b></div>
             <div class="m3-kpi alerte"><span>Attente moyenne des cas critiques</span>
                 <b>{% if kpis.attente_critique is not none %}{{ kpis.attente_critique }} min{% else %}—{% endif %}</b></div>
             <div class="m3-kpi"><span>Attente maximale</span><b>{{ kpis.attente_max }} min</b></div>
@@ -122,12 +128,13 @@
         <h3>Détail des tournées</h3>
         <table class="m3-table">
             <thead>
-                <tr><th>Ambulance</th><th>Ordre de passage</th><th>Patients</th><th>Durée</th><th>Distance</th></tr>
+                <tr><th>Ambulance</th><th>Base</th><th>Ordre de passage</th><th>Patients</th><th>Durée</th><th>Distance</th></tr>
             </thead>
             <tbody>
             {% for r in lignes %}
                 <tr>
                     <td><span class="m3-dot" style="background: {{ r.couleur }};"></span>Ambulance {{ r.ambulance }}</td>
+                    <td>Base {{ r.base_id }}</td>
                     <td>Base →
                         {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → {% endfor %}
                         Base</td>

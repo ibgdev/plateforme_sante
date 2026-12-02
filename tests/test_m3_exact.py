@@ -24,3 +24,10 @@ def test_exact_au_moins_aussi_bon_qu_ortools():
 def test_exact_duree_max_trop_courte():
     res = solve_exact(_donnees(), {"nb_ambulances": 1, "duree_max": 10, "limite_temps": 5})
     assert len(res["solution"]["non_servis"]) > 0
+
+
+def test_exact_multi_bases_au_moins_aussi_bon_qu_ortools():
+    c = comparer(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "limite_temps": 2})
+    assert c["exact"]["statut"] == "optimal"
+    assert c["exact"]["objectif"] <= c["heuristique"]["objectif"] + 1e-6
+    assert {r["base_id"] for r in c["exact"]["solution"]["routes"]} <= {1, 2}

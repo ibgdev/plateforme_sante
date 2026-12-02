@@ -1,8 +1,8 @@
 """M3 — Tournées d'ambulances (VRP avec urgences) : approche heuristique OR-Tools.
 
-Plusieurs ambulances partent d'une même base ; chaque patient est visité (ou, à défaut, déclaré
-non servi) ; les urgences sont traitées en priorité grâce à des délais cibles pénalisés selon la
-gravité. L'approche exacte (Gurobi) se trouve dans `modules/m3_exact.py`.
+Plusieurs bases d'ambulances ; chaque ambulance part de sa base et y revient. Chaque patient est visité
+(ou, à défaut, déclaré non servi) ; les urgences sont traitées en priorité grâce à des délais cibles
+pénalisés selon la gravité. L'approche exacte (Gurobi) se trouve dans `modules/m3_exact.py`.
 
 Contrat commun : solve(data, params) -> {statut, objectif, solution, temps}.
 Aucune dépendance au web : ce fichier ne connaît que les données et les paramètres.
@@ -17,9 +17,8 @@ from modules.m3_commun import (PENALITE_NON_SERVI, cible, construire_solution,
 
 
 def solve(data: dict, params: dict) -> dict:
-    """Paramètres (tous optionnels) :
-    nb_ambulances (3), duree_max (480 min), base_id (première base), nb_patients (15),
-    vitesse_kmh (50), temps_service (10 min), limite_temps (5 s de recherche).
+    """Paramètres (tous optionnels) : bases_ids, par_base (ou nb_ambulances), duree_max (480 min),
+    nb_patients (15), vitesse_kmh (50), temps_service (10 min), limite_temps (5 s de recherche).
     """
     t0 = time.perf_counter()
     params = params or {}
@@ -28,17 +27,18 @@ def solve(data: dict, params: dict) -> dict:
         return resultat("infaisable", 0, {"erreur": inst["erreur"]}, t0)
 
     noeuds, temps, service = inst["noeuds"], inst["temps"], inst["service"]
+    B, vehicules = inst["nb_bases"], inst["vehicules"]
     if not noeuds:
         return resultat("optimal", 0, {"routes": [], "non_servis": [], "ignores": inst["ignores"]}, t0)
-    n = len(noeuds) + 1
+    n = B + len(noeuds)
 
-    # --- Modèle OR-Tools -------------------------------------------------
-    manager = pywrapcp.RoutingIndexManager(n, inst["nb_amb"], 0)
+    # --- Modèle OR-Tools : chaque ambulance démarre et finit à sa base -------
+    manager = pywrapcp.RoutingIndexManager(n, len(vehicules), vehicules, vehicules)
     routing = pywrapcp.RoutingModel(manager)
 
     def transit(i, j):
         a, b = manager.IndexToNode(i), manager.IndexToNode(j)
-        return temps[a][b] + (service if a != 0 else 0)
+        return temps[a][b] + (service if a >= B else 0)
 
     cb = routing.RegisterTransitCallback(transit)
     routing.SetArcCostEvaluatorOfAllVehicles(cb)
@@ -46,12 +46,12 @@ def solve(data: dict, params: dict) -> dict:
     dim_temps = routing.GetDimensionOrDie("Temps")
 
     # Délai cible selon la gravité : chaque minute de retard est pénalisée (50 / 10 / 2 par minute)
-    for noeud in range(1, n):
-        u = noeuds[noeud - 1]["urgence"]
+    for noeud in range(B, n):
+        u = noeuds[noeud - B]["urgence"]
         dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(noeud), cible(u), penalite(u))
 
     # Un patient peut rester non servi (très forte pénalité) -> évite l'infaisabilité totale
-    for noeud in range(1, n):
+    for noeud in range(B, n):
         routing.AddDisjunction([manager.NodeToIndex(noeud)], PENALITE_NON_SERVI)
 
     recherche = pywrapcp.DefaultRoutingSearchParameters()
@@ -63,16 +63,16 @@ def solve(data: dict, params: dict) -> dict:
     if sol is None:
         return resultat("infaisable", 0, {"erreur": "Aucune solution trouvée"}, t0)
 
-    # --- Extraction : séquence de noeuds de chaque ambulance ---------------
+    # --- Extraction : (base, séquence de patients) de chaque ambulance ------
     routes_noeuds = []
-    for k in range(inst["nb_amb"]):
+    for k, depot in enumerate(vehicules):
         idx, seq = routing.Start(k), []
         while not routing.IsEnd(idx):
             noeud = manager.IndexToNode(idx)
-            if noeud != 0:
+            if noeud >= B:
                 seq.append(noeud)
             idx = sol.Value(routing.NextVar(idx))
-        routes_noeuds.append(seq)
+        routes_noeuds.append((depot, seq))
 
     solution = construire_solution(inst, routes_noeuds)
     # OR-Tools est une heuristique : "faisable" (l'optimalité est vérifiée avec Gurobi)
