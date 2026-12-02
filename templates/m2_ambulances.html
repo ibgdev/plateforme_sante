@@ -62,6 +62,8 @@
 
 <!-- ===== 1. Entrées ===== -->
 <form method="post" enctype="multipart/form-data">
+    <!-- Marque ce formulaire : la route ignore un ancien formulaire renvoyé par le navigateur (F5) -->
+    <input type="hidden" name="formulaire" value="m2">
     <section class="m2-carte">
         <h2>Paramètres</h2>
         <label class="m2-champ">Nombre d'ambulances K

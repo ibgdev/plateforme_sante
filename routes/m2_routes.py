@@ -127,7 +127,8 @@ def page_m2():
     erreur = None
     resultat = resultat_glouton = reference = carte_html = None
 
-    if request.method == "POST":
+    # On calcule seulement si le formulaire vient bien de cette page (bouton Résoudre)
+    if request.method == "POST" and request.form.get("formulaire") == "m2":
         try:
             # 1. Lire les paramètres et les tableaux
             K = int(request.form["nb_ambulances"])
