@@ -38,9 +38,11 @@ Variables
     q_j ≥ 0 quantité annuelle ; w_jfk ∈ {0,1} mode de livraison (fréquence f, palier k) et q_jfk ≥ 0 la quantité
     annuelle livrée selon ce mode ; P_m ≥ 0 stock maximal du lot ; n_j ∈ ℕ conditionnements ;
     x_j ∈ {0,1} offre retenue ; a_fm ∈ {0,1} lot m attribué à f ;
-    z_fk, g_fk, h_g ∈ {0,1} paliers de remise obtenus ; R ≥ 0 montants des remises.
+    g_fk, h_g ∈ {0,1} paliers de remise obtenus ; R ≥ 0 montants des remises.
 Coûts
     Montant_j = Σ_{f,k} p_jk q_jfk ;  CT = Σ_j Montant_j − Σ R                     (coût réellement payé)
+    La remise sur montant (σ_fk, r_fk) est une remise de fin d'année : elle n'entre pas dans le modèle (elle
+    dépend des achats réels) ; elle est estimée sur le plan et calculée à la clôture (cloture_fin_annee).
     CR = Σ_j (1 − φ_f) (PD_j q_j − Montant_j)                                  (coût espéré des ruptures, en euros)
          une unité non livrée n'est pas payée au titulaire mais rachetée au prix de dépannage :
          perte = PD − prix payé ; PD_j = max(PD_m, prix de base de j) pour que la perte reste ≥ 0
@@ -59,8 +61,7 @@ Contraintes
          Σ_{j∈m∩f} q_j ≤ π Σ_{j∈m} q_j pour les lots diversifiables (≥ 2 fournisseurs éligibles et
          au moins 2 titulaires autorisés : source unique et marché mono-attributaire en sont exemptés)
     (7)  Σ_{j∈m∩f} q_j ≥ Qmin_fm a_fm                         lot obtenu au sens du devis du fournisseur
-    (8)  remise sur montant, palier k : R_k ≤ r_fk Montant_f, R_k ≤ r_fk M_f z_fk, Montant_f ≥ σ_fk z_fk,
-         Σ_k z_fk ≤ 1 (le taux du palier le plus élevé atteint s'applique à tout le montant)
+    (8)  remises connues dès l'attribution (Montant_f : montant remisable, offres à prix net exclues) :
          remise sur nombre de lots : R_k ≤ r'_fk Montant_f, R_k ≤ r'_fk M_f g_fk, Σ_m a_fm ≥ n_fk g_fk, Σ_k g_fk ≤ 1
          remise groupée : R ≤ r_g Montant_{f,M_g}, R ≤ r_g M_g h_g, a_fm ≥ h_g ∀ m ∈ M_g
     (9)  CT ≤ B ;  P_m ≥ S0_m, P_m ≥ SS_m + Σ_{j∈m} Q_j, Σ_{m∈z} v_m P_m ≤ V_z
@@ -149,8 +150,8 @@ def medicaments_par_defaut() -> list[dict[str, Any]]:
          "nb_max_titulaires": TITULAIRES_PAR_DEFAUT.get(i, 1),
          # Prix payé lors des achats d'urgence passés (historique de la pharmacie) ; vide = offre la plus chère.
          "prix_depannage": PRIX_DEPANNAGE_PAR_DEFAUT.get(i, ""),
-         # Durée de validité restante à la livraison (jours) ; vide = non périssable sur la durée du marché.
-         "duree_conservation": DUREE_CONSERVATION_PAR_DEFAUT.get(i, "")}
+         # Durée de vie totale fixée à la fabrication (mois) ; vide = non périssable sur la durée du marché.
+         "duree_vie": DUREE_VIE_PAR_DEFAUT.get(i, "")}
         for i, nom, demande, prio, stock, volume, zone, regle, part, doses, perte in lignes
     ]
 
@@ -160,9 +161,12 @@ TITULAIRES_PAR_DEFAUT = {"L01": 2, "L03": 2, "L04": 2, "L05": 2, "L07": 2, "L08"
 # Prix de dépannage connus de la pharmacie (achats hors marché des années passées).
 # Morphine (stupéfiant, circuit d'urgence difficile) ≈ 2,5 × le princeps ; insuline et ceftriaxone ≈ 1,6 à 2 ×.
 PRIX_DEPANNAGE_PAR_DEFAUT = {"L03": 30, "L05": 25, "L07": 12}
-# Produits périssables : durée de validité restante garantie à la livraison (jours).
-# Vaccin ARNm : au moins 4 mois de validité restante exigés à la livraison.
-DUREE_CONSERVATION_PAR_DEFAUT = {"L10": 120}
+# Produits périssables : durée de vie totale fixée à la fabrication (mois). Vaccin ARNm : 6 mois ; avec la
+# clause usuelle des marchés (validité résiduelle d'au moins 2/3 à la livraison), il reste ≥ 4 mois à l'arrivée.
+DUREE_VIE_PAR_DEFAUT = {"L10": 6}
+# Clause du marché (une seule pour tout l'appel d'offres) : part minimale de la durée de vie restant à la livraison.
+VALIDITE_RESIDUELLE_DEFAUT = 67   # % ≈ 2/3, la clause usuelle des marchés hospitaliers
+JOURS_PAR_MOIS = 365 / 12
 
 
 # Conditions du devis de chaque fournisseur :
@@ -178,6 +182,8 @@ CONDITIONS_FOURNISSEURS = {
 }
 # Quantité minimale écrite dans le devis pour qu'un lot compte dans les remises multi-lots (sinon : être titulaire).
 QTE_MIN_REMISE_PAR_DEFAUT = {("F3", "L03"): 500, ("F3", "L04"): 1500, ("F3", "L09"): 300}
+# Offres à prix net (produits à très faible marge) : exclues des remises sur montant et sur nombre de lots.
+PRIX_NETS_PAR_DEFAUT: set[tuple[str, str, str]] = set()
 # Fréquences usuelles d'une pharmacie (hebdomadaire, bimensuelle, mensuelle, trimestrielle, annuelle), proposées
 # au modèle quand un devis ne précise pas les siennes.
 FREQUENCES_USUELLES = (52, 26, 12, 4, 1)
@@ -241,9 +247,10 @@ def fournisseurs_par_defaut() -> list[dict[str, Any]]:
     for fid, lot, marque, type_, prix, capacite, moq in offres:
         delai = CONDITIONS_FOURNISSEURS[fid][3]
         ligne = {"id": fid, "medicament_id": lot, "marque": marque, "type": type_,
-                 "prix": prix, "capacite": capacite, "minimum_commande": moq, "lot": LOTS_PAR_DEFAUT[lot],
+                 "prix": prix, "capacite": capacite, "minimum_commande": moq, "conditionnement": LOTS_PAR_DEFAUT[lot],
                  "delai": delai, "frequences": FREQUENCES_PAR_DEFAUT[fid],
-                 "qte_min_remise": QTE_MIN_REMISE_PAR_DEFAUT.get((fid, lot), "")}
+                 "qte_min_remise": QTE_MIN_REMISE_PAR_DEFAUT.get((fid, lot), ""),
+                 "remisable": "non" if (fid, lot, marque) in PRIX_NETS_PAR_DEFAUT else "oui"}
         paliers = TRANCHES_PAR_DEFAUT.get((fid, lot, marque), [])
         for numero in range(2, NB_PALIERS + 1):
             seuil_qte, prix_palier = paliers[numero - 2] if numero - 2 < len(paliers) else ("", "")
@@ -318,6 +325,24 @@ def _choix(valeur: Any, synonymes: dict[str, set], defaut: str, libelle: str, ch
     raise ValueError(f"{libelle} : {champ} inconnue « {valeur} » ({', '.join(synonymes)}).")
 
 
+def validite_restante(lot: dict, validite_residuelle: float) -> float | None:
+    """Validité restante garantie à la livraison (jours) = durée de vie fixée à la fabrication (mois)
+    × part minimale exigée par la clause du marché (fraction, commune à tous les lots).
+    L'ancienne donnée « duree_conservation » (jours restants à la livraison) reste acceptée."""
+    if lot["duree_vie"] is not None:
+        return lot["duree_vie"] * JOURS_PAR_MOIS * validite_residuelle
+    return lot["jours_restants_saisis"]
+
+
+def _verifier_marques_reference(lots: list[dict], offres: list[dict]) -> None:
+    """Une règle « part minimale » ou « marque imposée » doit viser une marque effectivement proposée."""
+    for lot in lots:
+        marques = sorted({o["marque"] for o in offres if o["medicament_id"] == lot["id"]})
+        if lot["regle"] != "libre" and marques and lot["marque_reference"] not in marques:
+            raise ValueError(f"{lot['id']} : la marque de référence « {lot['marque_reference']} » ne correspond à "
+                             f"aucune offre reçue pour ce lot (marques proposées : {', '.join(m or '(sans nom)' for m in marques)}).")
+
+
 def _lire_lots(lots_bruts: list[dict]) -> list[dict]:
     lots = []
     for index, ligne in enumerate(lots_bruts, start=1):
@@ -325,8 +350,9 @@ def _lire_lots(lots_bruts: list[dict]) -> list[dict]:
         if not identifiant:
             raise ValueError(f"Lot n°{index} : l'identifiant est obligatoire.")
         priorite = _nombre(ligne.get("priorite"), "priorite", identifiant, 1)
-        if priorite <= 0:
-            raise ValueError(f"{identifiant} : la priorité doit être strictement positive.")
+        if priorite != int(priorite) or not 1 <= priorite <= 5:
+            raise ValueError(f"{identifiant} : la priorité doit être un entier de 1 (non essentiel) à 5 (vital).")
+        priorite = int(priorite)
         regle = _choix(ligne.get("regle_substitution"), SYNONYMES_REGLES, "libre", identifiant, "règle de substitution")
         reference = _texte(ligne.get("marque_reference"))
         part = _nombre(ligne.get("part_reference"), "part_reference", identifiant, 0)
@@ -334,13 +360,17 @@ def _lire_lots(lots_bruts: list[dict]) -> list[dict]:
             raise ValueError(f"{identifiant} : la part de la marque de référence doit être ≤ 100 %.")
         if regle != "libre" and not reference:
             raise ValueError(f"{identifiant} : la règle « {LIBELLES_REGLES[regle]} » exige une marque de référence.")
+        if regle == "part_minimale" and part <= 0:
+            raise ValueError(f"{identifiant} : la règle « {LIBELLES_REGLES[regle]} » exige une part de la marque de "
+                             "référence comprise entre 1 et 100 %.")
         doses = _nombre(ligne.get("doses_par_personne"), "doses_par_personne", identifiant, 1)
         if doses <= 0:
             raise ValueError(f"{identifiant} : le nombre de doses par personne doit être strictement positif.")
         defaut_zone = "froid" if _booleen(ligne.get("refrigere")) else "ambiante"
         titulaires = ligne.get("nb_max_titulaires")
         depannage = ligne.get("prix_depannage")
-        duree = ligne.get("duree_conservation")
+        duree_vie = ligne.get("duree_vie")
+        ancienne = ligne.get("duree_conservation")
         lots.append({
             "id": identifiant,
             "nom": _texte(ligne.get("nom")) or identifiant,
@@ -359,9 +389,10 @@ def _lire_lots(lots_bruts: list[dict]) -> list[dict]:
                                                                               identifiant, minimum=1)),
             # Prix d'un achat d'urgence hors marché (historique de la pharmacie, tarif grossiste) ; None = inconnu.
             "prix_depannage_saisi": None if _vide(depannage) else _nombre(depannage, "prix_depannage", identifiant),
-            # Durée de validité restante à la livraison (jours) ; None = non périssable à l'échelle du marché.
-            "duree_conservation": None if _vide(duree) else _nombre(duree, "duree_conservation", identifiant,
-                                                                     minimum=1),
+            # Validité restante garantie à la livraison (jours) ; None = non périssable à l'échelle du marché.
+            "duree_vie": None if _vide(duree_vie) else _nombre(duree_vie, "duree_vie", identifiant, minimum=0.1),
+            "jours_restants_saisis": (None if _vide(ancienne)
+                                      else _nombre(ancienne, "duree_conservation", identifiant, minimum=1)),
         })
     if not lots:
         raise ValueError("La liste des lots est vide.")
@@ -450,10 +481,15 @@ def _lire_offre(ligne: dict, index: int, ids_lots: set, deja_vues: set) -> tuple
     if (mid, fid, marque) in deja_vues:
         raise ValueError(f"{libelle} : offre en double (même lot, fournisseur et marque).")
     deja_vues.add((mid, fid, marque))
+    # Un princeps a toujours un nom commercial : sans marque, aucune règle de substitution ne pourrait le viser.
+    if _texte(ligne.get("type")).lower() == "princeps" and not marque:
+        raise ValueError(f"{libelle} : une offre de type princeps doit indiquer sa marque commerciale.")
     prix = _nombre(ligne.get("prix"), "prix", libelle)
     capacite = _nombre(ligne.get("capacite"), "capacite", libelle)
     moq = _nombre(ligne.get("minimum_commande"), "minimum_commande", libelle, 0)
-    conditionnement = _nombre(ligne.get("lot"), "lot", libelle, 1)
+    # « conditionnement » ; l'ancien nom « lot » (ambigu avec le lot de l'appel d'offres) reste accepté.
+    brut = ligne.get("conditionnement")
+    conditionnement = _nombre(brut if not _vide(brut) else ligne.get("lot"), "conditionnement", libelle, 1)
     if conditionnement <= 0:
         raise ValueError(f"{libelle} : le conditionnement doit être strictement positif.")
     if moq > capacite:
@@ -471,8 +507,20 @@ def _lire_offre(ligne: dict, index: int, ids_lots: set, deja_vues: set) -> tuple
              "delai": _nombre(ligne.get("delai"), "delai", libelle, 0),
              "frequences": _lire_frequences(ligne.get("frequences"), libelle),
              # Quantité minimale annoncée par le fournisseur pour que ce lot compte dans ses remises multi-lots.
-             "qte_min_remise": _nombre(ligne.get("qte_min_remise"), "qte_min_remise", libelle, 0)}
+             "qte_min_remise": _nombre(ligne.get("qte_min_remise"), "qte_min_remise", libelle, 0),
+             # Produit vendu à prix net (faible marge, prix réglementé) : hors remises sur montant et sur nombre de lots.
+             "remisable": _remisable(ligne.get("remisable"), libelle)}
     return offre, conditions
+
+
+def _remisable(valeur: Any, libelle: str) -> bool:
+    """« oui » (ou vide) : l'offre entre dans les remises du devis ; « non » : prix net, non remisable."""
+    texte = _texte(valeur).lower()
+    if not texte or _booleen(texte):
+        return True
+    if texte in {"0", "0.0", "non", "n", "faux", "false", "off", "net", "prix net"}:
+        return False
+    raise ValueError(f"{libelle} : « remisable » doit valoir oui ou non (prix net).")
 
 
 def _lire_groupes(lignes: list[dict], offres: list[dict], fournisseurs: dict) -> list[dict]:
@@ -556,10 +604,9 @@ def preparer_donnees(data: dict) -> tuple[list[dict], list[dict], dict[str, dict
     for c in fournisseurs.values():
         for cle, *_ in REMISES_DEVIS:
             c[cle] = c[cle] or []
-        # Taux maximal de la remise sur montant (estimation optimiste du prix pour les heuristiques).
-        c["taux_remise"] = max((t for _, t in c["paliers_volume"]), default=0.0)
     for offre in offres:
         offre["fournisseur"] = fournisseurs[offre["fournisseur_id"]]["nom"]
+    _verifier_marques_reference(lots, offres)
 
     # Les remises groupées de démonstration ne s'appliquent qu'aux offres de démonstration.
     if brut_groupes is None:
@@ -607,6 +654,32 @@ def _taux_service_par_priorite(params: dict) -> list[float] | None:
     return [_pourcentage(params, f"taux_service_p{k}", 0) for k in range(1, 6)]
 
 
+# Classification VEN de l'OMS (vital, essentiel, non essentiel), utilisée pour prioriser les achats quand le
+# budget ou les produits manquent. Correspondance retenue avec la priorité 1 à 5.
+LIBELLES_VEN = {"V": "Vital", "E": "Essentiel", "N": "Non essentiel"}
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+        "novembre", "décembre")
+
+
+def classe_ven(priorite: float) -> str:
+    """Priorité 4-5 : vital ; 2-3 : essentiel ; 1 : non essentiel."""
+    return "V" if priorite >= 4 else "E" if priorite >= 2 else "N"
+
+
+def quota_de_repli(lot: dict, quantite: float) -> dict[str, Any]:
+    """Lot couvert partiellement : quota mensuel à appliquer dès janvier pour que la quantité prévue dure toute
+    l'année sans entamer le stock de sécurité, et mois où le stock serait épuisé sans restriction."""
+    conso = lot["demande"] / 12
+    if lot["besoin"] <= 0 or conso <= 0 or quantite >= lot["besoin"] - TOLERANCE:
+        return {}
+    disponible = lot["stock_initial"] + quantite
+    utilisable = max(0.0, disponible - lot["securite"])
+    mois = disponible / conso
+    return {"conso_mensuelle": round(conso, 1), "quota_mensuel": round(utilisable / 12, 1),
+            "taux_quota": round(100 * utilisable / lot["demande"], 1),
+            "epuisement": MOIS[int(mois)] if mois < 12 else None}
+
+
 def classe_priorite(priorite: float) -> int:
     """Classe de priorité entière entre 1 et 5 (arrondi au plus proche)."""
     return min(5, max(1, int(priorite + 0.5)))
@@ -638,15 +711,20 @@ def lire_parametres(params: dict) -> dict[str, Any]:
         "taux_service_min": _pourcentage(params, "taux_service_min", 0),
         "taux_service": _taux_service_par_priorite(params),
         "part_max": _pourcentage(params, "part_max_fournisseur", 100),
+        "validite_residuelle": _pourcentage(params, "validite_residuelle", VALIDITE_RESIDUELLE_DEFAUT),
         "nb_max_titulaires_lot": _entier_optionnel(params, "nb_max_titulaires_lot"),
         "nb_livraisons": _optionnel(params, "nb_livraisons", minimum=1),
         "ignorer_fiabilite": _booleen(params.get("ignorer_fiabilite")),
+        # Crise sévère (mode automatique) : planchers de service garantis en fraction commune maximale (max-min).
+        "planchers_adaptatifs": _booleen(params.get("planchers_adaptatifs")),
         "achats_entiers": _booleen(params.get("achats_entiers")),
         "limite_temps": _nombre(params.get("limite_temps"), "limite_temps", "Paramètre", 30, minimum=0.1),
         **{cle: _optionnel(params, cle) for cle in PARAMETRE_ZONE.values()},
     }
     if p["part_max"] <= 0:
         raise ValueError("La part maximale par fournisseur doit être strictement positive.")
+    if p["validite_residuelle"] <= 0:
+        raise ValueError("La validité résiduelle exigée à la livraison doit être comprise entre 0 et 100 %.")
     return p
 
 
@@ -662,12 +740,11 @@ def _contexte(data: dict, params: dict, sans_substitution: bool = False,
     lots, offres, fournisseurs, groupes = preparer_donnees(data)
     if sans_conditions_croisees:
         for c in fournisseurs.values():
-            c.update(taux_remise=0.0, paliers_volume=[], paliers_lots=[])
+            c.update(paliers_volume=[], paliers_lots=[])
         groupes = []
         p.update(budget=None)
-    if sans_peremption:
-        for lot in lots:
-            lot["duree_conservation"] = None
+    for lot in lots:
+        lot["duree_conservation"] = None if sans_peremption else validite_restante(lot, p["validite_residuelle"])
 
     # Prix de dépannage : celui du marché saisi par la pharmacie, sinon l'offre la plus chère reçue sur le lot
     # (un fournisseur non retenu reste une source de dépannage ; estimation prudente, l'urgence coûte souvent plus).
@@ -811,6 +888,30 @@ def _volumes(ctx: dict, livre: dict) -> dict[str, float]:
 # Évaluation d'un plan d'achat : même calcul de coût réel pour toutes les méthodes
 # ---------------------------------------------------------------------------
 
+def remise_fin_annee(paliers: list[tuple[float, float]], montant: float) -> dict[str, Any]:
+    """Remise de fin d'année (remise sur montant) due sur un montant remisable : taux du palier le plus élevé
+    atteint, appliqué à tout le montant, et ce qu'il manque pour atteindre le palier suivant."""
+    taux = max((t for s, t in paliers if montant >= s - 1e-6), default=0.0)
+    suivant = next(((s, t) for s, t in paliers if montant < s - 1e-6), None)
+    return {"montant": round(montant, 2), "taux": round(100 * taux, 2), "remise": round(taux * montant, 2),
+            "seuil_suivant": suivant[0] if suivant else None,
+            "taux_suivant": round(100 * suivant[1], 2) if suivant else None,
+            "manque": round(suivant[0] - montant, 2) if suivant else None}
+
+
+def cloture_fin_annee(data: dict, achats_reels: dict[str, Any]) -> list[dict[str, Any]]:
+    """Clôture de l'exercice : avoir de fin d'année dû par chaque fournisseur selon les achats remisables
+    réellement facturés dans l'année et les paliers de remise de son devis (appel d'offres)."""
+    _, _, fournisseurs, _ = preparer_donnees(data)
+    lignes = []
+    for f, c in fournisseurs.items():
+        if not c["paliers_volume"] or _vide(achats_reels.get(f)):
+            continue
+        montant = _nombre(achats_reels[f], "achats réels", f"Clôture {f}")
+        lignes.append({"id": f, "nom": c["nom"], **remise_fin_annee(c["paliers_volume"], montant)})
+    return lignes
+
+
 def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> dict[str, Any]:
     """Coût réel d'un plan (paliers, trois types de remises, risque) et contraintes violées.
     `frequences` : livraisons par an de chaque offre ; à défaut, celle qui donne le meilleur prix."""
@@ -818,6 +919,7 @@ def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> 
     violations, livre, frequences_retenues = [], defaultdict(float), {}
     montant_offre, montant_f, montant_fm = {}, defaultdict(float), defaultdict(float)
     servie, reference, qte_fm, titulaires = defaultdict(float), defaultdict(float), defaultdict(float), defaultdict(int)
+    remisable_f, qte_fm_remisable = defaultdict(float), defaultdict(float)
     for offre in ctx["offres"]:
         k = _cle(offre)
         qte = quantites.get(k, 0.0)
@@ -842,6 +944,9 @@ def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> 
         montant = montant_offre[k] = qte * prix_applique(offre, par_livraison)
         montant_f[f] += montant
         montant_fm[(f, m)] += montant
+        if offre["remisable"]:
+            remisable_f[f] += montant
+            qte_fm_remisable[(f, m)] += qte
         servie[m] += qte
         qte_fm[(f, m)] += qte
         titulaires[m] += 1
@@ -852,26 +957,35 @@ def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> 
     for (f, m), qte in qte_fm.items():
         if lots[m]["besoin"] > 0 and (f, m) in ctx["minimum_couple"] and qte >= ctx["minimum_couple"][(f, m)] - 1e-6:
             attribues[f].add(m)
+    # Lots comptés dans la remise sur nombre de lots : quantité remisable ≥ minimum du devis (prix nets exclus).
+    lots_remise = defaultdict(set)
+    for (f, m), qte in qte_fm_remisable.items():
+        if lots[m]["besoin"] > 0 and qte >= ctx["minimum_couple"][(f, m)] - 1e-6:
+            lots_remise[f].add(m)
     capacite_titulaires = {m: sum(ctx["capacite_couple"].get((f, m), 0.0) for f, lots_f in attribues.items()
                                   if m in lots_f) for m in lots}
 
     detail = {}
     for f, montant in montant_f.items():
         c = ctx["fournisseurs"][f]
-        # Palier le plus élevé atteint : son taux s'applique à tout le montant.
-        taux_volume = max((t for s, t in c["paliers_volume"] if montant >= s - 1e-6), default=0.0)
-        taux_lots = max((t for s, t in c["paliers_lots"] if len(attribues[f]) >= s), default=0.0)
-        detail[f] = {"montant_brut": montant,
-                     "remise_volume": taux_volume * montant, "taux_volume": taux_volume,
-                     "remise_lots": taux_lots * montant, "taux_lots": taux_lots,
-                     "remise_groupee": 0.0, "lots_attribues": sorted(attribues[f])}
+        # Palier le plus élevé atteint : son taux s'applique à tout le montant remisable (prix nets exclus).
+        base = remisable_f[f]
+        taux_lots = max((t for s, t in c["paliers_lots"] if len(lots_remise[f]) >= s), default=0.0)
+        detail[f] = {"montant_brut": montant, "montant_remisable": base,
+                     # Avoir de fin d'année que le plan permettrait de récupérer (indicatif, non déduit).
+                     "fin_annee": max((r for s, r in c["paliers_volume"] if base >= s - 1e-6), default=0.0) * base,
+                     "remise_lots": taux_lots * base, "taux_lots": taux_lots,
+                     "remise_groupee": 0.0, "lots_attribues": sorted(attribues[f]),
+                     "lots_prix_net": sorted(m for (f2, m), q in qte_fm.items() if f2 == f and q > TOLERANCE
+                                             and m not in lots_remise[f] and qte_fm_remisable[(f, m)] <= TOLERANCE)}
     groupes_obtenus = []
     for g in ctx["groupes"]:
         f = g["fournisseur_id"]
         if f in detail and all(m in attribues[f] for m in g["lots"]):
             detail[f]["remise_groupee"] += g["taux"] * sum(montant_fm[(f, m)] for m in g["lots"])
             groupes_obtenus.append(g["libelle"])
-    remises = sum(d["remise_volume"] + d["remise_lots"] + d["remise_groupee"] for d in detail.values())
+    remises = sum(d["remise_lots"] + d["remise_groupee"] for d in detail.values())
+    fin_annee = sum(d["fin_annee"] for d in detail.values())
     brut = sum(montant_f.values())
     cout = brut - remises
     risque = sum(risque_offre(o, quantites[_cle(o)], montant_offre[_cle(o)])
@@ -906,7 +1020,8 @@ def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> 
 
     couverture = sum(lots[m]["poids_service"] * min(q, lots[m]["besoin"]) for m, q in servie.items())
     return {"cout": round(cout, 2), "achats_bruts": round(brut, 2),
-            "remises": round(remises, 2), "risque": round(risque, 2), "cout_avec_risque": round(cout + risque, 2),
+            "remises": round(remises, 2), "remise_fin_annee": round(fin_annee, 2),
+            "risque": round(risque, 2), "cout_avec_risque": round(cout + risque, 2),
             "couverture": round(couverture, 4), "nb_fournisseurs": len(montant_f), "violations": violations,
             "detail_fournisseurs": detail, "groupes_obtenus": groupes_obtenus, "montant_offre": montant_offre,
             "capacite_titulaires": capacite_titulaires, "frequences": frequences_retenues, "livre": dict(livre)}
@@ -917,10 +1032,9 @@ def evaluer_plan(quantites: dict, ctx: dict, frequences: dict | None = None) -> 
 # ---------------------------------------------------------------------------
 
 def _prix_effectif(offre: dict, ctx: dict) -> float:
-    """Prix unitaire le plus bas du devis, remise sur montant déduite, risque ajouté."""
-    remise = ctx["fournisseurs"][offre["fournisseur_id"]]["taux_remise"]
+    """Prix unitaire le plus bas du devis, risque ajouté (la remise de fin d'année n'est pas anticipée)."""
     prix = offre["tranches"][-1][1]
-    return prix * (1 - remise) + risque_offre(offre, 1.0, prix)
+    return prix + risque_offre(offre, 1.0, prix)
 
 
 class _Glouton:
@@ -1234,7 +1348,10 @@ def _construire_modele(env, ctx: dict, avec_budget: bool = True) -> tuple[gp.Mod
 
     servie = {lot["id"]: gp.quicksum(q[j] for j in par_lot[lot["id"]]) for lot in lots}
     montant_f = {f: gp.quicksum(montant[j] for j in par_fournisseur[f]) for f in actifs}
-    maximum_f = {f: sum(offres[j]["prix"] * offres[j]["capacite"] for j in par_fournisseur[f]) for f in actifs}
+    # Base des remises sur montant et sur nombre de lots : les offres à prix net en sont exclues.
+    remisables_f = {f: [j for j in par_fournisseur[f] if offres[j]["remisable"]] for f in actifs}
+    montant_remisable_f = {f: gp.quicksum(montant[j] for j in remisables_f[f]) for f in actifs}
+    maximum_f = {f: sum(offres[j]["prix"] * offres[j]["capacite"] for j in remisables_f[f]) for f in actifs}
 
     # (7) Lot obtenu par f : f en est titulaire avec au moins la quantité minimale de son devis
     # (un conditionnement si le devis n'en fixe pas). Sert aux remises multi-lots et à la marge.
@@ -1251,31 +1368,37 @@ def _construire_modele(env, ctx: dict, avec_budget: bool = True) -> tuple[gp.Mod
                 a.UB = 0
         return attribution[(f, m)]
 
-    # (8) Remises par paliers : sur montant, sur nombre de lots obtenus, sur groupe de lots.
+    # Lot compté dans la remise sur nombre de lots : seule la quantité des offres remisables compte
+    # (une offre à prix net ne fait pas obtenir de remise multi-lots).
+    def attribue_remise(f, m):
+        js = par_couple[(f, m)]
+        remisables = [j for j in js if offres[j]["remisable"]]
+        if len(remisables) == len(js):
+            return attribue(f, m)
+        if ("remise", f, m) not in attribution:
+            b = attribution[("remise", f, m)] = modele.addVar(vtype=GRB.BINARY, name=f"a_remise[{f}|{m}]")
+            if ctx["par_id"][m]["besoin"] > 0:
+                modele.addConstr(gp.quicksum(q[j] for j in remisables) >= ctx["minimum_couple"][(f, m)] * b,
+                                 name=f"attribution_remise[{f}|{m}]")
+            else:
+                b.UB = 0
+        return attribution[("remise", f, m)]
+
+    # (8) Remises connues dès l'attribution du marché : sur nombre de lots obtenus et sur groupe de lots.
     # Un palier k est actif (binaire) si son seuil est atteint ; un seul palier par remise (Σ b_k ≤ 1) :
-    # le modèle choisit le plus élevé atteignable, dont le taux s'applique à tout le montant.
+    # le modèle choisit le plus élevé atteignable, dont le taux s'applique à tout le montant remisable.
+    # La remise sur montant (remise de fin d'année) n'est PAS anticipée : elle dépend des achats réels et
+    # sera versée en avoir à la clôture ; le plan et le budget portent sur ce qui est payé pendant l'année.
     remises = []
     for f in actifs:
         c = fournisseurs[f]
-        paliers = c["paliers_volume"]
-        if len(paliers) == 1 and paliers[0][0] <= 0:
-            remises.append(paliers[0][1] * montant_f[f])  # remise sans condition
-        elif paliers:
-            actives = []
-            for k, (seuil, taux) in enumerate(paliers):
-                z, R = _remise_conditionnelle(modele, f"{f}|{k}", "z", "R_volume", "", taux, montant_f[f], maximum_f[f])
-                if seuil > 0:
-                    modele.addConstr(montant_f[f] >= seuil * z, name=f"remise_seuil[{f}|{k}]")
-                actives.append(z)
-                remises.append(R)
-            if len(actives) > 1:
-                modele.addConstr(gp.quicksum(actives) <= 1, name=f"remise_palier_unique[{f}]")
-        lots_f = sorted({offres[j]["medicament_id"] for j in par_fournisseur[f]})
+        lots_f = sorted({offres[j]["medicament_id"] for j in remisables_f[f]})
         paliers = [(n, t) for n, t in c["paliers_lots"] if n <= len(lots_f)]
         actives = []
         for k, (nombre, taux) in enumerate(paliers):
-            g, R = _remise_conditionnelle(modele, f"{f}|{k}", "g", "R_lots", "_lots", taux, montant_f[f], maximum_f[f])
-            modele.addConstr(gp.quicksum(attribue(f, m) for m in lots_f) >= nombre * g,
+            g, R = _remise_conditionnelle(modele, f"{f}|{k}", "g", "R_lots", "_lots", taux, montant_remisable_f[f],
+                                          maximum_f[f])
+            modele.addConstr(gp.quicksum(attribue_remise(f, m) for m in lots_f) >= nombre * g,
                              name=f"remise_lots_nombre[{f}|{k}]")
             actives.append(g)
             remises.append(R)
@@ -1300,6 +1423,10 @@ def _construire_modele(env, ctx: dict, avec_budget: bool = True) -> tuple[gp.Mod
         modele.addConstr(cout_total <= p["budget"], name="budget")
 
     utiles = {}
+    # Planchers adaptatifs (crise sévère) : U_m ≥ t · τ_m · N_m avec t ∈ [0, 1] commun à tous les lots, maximisé en
+    # premier (équité max-min). Si tous les planchers sont tenables, t = 1 et le modèle est inchangé.
+    plancher = (modele.addVar(lb=0.0, ub=1.0, name="plancher")
+                if p["mode"] == "demande_maximale" and p["planchers_adaptatifs"] else None)
     for i, lot in enumerate(lots):
         m = lot["id"]
         # (1) Couverture du besoin ; en demande maximale, quantité utile U_m plafonnée au besoin
@@ -1311,7 +1438,8 @@ def _construire_modele(env, ctx: dict, avec_budget: bool = True) -> tuple[gp.Mod
             modele.addConstr(utiles[m] <= servie[m], name=f"utile_achete[{i}]")
             modele.addConstr(utiles[m] <= lot["besoin"], name=f"demande[{i}]")
             if lot["service_min"] > 0 and lot["besoin"] > 0:
-                modele.addConstr(utiles[m] >= lot["service_min"] * lot["besoin"], name=f"service_min[{i}]")
+                modele.addConstr(utiles[m] >= lot["service_min"] * lot["besoin"] * (plancher if plancher is not None else 1),
+                                 name=f"service_min[{i}]")
         # (5) Part minimale de la marque de référence.
         if lot["part_reference"] > 0:
             modele.addConstr(gp.quicksum(q[j] for j in par_lot[m] if offres[j]["reference"])
@@ -1365,7 +1493,7 @@ def _construire_modele(env, ctx: dict, avec_budget: bool = True) -> tuple[gp.Mod
     else:
         modele.setObjective(couverture, GRB.MAXIMIZE)
     return modele, {"q": q, "cout": cout_total + risque, "cout_paye": cout_total, "couverture": couverture,
-                    "modes": modes}
+                    "modes": modes, "plancher": plancher}
 
 
 # Libellés lisibles des contraintes (pour l'IIS), selon qu'elles portent sur un lot ou sur une offre.
@@ -1394,17 +1522,24 @@ def _libelle_contrainte(nom: str, ctx: dict) -> str:
     return LIBELLES_AUTRES.get(prefixe, "Remise" if prefixe.startswith("remise") else nom)
 
 
+def _budget_minimal(env, ctx: dict) -> tuple[float | None, gp.Model]:
+    """Budget minimal pour respecter toutes les règles sans plafond de budget (en coût minimal : couvrir 100 %
+    du besoin). Le budget porte sur le coût réellement payé : on minimise ce coût seul, et non coût + risque,
+    sinon le budget « nécessaire » serait surestimé. Renvoie (budget minimal ou None si impossible, modèle)."""
+    modele, h = _construire_modele(env, ctx, avec_budget=False)
+    modele.setObjective(h["cout_paye"], GRB.MINIMIZE)
+    modele.optimize()
+    if modele.SolCount == 0:
+        return None, modele
+    return evaluer_plan(_lire_quantites(h["q"], ctx), ctx, _frequences_solution(h, ctx))["cout"], modele
+
+
 def _expliquer_infaisabilite(env, ctx: dict) -> tuple[str, list[str], str, float | None]:
     """Budget insuffisant ? sinon, sous-système irréductible infaisable (IIS) calculé par Gurobi.
     Renvoie (message, contraintes en conflit, cause, budget minimal nécessaire)."""
     p = ctx["p"]
-    modele, h = _construire_modele(env, ctx, avec_budget=False)
-    # Le budget porte sur le coût réellement payé : on minimise ce coût seul (et non coût + risque),
-    # sinon le budget « nécessaire » annoncé serait surestimé.
-    modele.setObjective(h["cout_paye"], GRB.MINIMIZE)
-    modele.optimize()
-    if modele.SolCount > 0 and p["budget"] is not None:
-        minimum = evaluer_plan(_lire_quantites(h["q"], ctx), ctx, _frequences_solution(h, ctx))["cout"]
+    minimum, modele = _budget_minimal(env, ctx)
+    if minimum is not None and p["budget"] is not None:
         if p["mode"] == "cout_minimal":
             objet, conseil = "couvrir le besoin", "ou utilisez le mode « demande maximale »"
         else:
@@ -1493,9 +1628,14 @@ def _analyse_duale(modele: gp.Model, ctx: dict) -> dict[str, Any] | None:
     offres = []
     for j, o in enumerate(ctx["eligibles"]):
         var, cap = lp.getVarByName(f"q[{j}]"), lp.getConstrByName(f"capacite[{j}]")
+        # Offre non retenue d'un PLNE : sa binaire fixée à 0 réduit la capacité à « q ≤ 0 » ; le solveur répartit
+        # alors arbitrairement la valeur entre coût réduit et dual de capacité (dégénérescence). Leur somme est le
+        # coût réduit hors contrainte de capacité : > 0, baisse de prix nécessaire pour entrer dans le plan ;
+        # < 0, l'offre est assez bon marché mais écartée par une règle (titulaires, marge, part max…).
         ligne = {"medicament_id": o["medicament_id"], "fournisseur_id": o["fournisseur_id"], "marque": o["marque"],
                  "fournisseur": o["fournisseur"], "prix": o["prix"], "cout_reduit": _fini(var.RC),
-                 "dual_capacite": _fini(cap.Pi)}
+                 "dual_capacite": _fini(cap.Pi), "retenue": var.X > TOLERANCE,
+                 "ecart_prix": _fini(var.RC + cap.Pi)}
         if cout_mode and not ctx["p"]["achats_entiers"] and len(o["modes"]) == 1 and not o["minimum_commande"]:
             ligne["prix_min"], ligne["prix_max"] = _fini(var.SAObjLow), _fini(var.SAObjUp)
         offres.append(ligne)
@@ -1548,6 +1688,18 @@ def _optimiser(env, ctx: dict, avec_budget: bool = True):
     """Résout le modèle complet (deux phases en mode demande maximale).
     Renvoie (statut, modèle, variables, objectif de la phase 1, analyse duale)."""
     modele, h = _construire_modele(env, ctx, avec_budget)
+    if h["plancher"] is not None:
+        # Phase 0 (équité max-min) : la plus grande fraction commune des planchers de service garantie à tous.
+        modele.setObjective(h["plancher"], GRB.MAXIMIZE)
+        modele.optimize()
+        if modele.SolCount == 0:
+            return None, modele, h, None, None
+        fraction = min(1.0, h["plancher"].X)
+        h["plancher"].LB = max(0.0, fraction - 1e-7)
+        ctx["plancher_garanti"] = fraction
+        for lot in ctx["meds"]:  # planchers réellement garantis (affichage et évaluateur indépendant)
+            lot["service_min"] *= fraction
+        modele.setObjective(h["couverture"], GRB.MAXIMIZE)
     modele.optimize()
     if modele.SolCount == 0:
         return None, modele, h, None, None
@@ -1654,6 +1806,8 @@ def solve(data: dict, params: dict) -> dict:
         taux_service_min          mode demande maximale : couverture minimale de chaque lot, en %
         taux_service_p1..p5       idem selon la priorité 1 à 5 (prioritaire sur taux_service_min)
         part_max_fournisseur      part maximale d'un fournisseur dans un lot, en % (défaut 100)
+        validite_residuelle       clause du marché : % minimal de la durée de vie restant à la livraison
+                                  (défaut 67 ≈ 2/3, commun à tous les lots)
         nb_max_titulaires_lot     nombre maximal de titulaires (offres retenues) par lot
         capacite_stockage / capacite_froid / capacite_congelation   volumes disponibles (litres)
         nb_livraisons             fréquence unique imposée aux devis sans fréquences (défaut : le modèle
@@ -1668,11 +1822,14 @@ def solve(data: dict, params: dict) -> dict:
     Colonnes des données (seules id, demande / id, medicament_id, prix, capacite sont obligatoires) :
         medicaments      : nom, priorite, stock_initial, volume_unitaire, conservation (ou refrigere),
                            regle_substitution, marque_reference, part_reference, nb_max_titulaires,
-                           doses_par_personne, taux_perte
+                           doses_par_personne, taux_perte, duree_vie (mois ; ancienne colonne :
+                           duree_conservation en jours restants à la livraison),
+                           prix_depannage
         fournisseurs     : nom, marque, type, frequences (ex. « 52/26/12 » livraisons par an),
-                           minimum_commande (par livraison), lot, delai,
+                           minimum_commande (par livraison), conditionnement (ancien nom : lot), delai,
                            seuil_remise / remise_pct (paliers, ex. « 30000/60000 » et « 2/5 »), fiabilite,
                            remise_lots_min / remise_lots_pct (paliers), qte_min_remise (par lot),
+                           remisable (oui / non : prix net hors remises),
                            palier2_qte, palier2_prix, palier3_qte, palier3_prix (quantités par livraison)
         remises_groupees : id (fournisseur), lots (ex. « L03+L04 »), remise_pct
 
@@ -1711,6 +1868,13 @@ def _solve_automatique(data: dict, params: dict) -> dict:
         return cout
 
     couverture = solve(data, {**params, "mode": "demande_maximale", "courbe_budget": False})
+    if couverture["statut"] == "infaisable":
+        # Crise sévère : les planchers de service ne sont pas tous tenables. Plutôt que de ne rien proposer, on
+        # garantit à chaque lot la plus grande fraction commune possible de son plancher (équité max-min).
+        adaptatif = solve(data, {**params, "mode": "demande_maximale", "courbe_budget": False,
+                                 "planchers_adaptatifs": True})
+        if adaptatif["statut"] != "infaisable":
+            couverture = adaptatif
     if couverture["statut"] == "infaisable" and solution["cause"] != "budget":
         solution["mode_automatique"] = {"mode_retenu": "cout_minimal", "cause": solution["cause"]}
         cout["temps"] = round(time.perf_counter() - debut, 4)
@@ -1723,10 +1887,22 @@ def _solve_automatique(data: dict, params: dict) -> dict:
         raison = "Les offres disponibles et les règles fixées ne permettent pas de couvrir tout le besoin."
     resultat = couverture["solution"]
     resultat["courbe_budget"] = solution.get("courbe_budget")  # déjà calculée, inutile de la refaire
+    resultat["budget_minimal"] = solution.get("budget_minimal")  # None : impossible quel que soit le budget
     resultat["mode_automatique"] = {"mode_retenu": "demande_maximale", "cause": solution["cause"], "raison": raison,
                                     "budget_necessaire": solution.get("budget_minimal"),
                                     "diagnostic_cout": solution["diagnostic"] if solution["cause"] != "budget" else []}
     resultat["message"] = f"{raison} {resultat['message']}".strip()
+    budget = lire_parametres({**params, "mode": "cout_minimal"})["budget"]
+    if solution["cause"] != "budget" and couverture["statut"] != "infaisable" and budget is not None:
+        # Pénurie : le budget limite-t-il aussi (épidémie) ? On compare avec la couverture sans plafond, et l'on
+        # n'affiche des crédits exceptionnels que s'ils améliorent réellement la couverture.
+        sans_plafond = solve(data, {**params, "mode": "demande_maximale", "courbe_budget": False, "budget_max": "",
+                                    "planchers_adaptatifs": resultat.get("plancher_garanti") is not None})
+        if sans_plafond["statut"] != "infaisable" and sans_plafond["objectif"] > couverture["objectif"] + 0.01:
+            cout = sans_plafond["solution"]["couts"]["total"]
+            resultat["mode_automatique"]["credits_crise"] = {
+                "couverture": round(sans_plafond["objectif"], 2), "cout": round(cout, 2),
+                "supplement": round(cout - budget, 2)}
     couverture["temps"] = round(time.perf_counter() - debut, 4)
     return couverture
 
@@ -1746,7 +1922,7 @@ def _message_gurobi(exc: gp.GurobiError) -> str:
 # ---------------------------------------------------------------------------
 
 def _ligne_lot(lot: dict, **valeurs) -> dict[str, Any]:
-    return {"id": lot["id"], "nom": lot["nom"], "priorite": lot["priorite"],
+    return {"id": lot["id"], "nom": lot["nom"], "priorite": lot["priorite"], "ven": classe_ven(lot["priorite"]),
             "regle": LIBELLES_REGLES[lot["regle"]], "marque_reference": lot["marque_reference"],
             "part_reference_min": round(100 * lot["part_reference"], 1),
             "demande": round(lot["demande"], 2), "securite": round(lot["securite"], 2),
@@ -1769,6 +1945,13 @@ def _remarques(ctx) -> list[str]:
                 continue
             remarques.append(f"{lot['nom']} : source unique ({lot['nb_sources']} fournisseur possible), "
                              "la part maximale par fournisseur ne s'applique pas.")
+    # Prix de dépannage estimé (offre la plus chère reçue) sur des lots où le risque de rupture compte.
+    estimes = [lot["id"] for lot in ctx["meds"] if lot["prix_depannage_saisi"] is None and any(
+        ctx["eligibles"][j]["coef_risque"] > 0 for j in ctx["offres_lot"][lot["id"]])]
+    if estimes:
+        remarques.append(f"Prix de dépannage estimé à partir de l'offre la plus chère reçue pour {', '.join(estimes)} : "
+                         "saisissez le prix d'un achat d'urgence sur le marché si vous le connaissez (le risque de "
+                         "rupture en dépend).")
     return remarques
 
 
@@ -1776,6 +1959,7 @@ def _solution_commune(ctx: dict, diagnostic: list[str], courbe, analyse_pl) -> d
     """Champs présents dans toute solution, réalisable ou non."""
     return {"mode": ctx["p"]["mode"], "diagnostic": diagnostic, "remarques": _remarques(ctx), "courbe_budget": courbe,
             "analyse_pl": analyse_pl, "cause": None, "budget_minimal": None,
+            "plancher_garanti": ctx.get("plancher_garanti"),
             "offres_exclues": [{"fournisseur_id": o["fournisseur_id"], "medicament_id": o["medicament_id"],
                                 "marque": o["marque"], "raison": o["raison"]}
                                for o in ctx["offres"] if not o["eligible"]]}
@@ -1853,6 +2037,40 @@ def _comparaisons(env, ctx: dict, data: dict, params: dict, evaluation: dict) ->
     return comparaisons
 
 
+FACTEUR_ROBUSTESSE = 1.3  # hausse de demande simulée (épidémie)
+
+
+def _robustesse(ctx: dict, quantites: dict, data: dict, params: dict,
+                facteur: float = FACTEUR_ROBUSTESSE) -> dict[str, Any]:
+    """Robustesse du plan signé : la demande augmente de `facteur` après la signature des marchés. Sans nouvel appel
+    d'offres, seuls les titulaires retenus peuvent livrer plus, dans la limite de leur capacité restante (c'est ce
+    que garantit la marge de capacité). On mesure la part du nouveau besoin encore couverte et le surcoût, au prix
+    de base des titulaires, les moins chers d'abord. Le stock de sécurité n'est pas compté comme ressource."""
+    choc = _contexte(data, {**params, "facteur_demande": ctx["p"]["facteur_demande"] * facteur,
+                            "nb_patients_hospitalises": ""})
+    besoin_choc = {lot["id"]: lot["besoin"] for lot in choc["meds"]}
+    lots, total_besoin, total_couvert, surcout = [], 0.0, 0.0, 0.0
+    for lot in ctx["meds"]:
+        titulaires = sorted((o for o in ctx["eligibles"] if o["medicament_id"] == lot["id"]
+                             and quantites.get(_cle(o), 0.0) > TOLERANCE), key=lambda o: o["prix"])
+        achete = sum(quantites[_cle(o)] for o in titulaires)
+        besoin = besoin_choc[lot["id"]]
+        manque, cout_lot = max(0.0, besoin - achete), 0.0
+        for offre in titulaires:  # les titulaires livrent plus, du moins cher au plus cher
+            supplement = min(manque, max(0.0, offre["capacite"] - quantites[_cle(offre)]))
+            manque -= supplement
+            cout_lot += supplement * offre["prix"]
+        couvert = besoin - manque
+        total_besoin, total_couvert, surcout = total_besoin + besoin, total_couvert + couvert, surcout + cout_lot
+        lots.append({"id": lot["id"], "nom": lot["nom"], "ven": classe_ven(lot["priorite"]),
+                     "marge": round(100 * lot["marge"], 1), "besoin": round(besoin, 1),
+                     "couverture": round(100 * couvert / besoin, 1) if besoin > 0 else 100.0,
+                     "manque": round(manque, 1), "surcout": round(cout_lot, 2)})
+    return {"facteur": facteur, "surcout": round(surcout, 2), "lots": lots,
+            "couverture": round(100 * total_couvert / total_besoin, 1) if total_besoin > 0 else 100.0,
+            "en_difficulte": [l for l in lots if l["manque"] > TOLERANCE]}
+
+
 def _resoudre(env, ctx: dict, data: dict, params: dict, debut: float) -> dict:
     p = ctx["p"]
     diagnostic = _diagnostic_prealable(ctx)
@@ -1912,16 +2130,19 @@ def _resoudre(env, ctx: dict, data: dict, params: dict, debut: float) -> dict:
             part_generiques=round(100 * generiques / qte, 1) if qte > TOLERANCE else None,
             titulaires=len(liste), titulaires_max=lot["titulaires_max"],
             capacite_titulaires=round(evaluation["capacite_titulaires"][lot["id"]], 2),
-            stock_max=round(stock_maximal(lot, evaluation["livre"].get(lot["id"], 0.0)), 1)))
+            stock_max=round(stock_maximal(lot, evaluation["livre"].get(lot["id"], 0.0)), 1),
+            **quota_de_repli(lot, qte)))
 
     par_fournisseur = []
     for f, d in evaluation["detail_fournisseurs"].items():
-        c, remise = ctx["fournisseurs"][f], d["remise_volume"] + d["remise_lots"] + d["remise_groupee"]
+        c, remise = ctx["fournisseurs"][f], d["remise_lots"] + d["remise_groupee"]
         par_fournisseur.append({
             "id": f, "nom": c["nom"], "fiabilite": round(100 * c["fiabilite"], 1),
             "lots": len({a["medicament_id"] for a in achats_f[f]}), "lots_attribues": d["lots_attribues"],
-            "montant_brut": round(d["montant_brut"], 2),
-            "remise_volume": round(d["remise_volume"], 2), "remise_lots": round(d["remise_lots"], 2),
+            "montant_brut": round(d["montant_brut"], 2), "montant_remisable": round(d["montant_remisable"], 2),
+            "lots_prix_net": d["lots_prix_net"],
+            "fin_annee": remise_fin_annee(c["paliers_volume"], d["montant_remisable"]), "paliers_fin_annee": [(s, round(100 * r, 2)) for s, r in c["paliers_volume"]],
+            "remise_lots": round(d["remise_lots"], 2),
             "remise_groupee": round(d["remise_groupee"], 2), "remise": round(remise, 2),
             "cout": round(d["montant_brut"] - remise, 2),
             "risque": round(sum(a["risque"] for a in achats_f[f]), 2)})
@@ -1963,12 +2184,18 @@ def _resoudre(env, ctx: dict, data: dict, params: dict, debut: float) -> dict:
                              for g in ctx["groupes"]],
         "couts": {"achats_bruts": evaluation["achats_bruts"],
                   "remises": evaluation["remises"], "total": evaluation["cout"], "risque": evaluation["risque"],
+                  "remise_fin_annee": evaluation["remise_fin_annee"],
+                  "total_apres_avoir": round(evaluation["cout"] - evaluation["remise_fin_annee"], 2),
                   "total_avec_risque": evaluation["cout_avec_risque"]},
         "cout_total": evaluation["cout"],
         "besoin_total": round(besoin_total, 2), "quantite_servie": round(servi_total, 2),
         "budget": {"max": p["budget"], "consomme": evaluation["cout"],
                    "taux": round(100 * evaluation["cout"] / p["budget"], 1) if p["budget"] else None,
                    "prix_dual": (sensibilite or {}).get("ressources", {}).get("Budget")},
+        # Budget minimal pour couvrir 100 % du besoin (coût payé minimal, sans plafond) : le chiffre à présenter
+        # à la direction pour obtenir les crédits. En demande maximale, il vient du mode coût minimal.
+        "budget_minimal": _budget_minimal(env, ctx)[0] if cout_mode else None,
+        "robustesse": _robustesse(ctx, quantites, data, params) if cout_mode else None,
         "stockage": stockage, "sensibilite": sensibilite,
         "comparaisons": _comparaisons(env, ctx, data, params, evaluation),
         "indicateurs": indicateurs, "verification": evaluation["violations"],

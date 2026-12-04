@@ -8,8 +8,10 @@ from flask import Blueprint, render_template, request
 from modules.m8_budget import (
     LIBELLES_MODES,
     LIBELLES_REGLES,
+    LIBELLES_VEN,
     LIBELLES_ZONES,
     NB_PATIENTS_REFERENCE,
+    cloture_fin_annee,
     conditions_fournisseurs_par_defaut,
     fournisseurs_par_defaut,
     medicaments_par_defaut,
@@ -21,11 +23,11 @@ bp = Blueprint("m8", __name__, url_prefix="/m8")
 
 COLONNES_MEDICAMENTS = ("id", "nom", "demande", "doses_par_personne", "taux_perte", "priorite", "stock_initial",
                         "volume_unitaire", "conservation", "regle_substitution", "marque_reference", "part_reference",
-                        "nb_max_titulaires", "prix_depannage", "duree_conservation")
+                        "nb_max_titulaires", "prix_depannage", "duree_vie")
 # Lignes de prix (une par offre : fournisseur × lot × marque).
 COLONNES_FOURNISSEURS = ("id", "medicament_id", "marque", "type", "prix", "palier2_qte", "palier2_prix",
-                         "palier3_qte", "palier3_prix", "capacite", "frequences", "minimum_commande", "lot", "delai",
-                         "qte_min_remise")
+                         "palier3_qte", "palier3_prix", "capacite", "frequences", "minimum_commande", "conditionnement", "delai",
+                         "qte_min_remise", "remisable")
 # Conditions générales du devis (une ligne par fournisseur).
 COLONNES_CONDITIONS = ("id", "nom", "fiabilite", "seuil_remise", "remise_pct", "remise_lots_min", "remise_lots_pct")
 COLONNES_GROUPES = ("id", "lots", "remise_pct")
@@ -54,6 +56,8 @@ PARAMETRES_NUMERIQUES = {
     "semaines_securite_p5": 4,
     "nb_max_titulaires_lot": 1,  # valeur des lots sans choix propre : mono-attributaire, la norme
     "part_max_fournisseur": 80,
+    # Clause du marché, commune à tous les lots : % de la durée de vie restant au minimum à la livraison.
+    "validite_residuelle": 67,
     "marge_capacite": 20,
     "priorite_min_marge": 4,
     "capacite_stockage": 2500,
@@ -86,6 +90,65 @@ def _conditions_depuis_offres(offres: list[dict]) -> list[dict]:
             if not ligne[colonne] and offre.get(colonne):
                 ligne[colonne] = offre[colonne]
     return [ligne for fid, ligne in conditions.items() if fid]
+
+
+def _ancienne_conservation(lot: dict, validite_residuelle) -> dict:
+    """Ancien format : « duree_conservation » (jours restants à la livraison) → durée de vie en mois telle que
+    durée de vie × validité résiduelle exigée (paramètre du marché) redonne les mêmes jours restants."""
+    jours = str(lot.pop("duree_conservation", "") or "").strip()
+    if jours and not str(lot.get("duree_vie", "") or "").strip():
+        try:
+            part = float(str(validite_residuelle).replace(",", ".") or 67) / 100
+            lot["duree_vie"] = round(float(jours.replace(",", ".")) / (365 / 12) / part, 4)
+        except (ValueError, ZeroDivisionError):
+            lot["duree_conservation"] = jours  # valeur ou paramètre invalide : le module le signalera
+    return lot
+
+
+def _rupture(etat: dict, fournisseur: str, facteur: float) -> None:
+    for offre in etat["fournisseurs"]:
+        if offre["id"] == fournisseur:
+            offre["capacite"] = round(offre["capacite"] * facteur)
+
+
+def _prix_nets(etat: dict, fournisseur: str, lots: tuple) -> None:
+    for offre in etat["fournisseurs"]:
+        if offre["id"] == fournisseur and offre["medicament_id"] in lots:
+            offre["remisable"] = "non"
+
+
+# Scénarios de démonstration (analyse de scénarios) : libellé, explication, modification des données par défaut.
+SCENARIOS = {
+    "normal": ("Normal", "Données de démonstration : tout le besoin est couvert au coût minimal.",
+               lambda etat: None),
+    "epidemie": ("Épidémie (+30 %)", "La demande augmente de 30 % et l'hôpital obtient des crédits exceptionnels "
+                 "dans la même proportion (budget 325 000). L'argent ne manque plus : ce sont les capacités des "
+                 "fournisseurs qui ne suffisent pas. L'outil répartit la pénurie selon la priorité médicale.",
+                 lambda etat: etat.update(facteur_demande=1.3, budget_max=round(etat["budget_max"] * 1.3))),
+    "rupture": ("Rupture chez BioCentre (F3)", "Incident de production : BioCentre ne peut livrer que 30 % de ses "
+                "capacités. Les autres titulaires prennent le relais autant que possible ; le reste est rationné.",
+                lambda etat: _rupture(etat, "F3", 0.3)),
+    "prix_nets": ("Génériques à prix net (GénériLab)", "GénériLab (F4) vend le paracétamol, l'amoxicilline et le soluté "
+                  "à prix net : ces produits à très faible marge sortent de ses remises. Il ne garde que 3 lots "
+                  "remisables (remise multi-lots de 3 % ramenée à 1,5 %) et sa base remisable passe sous le seuil de "
+                  "30 000 de sa remise de fin d'année : aucun avoir n'est prévu (voir la clôture de fin d'année).",
+                  lambda etat: _prix_nets(etat, "F4", ("L01", "L02", "L08"))),
+    "budget": ("Budget serré (180 000)", "Le budget ne couvre pas tout le besoin : l'outil annonce le montant à "
+               "demander et propose un plan de repli avec quotas mensuels.",
+               lambda etat: etat.update(budget_max=180000)),
+}
+
+
+def _donnees_etat(etat: dict) -> dict:
+    return {"medicaments": etat["medicaments"], "fournisseurs": etat["fournisseurs"],
+            "conditions_fournisseurs": etat["conditions_fournisseurs"], "remises_groupees": etat["remises_groupees"]}
+
+
+def _resoudre_etat(etat: dict) -> dict:
+    """Résout le problème décrit par l'état du formulaire (paramètres et tableaux)."""
+    params = {cle: etat[cle] for cle in PARAMETRES_NUMERIQUES}
+    params.update(mode=etat["mode"], achats_entiers=True, **{case: etat[case] for case in CASES_A_COCHER})
+    return solve(_donnees_etat(etat), params)
 
 
 def _lire_csv(fichier, colonnes_obligatoires) -> list[dict]:
@@ -181,8 +244,20 @@ def page_m8():
     etat = _etat_initial()
     resultat = None
     erreur = None
+    cloture, achats_reels = None, {}
 
-    if request.method == "POST" and request.form.get("action") != "reinitialiser":
+    action = request.form.get("action", "") if request.method == "POST" else ""
+    if action.startswith("scenario:"):
+        # Scénario de démonstration : données par défaut modifiées, puis résolution immédiate.
+        cle = action.split(":", 1)[1]
+        if cle in SCENARIOS:
+            SCENARIOS[cle][2](etat)
+            etat["scenario"] = cle
+            try:
+                resultat = _resoudre_etat(etat)
+            except ValueError as exc:
+                erreur = str(exc)
+    elif request.method == "POST" and action != "reinitialiser":
         try:
             formulaire = request.form
             etat["mode"] = formulaire.get("mode", "automatique")
@@ -198,7 +273,8 @@ def page_m8():
             # L'import CSV remplace le tableau correspondant.
             fichier_lots = request.files.get("csv_medicaments")
             if fichier_lots and fichier_lots.filename:
-                etat["medicaments"] = _lire_csv(fichier_lots, ("id", "nom", "demande"))
+                etat["medicaments"] = [_ancienne_conservation(lot, etat["validite_residuelle"]) for lot in
+                                       _lire_csv(fichier_lots, ("id", "nom", "demande"))]
             fichier_offres = request.files.get("csv_fournisseurs")
             if fichier_offres and fichier_offres.filename:
                 etat["fournisseurs"] = _lire_csv(fichier_offres, ("id", "medicament_id", "prix", "capacite"))
@@ -212,12 +288,12 @@ def page_m8():
             if fichier_groupes and fichier_groupes.filename:
                 etat["remises_groupees"] = _lire_csv(fichier_groupes, COLONNES_GROUPES)
 
-            params = {cle: etat[cle] for cle in PARAMETRES_NUMERIQUES}
-            params.update(mode=etat["mode"], achats_entiers=True, **{case: etat[case] for case in CASES_A_COCHER})
-            data = {"medicaments": etat["medicaments"], "fournisseurs": etat["fournisseurs"],
-                    "conditions_fournisseurs": etat["conditions_fournisseurs"],
-                    "remises_groupees": etat["remises_groupees"]}
-            resultat = solve(data, params)
+            resultat = _resoudre_etat(etat)
+            if action == "cloture":
+                # Clôture de l'exercice : avoir de fin d'année selon les achats réellement facturés.
+                achats_reels = {cle[len("cloture_"):]: valeur.strip().replace(",", ".")
+                                for cle, valeur in formulaire.items() if cle.startswith("cloture_")}
+                cloture = cloture_fin_annee(_donnees_etat(etat), achats_reels)
         except ValueError as exc:
             erreur = str(exc)
 
@@ -228,9 +304,13 @@ def page_m8():
         graphiques=_donnees_graphiques(resultat),
         courbe=(resultat or {}).get("solution", {}).get("courbe_budget"),
         erreur=erreur,
+        cloture=cloture,
+        achats_reels=achats_reels,
         libelles_modes=LIBELLES_MODES,
         libelles_regles=LIBELLES_REGLES,
+        libelles_ven=LIBELLES_VEN,
         libelles_zones=LIBELLES_ZONES,
+        scenarios={cle: (libelle, explication) for cle, (libelle, explication, _) in SCENARIOS.items()},
         types_produits=TYPES_PRODUITS,
         nb_patients_reference=NB_PATIENTS_REFERENCE,
     )

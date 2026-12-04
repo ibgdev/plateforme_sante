@@ -108,6 +108,80 @@ def test_comparaison_sans_substitution_chiffre_le_gain_des_generiques():
     assert sans["ecart_pct"] == pytest.approx(100 * (1000 - 600) / 600, rel=1e-3)
 
 
+def test_part_minimale_nulle_refusee():
+    with pytest.raises(ValueError, match="entre 1 et 100 %"):
+        solve({"medicaments": [_lot("A", 1, regle_substitution="part_minimale", marque_reference="Princeps")],
+               "fournisseurs": [_offre("F1", "A", 1, 10, marque="Princeps")]}, {})
+
+
+def test_marque_de_reference_inconnue_refusee_avec_les_marques_proposees():
+    data = _lot_generique("imposee")
+    data["medicaments"][0]["marque_reference"] = "Princep"  # faute de frappe
+    with pytest.raises(ValueError, match=r"« Princep ».*marques proposées : Générique, Princeps"):
+        solve(data, {})
+    # Règle libre : la marque est facultative et n'a pas besoin de correspondre à une offre.
+    data["medicaments"][0]["regle_substitution"] = "libre"
+    assert solve(data, {})["statut"] == "optimal"
+
+
+@pytest.mark.parametrize("lot, params, jours", [
+    ({"duree_vie": 12}, {"validite_residuelle": 50}, 182.5),     # 12 mois × 50 % exigé par le marché
+    ({"duree_vie": 6}, {}, 6 * 365 / 12 * 0.67),                  # clause par défaut : 67 % ≈ 2/3
+    ({"duree_conservation": 40}, {}, 40.0),                       # ancien format : jours restants à la livraison
+    ({}, {}, None),                                               # non périssable
+])
+def test_validite_restante_a_la_livraison(lot, params, jours):
+    from modules import m8_budget as m
+    ctx = m._contexte({"medicaments": [_lot("A", 365, **lot)], "fournisseurs": [_offre("F1", "A", 2, 1000)]}, params)
+    resultat = ctx["meds"][0]["duree_conservation"]
+    assert resultat == (pytest.approx(jours) if jours is not None else None)
+
+
+@pytest.mark.parametrize("valeur, message", [(0, "entre 0 et 100"), (120, "≤ 100")])
+def test_validite_residuelle_incoherente_refusee(valeur, message):
+    data = {"medicaments": [_lot("A", 365, duree_vie=6)], "fournisseurs": [_offre("F1", "A", 2, 1000)]}
+    with pytest.raises(ValueError, match=message):
+        solve(data, {"validite_residuelle": valeur})
+
+
+def test_validite_residuelle_est_une_clause_commune_a_tous_les_lots():
+    # 12 mois de vie × 1/3 exigé à la livraison ≈ 122 jours restants : une livraison semestrielle (182,5 jours
+    # de consommation) périmerait, donc 12 livraisons au prix de base.
+    data = {"medicaments": [_lot("A", 365, duree_vie=12)],
+            "fournisseurs": [_offre("F1", "A", 2, 1000, frequences="12/2", palier2_qte=150, palier2_prix=1.5)]}
+    resultat = solve(data, {"validite_residuelle": 100 / 3})
+    assert resultat["objectif"] == pytest.approx(730.0)
+    assert resultat["solution"]["achats"][0]["frequence"] == 12
+    # Clause plus exigeante envers le fournisseur (100 % → 365 jours restants) : 2 livraisons au palier 1,5 €.
+    souple = solve(data, {"validite_residuelle": 100})
+    assert souple["objectif"] == pytest.approx(547.5)
+    assert souple["solution"]["achats"][0]["frequence"] == 2
+
+
+def test_route_import_ancien_csv_duree_de_conservation(client):
+    import io
+    from routes.m8_routes import _ancienne_conservation
+    lot = _ancienne_conservation({"id": "L10", "duree_conservation": "120"}, 67)
+    assert lot["duree_vie"] * 365 / 12 * 0.67 == pytest.approx(120, abs=0.01)
+    csv = "id,nom,demande,duree_conservation\nA,Lot A,100,40\n"
+    formulaire = _formulaire_demo()
+    formulaire["csv_medicaments"] = (io.BytesIO(csv.encode()), "lots.csv")
+    page = client.post("/m8/", data=formulaire, content_type="multipart/form-data").get_data(as_text=True)
+    attendu = round(40 / (365 / 12) / 0.67, 4)
+    assert f'name="med_duree_vie[]" type="number" min="0.1" step="any" value="{attendu}"' in page
+    assert "med_validite_residuelle" not in page and 'id="validite_residuelle"' in page
+
+
+@pytest.mark.parametrize("type_produit", ["princeps", "Princeps"])
+def test_princeps_sans_marque_commerciale_refuse(type_produit):
+    data = {"medicaments": [_lot("A", 100)], "fournisseurs": [_offre("F1", "A", 2, 1000, type=type_produit)]}
+    with pytest.raises(ValueError, match="type princeps doit indiquer sa marque commerciale"):
+        solve(data, {})
+    # Générique ou biosimilaire sans marque : accepté (ex. soluté vendu sous le nom de la molécule).
+    data["fournisseurs"][0]["type"] = "generique"
+    assert solve(data, {})["statut"] == "optimal"
+
+
 def test_regle_sans_marque_de_reference_est_refusee():
     with pytest.raises(ValueError, match="marque de référence"):
         solve({"medicaments": [_lot("A", 1, regle_substitution="imposee")],
@@ -243,11 +317,14 @@ def test_minimum_de_commande_peut_justifier_un_surachat():
     assert resultat["objectif"] == pytest.approx(80.0)
 
 
-def test_remise_sur_volume_peut_justifier_un_surachat():
+def test_remise_de_fin_d_annee_ne_pousse_pas_au_surachat():
+    # Remise de 10 % dès 1 000 d'achats, versée en fin d'année : elle n'est pas anticipée, on achète le besoin (95).
     data = {"medicaments": [_lot("A", 95)],
             "fournisseurs": [_offre("F1", "A", 10, 200, seuil_remise=1000, remise_pct=10)]}
     resultat = solve(data, {})
-    assert resultat["objectif"] == pytest.approx(900.0)  # 100 × 10 × 0,9 < 95 × 10
+    assert resultat["objectif"] == pytest.approx(950.0)
+    fin_annee = resultat["solution"]["par_fournisseur"][0]["fin_annee"]
+    assert (fin_annee["remise"], fin_annee["seuil_suivant"], fin_annee["manque"]) == (0.0, 1000, 50.0)
 
 
 def test_conditionnement_entier():
@@ -269,21 +346,17 @@ def test_prix_par_tranches_toutes_unites():
     assert (achat["prix"], achat["palier"], achat["nb_paliers"]) == (1.5, 2, 2)
 
 
-def test_on_ne_peut_pas_payer_plus_cher_que_le_palier_atteint():
+def test_on_ne_paie_pas_plus_cher_pour_viser_une_remise_de_fin_d_annee():
     # 2 u. en une livraison atteignent le palier 1,76 : montant 3,52 < seuil 4,4 de la remise de 30 %.
-    # Payer 2,20 (palier inférieur) donnerait 4,4 × 0,7 = 3,08, mais aucun devis ne le permet ; acheter 3 u.
-    # pour franchir le seuil coûte 3 × 1,76 × 0,7 = 3,70 > 3,52.
+    # Deux livraisons de 1 u. au prix de base 2,20 (4,40) ouvriraient un avoir de 30 % (3,08 net), mais la
+    # remise de fin d'année n'est pas anticipée : le plan paie le moins cher pendant l'année, 3,52.
     data = {"medicaments": [_lot("A", 2)],
-            "fournisseurs": [_offre("F1", "A", 2.2, 10, frequences="1", palier2_qte=2, palier2_prix=1.76,
+            "fournisseurs": [_offre("F1", "A", 2.2, 10, frequences="1/2", palier2_qte=2, palier2_prix=1.76,
                                     seuil_remise=4.4, remise_pct=30)]}
     resultat = solve(data, {"achats_entiers": True})
     assert resultat["objectif"] == pytest.approx(3.52)
-    assert resultat["solution"]["couts"]["total"] == pytest.approx(3.52)
-    # Avec deux livraisons de 1 u., le prix de base 2,20 est le vrai prix : la remise devient accessible.
-    data["fournisseurs"][0]["frequences"] = "1/2"
-    resultat = solve(data, {"achats_entiers": True})
-    assert resultat["objectif"] == pytest.approx(3.08)
-    assert resultat["solution"]["achats"][0]["frequence"] == 2
+    assert resultat["solution"]["achats"][0]["frequence"] == 1
+    assert resultat["solution"]["couts"]["remise_fin_annee"] == 0
     assert resultat["solution"]["verification"] == []
 
 
@@ -363,21 +436,106 @@ def test_quantite_minimale_du_devis_pour_compter_un_lot():
     assert resultat["solution"]["verification"] == []
 
 
-def test_remise_sur_montant_par_paliers():
-    # Paliers 2 % dès 100, 5 % dès 300 ; besoin 250 à 1 : 250 × 0,98 = 245 > 300 × 0,95 = 285 ? non → 245.
-    data = {"medicaments": [_lot("A", 250)],
-            "fournisseurs": [_offre("F1", "A", 1, 1000, seuil_remise="100/300", remise_pct="2/5")]}
+def test_prix_net_ne_compte_pas_dans_la_remise_sur_nombre_de_lots():
+    # X : 8 % dès 2 lots ; tout chez X : 204 × 0,92 = 187,68. Si A est à prix net chez X, X ne peut plus obtenir
+    # 2 lots remisables : retour au meilleur devis lot par lot, 98 + 99 = 197.
+    data = _deux_lots_trois_fournisseurs(remise_lots_min=2, remise_lots_pct=8)
+    data["fournisseurs"][0]["remisable"] = "non"
     resultat = solve(data, {})
-    assert resultat["objectif"] == pytest.approx(245.0)
-    assert resultat["solution"]["par_fournisseur"][0]["remise_volume"] == pytest.approx(5.0)
-    # Besoin 290 : 290 × 0,98 = 284,2 > 300 × 0,95 = 285 ? non, 284,2 < 285 → reste au palier 2 %.
-    data["medicaments"] = [_lot("A", 290)]
-    assert solve(data, {})["objectif"] == pytest.approx(284.2)
-    # Besoin 295 : 295 × 0,98 = 289,1 > 285 → surachat jusqu'à 300 pour le palier 5 %.
-    data["medicaments"] = [_lot("A", 295)]
-    resultat = solve(data, {})
-    assert resultat["objectif"] == pytest.approx(285.0)
+    assert resultat["objectif"] == pytest.approx(197.0)
     assert resultat["solution"]["verification"] == []
+
+
+def test_prix_net_exclu_de_l_avoir_de_fin_d_annee():
+    # X seul fournisseur : A (100) remisable, B (104) à prix net ; 10 % en fin d'année sur le montant remisable.
+    data = {"medicaments": [_lot("A", 100), _lot("B", 100)],
+            "fournisseurs": [_offre("X", "A", 1.00, 200, seuil_remise=0, remise_pct=10),
+                             _offre("X", "B", 1.04, 200, seuil_remise=0, remise_pct=10, remisable="non")]}
+    solution = solve(data, {})["solution"]
+    x = solution["par_fournisseur"][0]
+    assert (x["montant_brut"], x["montant_remisable"]) == (pytest.approx(204.0), pytest.approx(100.0))
+    assert x["fin_annee"]["remise"] == pytest.approx(10.0)
+    assert (solution["couts"]["total"], solution["couts"]["total_apres_avoir"]) == (pytest.approx(204.0), pytest.approx(194.0))
+
+
+def test_marque_a_prix_net_ne_fait_pas_obtenir_le_lot_pour_la_remise():
+    # X propose sur A une marque remisable (1,00) et une marque à prix net (0,90) ; 8 % dès 2 lots, un lot ne
+    # comptant qu'à partir de 100 unités (devis). Si la marque nette comptait : 90 + 104 × 0,92 = 185,68.
+    # Elle ne compte pas : 204 × 0,92 = 187,68. (Sans quantité minimale, 1 unité remisable suffirait à
+    # faire compter le lot : 1 + 99 × 0,90 + 104 − 8 % × 105 = 185,70, conforme à la règle « être titulaire ».)
+    data = _deux_lots_trois_fournisseurs(remise_lots_min=2, remise_lots_pct=8)
+    data["fournisseurs"][0]["qte_min_remise"] = 100
+    data["fournisseurs"].append(_offre("X", "A", 0.90, 200, marque="Nette", remisable="non",
+                                       remise_lots_min=2, remise_lots_pct=8))
+    resultat = solve(data, {"part_max_fournisseur": 100})
+    assert resultat["objectif"] == pytest.approx(187.68)
+    assert resultat["solution"]["verification"] == []
+
+
+@pytest.mark.parametrize("valeur, attendu", [("", True), ("oui", True), ("Non", False), ("prix net", False), (0, False)])
+def test_lecture_de_la_colonne_remisable(valeur, attendu):
+    from modules import m8_budget as m
+    assert m._remisable(valeur, "Offre") is attendu
+
+
+def test_colonne_remisable_invalide_refusee():
+    data = _deux_lots_trois_fournisseurs()
+    data["fournisseurs"][0]["remisable"] = "peut-être"
+    with pytest.raises(ValueError, match="remisable"):
+        solve(data, {})
+
+
+def test_scenario_prix_nets():
+    # Paracétamol, amoxicilline et soluté de F4 à prix net : 3 lots remisables (3 % → 1,5 %) et base remisable
+    # sous le seuil de 30 000 de la remise de fin d'année : pas d'avoir prévu, il manque 1 143.
+    from routes.m8_routes import SCENARIOS, _etat_initial, _resoudre_etat
+    etat = _etat_initial()
+    SCENARIOS["prix_nets"][2](etat)
+    solution = _resoudre_etat(etat)["solution"]
+    f4 = next(f for f in solution["par_fournisseur"] if f["id"] == "F4")
+    assert f4["lots_prix_net"] == ["L01", "L02", "L08"]
+    assert f4["remise_lots"] == pytest.approx(0.015 * f4["montant_remisable"], abs=0.01)
+    assert (f4["fin_annee"]["remise"], f4["fin_annee"]["manque"]) == (0.0, pytest.approx(1143.0))
+    assert solution["verification"] == []
+
+
+def test_remise_de_fin_d_annee_par_paliers():
+    # Paliers 2 % dès 100, 5 % dès 300 : le palier le plus élevé atteint s'applique à tout le montant.
+    from modules import m8_budget as m
+    paliers = [(100, 0.02), (300, 0.05)]
+    assert m.remise_fin_annee(paliers, 50)["remise"] == 0.0
+    estimation = m.remise_fin_annee(paliers, 250)
+    assert (estimation["taux"], estimation["remise"], estimation["seuil_suivant"], estimation["manque"]) == (2.0, 5.0, 300, 50.0)
+    assert m.remise_fin_annee(paliers, 300)["remise"] == pytest.approx(15.0)
+    # Le plan achète le besoin (295, pas de surachat jusqu'à 300) et estime l'avoir à 2 % : 5,90.
+    data = {"medicaments": [_lot("A", 295)],
+            "fournisseurs": [_offre("F1", "A", 1, 1000, seuil_remise="100/300", remise_pct="2/5")]}
+    solution = solve(data, {})["solution"]
+    assert solution["couts"]["total"] == pytest.approx(295.0)
+    assert solution["couts"]["remise_fin_annee"] == pytest.approx(5.9)
+
+
+def test_cloture_de_fin_d_annee_selon_les_achats_reels():
+    # À la clôture, l'avoir dépend des achats réellement facturés : 310 → 5 % ; 90 → rien ; vide → non calculé.
+    from modules import m8_budget as m
+    data = {"medicaments": [_lot("A", 295)],
+            "fournisseurs": [_offre("F1", "A", 1, 1000, seuil_remise="100/300", remise_pct="2/5"),
+                             _offre("F2", "A", 1, 1000, seuil_remise=50, remise_pct=3), _offre("F3", "A", 1, 1000)]}
+    cloture = {l["id"]: l for l in m.cloture_fin_annee(data, {"F1": "310", "F2": 90, "F3": 500})}
+    assert set(cloture) == {"F1", "F2"}  # F3 n'a pas de remise de fin d'année
+    assert (cloture["F1"]["taux"], cloture["F1"]["remise"]) == (5.0, pytest.approx(15.5))
+    assert cloture["F2"]["remise"] == pytest.approx(2.7)
+    with pytest.raises(ValueError, match="numérique"):
+        m.cloture_fin_annee(data, {"F1": "beaucoup"})
+
+
+def test_route_cloture_de_fin_d_annee(client):
+    formulaire = _formulaire_demo(action="cloture", cloture_F4="20000", cloture_F5="45000")
+    page = client.post("/m8/", data=formulaire).get_data(as_text=True)
+    assert 'class="m8-error"' not in page and "Clôture de fin d'année" in page
+    # F4 sous son seuil (30 000) : rien ; F5 : 3 % × 45 000 = 1 350.
+    total = page.split("Avoir total à récupérer : <strong>", 1)[1].split("</strong>", 1)[0]
+    assert total.replace(" ", "").replace(" ", "").replace(" ", "") == "1350.00"
 
 
 def test_remise_sur_nombre_de_lots_par_paliers():
@@ -588,6 +746,31 @@ def test_pl_fiche_prix_duals_exacts_et_dualite_forte():
     assert any("Dualité forte vérifiée" in phrase for phrase in pl["interpretations"])
 
 
+def test_sensibilite_ecart_de_prix_offre_trop_chere():
+    # F2 à 3 contre F1 à 2 (capacité suffisante) : il faudrait baisser F2 de 1 pour qu'il entre dans le plan.
+    data = {"medicaments": [_lot("A", 50)], "fournisseurs": [_offre("F1", "A", 2, 100), _offre("F2", "A", 3, 100)]}
+    offres = solve(data, {})["solution"]["sensibilite"]["offres"]
+    f2 = next(o for o in offres if o["fournisseur_id"] == "F2")
+    assert not f2["retenue"] and f2["ecart_prix"] == pytest.approx(1.0)
+
+
+def test_sensibilite_offre_bon_marche_ecartee_par_une_regle():
+    # Lot mono-attributaire : F2 (1,5) est moins cher que F1 (2) mais ne peut pas couvrir seul les 100 unités.
+    # Écart négatif : ce n'est pas son prix qui l'écarte, c'est la règle du titulaire unique.
+    data = {"medicaments": [_lot("A", 100, nb_max_titulaires=1)],
+            "fournisseurs": [_offre("F1", "A", 2, 100), _offre("F2", "A", 1.5, 60)]}
+    solution = solve(data, {})["solution"]
+    assert solution["sensibilite"]["fixe"]
+    f2 = next(o for o in solution["sensibilite"]["offres"] if o["fournisseur_id"] == "F2")
+    assert not f2["retenue"] and f2["ecart_prix"] == pytest.approx(-0.5)
+
+
+def test_route_sensibilite_sans_duals_de_ressources_trompeurs(client):
+    page = client.post("/m8/", data=_formulaire_demo()).get_data(as_text=True)
+    assert "Prix duals des ressources" not in page        # PLNE : valeur mesurée par réoptimisation
+    assert "écartée par une règle" in page and "baisser de" in page
+
+
 def test_pl_fiche_cout_reduit_d_une_offre_ecartee():
     data = {"medicaments": [_lot("A", 50)], "fournisseurs": [_offre("F1", "A", 2, 100), _offre("F2", "A", 3, 100)]}
     pl = solve(data, {})["solution"]["analyse_pl"]
@@ -761,7 +944,7 @@ def _instance_aleatoire(rng):
             offre = _offre(f, lot["id"], prix, rng.randint(2, 4), marque="R" if k == 0 else "G",
                            lot=rng.choice([1, 2]), minimum_commande=rng.choice([0, 1, 2]),
                            frequences=rng.choice(["", "1/2", "2"]), qte_min_remise=rng.choice([0, 0, 2]),
-                           delai=rng.choice([0, 0, 0, 200]),
+                           delai=rng.choice([0, 0, 0, 200]), remisable=rng.choice(["oui", "oui", "non"]),
                            **conditions[f])
             if rng.random() < 0.5:
                 offre.update(palier2_qte=2, palier2_prix=round(prix * 0.8, 2))
@@ -977,6 +1160,124 @@ def test_budget_minimal_annonce_porte_sur_le_cout_paye():
     juste = solve(data, {"budget_max": 95})
     assert juste["statut"] == "optimal"
     assert _quantites(juste) == {("A", "F1", ""): pytest.approx(5), ("A", "F2", ""): pytest.approx(5)}
+
+
+def test_budget_minimal_toujours_calcule():
+    # F1 : 10, fiable ; F2 : 9, fiable à 50 %, dépannage 20. Le plan optimal (coût + risque) paie 100 avec F1,
+    # mais 90 suffisent pour couvrir tout le besoin (avec F2) : c'est le budget minimal affiché.
+    data = {"medicaments": [_lot("A", 10, prix_depannage=20)],
+            "fournisseurs": [_offre("F1", "A", 10, 100), _offre("F2", "A", 9, 100, fiabilite=50)]}
+    resultat = solve(data, {})
+    assert resultat["solution"]["couts"]["total"] == pytest.approx(100.0)
+    assert resultat["solution"]["budget_minimal"] == pytest.approx(90.0)
+    repli = solve(data, {"mode": "automatique", "budget_max": 50})
+    assert repli["solution"]["mode_automatique"]["mode_retenu"] == "demande_maximale"
+    assert repli["solution"]["budget_minimal"] == pytest.approx(90.0)
+    # Capacités insuffisantes : aucun budget ne permet de tout couvrir.
+    penurie = solve({"medicaments": [_lot("A", 10)], "fournisseurs": [_offre("F1", "A", 1, 6)]},
+                    {"mode": "automatique"})
+    assert penurie["solution"]["mode_automatique"]["cause"] == "capacite"
+    assert penurie["solution"]["budget_minimal"] is None
+
+
+def test_route_budget_insuffisant_affiche_le_montant_a_demander(client):
+    page = client.post("/m8/", data=_formulaire_demo(mode="automatique", budget_max="200000")).get_data(as_text=True)
+    assert "Budget insuffisant : couvrir 100 % du besoin coûte au minimum" in page
+    assert "Plan de repli" in page and "manque :" in page
+    normal = client.post("/m8/", data=_formulaire_demo(mode="automatique")).get_data(as_text=True)
+    assert "Budget minimal pour couvrir 100 % du besoin" in normal and "marge :" in normal
+
+
+def test_quota_mensuel_du_plan_de_repli():
+    # Besoin 120/an (10/mois), budget 60 à 1 : 60 achetés. Quota 5/mois pour tenir l'année ; sans restriction,
+    # les 60 unités sont consommées de janvier à juin : plus de stock à partir de juillet.
+    data = {"medicaments": [_lot("A", 120, priorite=1)], "fournisseurs": [_offre("F1", "A", 1, 1000)]}
+    resultat = solve(data, {"mode": "demande_maximale", "budget_max": 60})
+    lot = resultat["solution"]["par_medicament"][0]
+    assert lot["satisfaction"] == pytest.approx(50.0)
+    assert (lot["quota_mensuel"], lot["conso_mensuelle"], lot["epuisement"]) == (5.0, 10.0, "juillet")
+    assert lot["ven"] == "N"
+    complet = solve(data, {})["solution"]["par_medicament"][0]
+    assert "quota_mensuel" not in complet  # lot couvert à 100 % : pas de quota
+
+
+@pytest.mark.parametrize("priorite", [0, 6, 2.5, "abc"])
+def test_priorite_entiere_de_1_a_5(priorite):
+    with pytest.raises(ValueError):
+        solve({"medicaments": [_lot("A", 10, priorite=priorite)], "fournisseurs": [_offre("F1", "A", 1, 100)]}, {})
+
+
+def test_classe_ven_et_colonne_conditionnement():
+    from modules.m8_budget import classe_ven
+    assert [classe_ven(p) for p in range(1, 6)] == ["N", "E", "E", "V", "V"]
+    # Nouveau nom de colonne « conditionnement », ancien nom « lot » toujours accepté : mêmes résultats.
+    nouveau = {"medicaments": [_lot("A", 45)], "fournisseurs": [{**_offre("F1", "A", 1, 100), "conditionnement": 10}]}
+    ancien = {"medicaments": [_lot("A", 45)], "fournisseurs": [_offre("F1", "A", 1, 100, lot=10)]}
+    assert solve(nouveau, {"achats_entiers": True})["objectif"] == solve(ancien, {"achats_entiers": True})["objectif"] == 50
+
+
+def test_remarque_prix_de_depannage_estime():
+    data = {"medicaments": [_lot("A", 10)],
+            "fournisseurs": [_offre("F1", "A", 10, 100), _offre("F2", "A", 9, 100, fiabilite=80)]}
+    assert any("Prix de dépannage estimé" in r for r in solve(data, {})["solution"]["remarques"])
+    data["medicaments"] = [_lot("A", 10, prix_depannage=15)]
+    assert not any("Prix de dépannage estimé" in r for r in solve(data, {})["solution"]["remarques"])
+
+
+def test_robustesse_du_plan_signe():
+    # Plan : 100 chez F1 (prix 1, capacité 110). Épidémie +30 % : besoin 130 ; F1 livre 10 de plus (capacité
+    # restante), il manque 20. Sans nouvel appel d'offres, F2 (non retenu) ne peut pas aider.
+    data = {"medicaments": [_lot("A", 100)], "fournisseurs": [_offre("F1", "A", 1, 110), _offre("F2", "A", 2, 500)]}
+    robustesse = solve(data, {})["solution"]["robustesse"]
+    lot = robustesse["lots"][0]
+    assert (lot["besoin"], lot["manque"], lot["surcout"]) == (130.0, 20.0, 10.0)
+    assert lot["couverture"] == pytest.approx(84.6) and robustesse["en_difficulte"][0]["id"] == "A"
+    # Avec une marge de capacité de 30 % sur ce lot critique, le second titulaire est retenu : plus de manque.
+    data["medicaments"] = [_lot("A", 100, priorite=5)]
+    robuste = solve(data, {"marge_capacite": 30, "priorite_min_marge": 4})["solution"]["robustesse"]
+    assert robuste["couverture"] == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("scenario", ["normal", "epidemie", "rupture", "prix_nets", "budget"])
+def test_route_scenarios_de_demonstration(client, scenario):
+    page = client.post("/m8/", data={"action": f"scenario:{scenario}"}).get_data(as_text=True)
+    assert 'class="m8-status m8-status-optimal"' in page and 'class="m8-error"' not in page
+    assert "m8-scenario-actif" in page
+    if scenario == "prix_nets":
+        assert "prix net : L01, L02, L08" in page
+    elif scenario != "normal":
+        assert "Plan de repli : quotas mensuels" in page
+
+
+def test_crise_severe_planchers_adaptatifs_equite_max_min():
+    # A et B vitaux (plancher 90 %), besoin 100 chacun ; A ne dispose que de 60. Planchers stricts : aucun plan.
+    # Mode automatique : chaque lot reçoit la même part t de son plancher, la plus grande possible :
+    # 60 ≥ t × 90 → t = 2/3 ; B est ensuite couvert à 100 %.
+    data = {"medicaments": [_lot("A", 100, priorite=5), _lot("B", 100, priorite=5)],
+            "fournisseurs": [_offre("F1", "A", 1, 60), _offre("F2", "B", 1, 200)]}
+    params = {"taux_service_p5": 90, "budget_max": 1000}
+    assert solve(data, {**params, "mode": "demande_maximale"})["statut"] == "infaisable"
+    resultat = solve(data, {**params, "mode": "automatique"})
+    solution = resultat["solution"]
+    assert resultat["statut"] == "optimal"
+    assert solution["plancher_garanti"] == pytest.approx(2 / 3, abs=1e-6)
+    couverture = {l["id"]: l["satisfaction"] for l in solution["par_medicament"]}
+    assert couverture == {"A": pytest.approx(60.0), "B": pytest.approx(100.0)}
+    assert solution["verification"] == []
+
+
+def test_penurie_et_budget_sature_chiffre_les_credits_de_crise():
+    # Besoin 100 + 100 ; A limité à 50 par la capacité (pénurie), B à 10 l'unité. Budget 300 : A 50 × 1 = 50,
+    # B 25 × 10 = 250 → budget saturé. Sans plafond, B serait couvert à 100 % pour 1 000 + 50 au total.
+    data = {"medicaments": [_lot("A", 100, priorite=5), _lot("B", 100, priorite=3)],
+            "fournisseurs": [_offre("F1", "A", 1, 50), _offre("F2", "B", 10, 500)]}
+    params = {"mode": "automatique", "budget_max": 300, "taux_service_min": 0}
+    solution = solve(data, params)["solution"]
+    assert solution["mode_automatique"]["cause"] == "capacite"
+    crise = solution["mode_automatique"]["credits_crise"]
+    assert (crise["cout"], crise["supplement"]) == (pytest.approx(1050.0), pytest.approx(750.0))
+    # Budget suffisant pour tout ce qui est disponible : pas de crédits de crise proposés.
+    assert "credits_crise" not in solve(data, {**params, "budget_max": 2000})["solution"]["mode_automatique"]
 
 
 def test_route_import_csv(client):

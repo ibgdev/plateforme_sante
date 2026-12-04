@@ -92,6 +92,12 @@
     .m8-metric span { display: block; color: var(--m8-gris); font-size: .8rem; }
     .m8-metric strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .m8-metric-principal { background: #ecfeff; border-color: #a5f3fc; }
+    .m8-inactif { opacity: .45; }
+    .m8-scenario { background: #fff; color: var(--m8-accent, #155e75); border: 1px solid currentColor; }
+    .m8-scenario-actif { background: var(--m8-accent, #155e75); color: #fff; }
+    .m8-ven { display: inline-block; min-width: 1.4em; padding: 0 .3em; border-radius: 4px; font-size: .75rem;
+              font-weight: 700; text-align: center; color: #fff; }
+    .m8-ven-V { background: #b91c1c; } .m8-ven-E { background: #b45309; } .m8-ven-N { background: #64748b; }
     .m8-jauge { height: 8px; background: #e2e8f0; border-radius: 999px; margin-top: .4rem; overflow: hidden; }
     .m8-jauge div { height: 100%; background: var(--m8-bleu); }
     .m8-jauge div.m8-plein { background: #b45309; }
@@ -130,7 +136,20 @@
 
 {% if erreur %}<p class="m8-error" role="alert">{{ erreur }}</p>{% endif %}
 
-<form class="m8-form" method="post" enctype="multipart/form-data" action="{{ url_for('m8.page_m8') }}" autocomplete="off">
+<form id="m8-formulaire" class="m8-form" method="post" enctype="multipart/form-data" action="{{ url_for('m8.page_m8') }}" autocomplete="off">
+    <section class="m8-card">
+        <h2>Scénarios de démonstration</h2>
+        <div class="m8-actions">
+            {% for cle, (libelle, explication) in scenarios.items() %}
+            <button type="submit" name="action" value="scenario:{{ cle }}" formnovalidate title="{{ explication }}"
+                    class="m8-button m8-scenario{% if etat.scenario == cle %} m8-scenario-actif{% endif %}">{{ libelle }}</button>
+            {% endfor %}
+        </div>
+        {% if etat.scenario %}<p class="m8-help" style="margin:.5rem 0 0"><strong>{{ scenarios[etat.scenario][0] }}</strong> :
+            {{ scenarios[etat.scenario][1] }} Les données ci-dessous sont celles du scénario.</p>
+        {% else %}<p class="m8-help" style="margin:.5rem 0 0">Un clic charge les données de démonstration modifiées et lance la résolution.</p>{% endif %}
+    </section>
+
     <section class="m8-card">
         <h2>1. Paramètres du marché</h2>
         <div class="m8-groupes">
@@ -170,6 +189,7 @@
                 <h3>Attribution et sécurité</h3>
                 {{ champ("nb_max_titulaires_lot", "Titulaires max. par lot (défaut)", "Pour les lots sans valeur propre ; 1 = mono-attributaire", step="1", min="1", placeholder="Aucune limite") }}
                 {{ champ("part_max_fournisseur", "Part max. d'un fournisseur (lots multi-attributaires, %)", "Garde un second titulaire actif", step="1", min="1") }}
+                {{ champ("validite_residuelle", "Validité résiduelle exigée à la livraison (%)", "Clause du marché, commune à tous les lots : part de la durée de vie qui doit rester à la livraison (usuel : 2/3)", step="any", min="1") }}
                 {{ champ("marge_capacite", "Marge de capacité des lots critiques (%)", "Capacité exigée des titulaires au-delà du besoin", step="5") }}
                 {{ champ("priorite_min_marge", "Lot critique à partir de la priorité", step="1", min="1") }}
             </div>
@@ -196,10 +216,13 @@
             <summary>Lots de l'appel d'offres <span class="m8-compte">({{ etat.medicaments|length }} lots)</span></summary>
             <div class="m8-scroll">
                 <table class="m8-table">
-                    <thead><tr><th>Id</th><th>Lot (molécule, dosage, forme)</th><th>Demande</th><th>Priorité</th>
-                        <th>Conservation</th><th>Règle de substitution</th><th>Marque de référence</th><th>Part réf. %</th>
+                    <thead><tr><th>Id</th><th>Lot (molécule, dosage, forme)</th><th>Demande</th>
+                        <th title="1 à 5. Classification VEN de l'OMS : 4-5 vital, 2-3 essentiel, 1 non essentiel">Priorité</th>
+                        <th>Conservation</th><th title="Libre : toute marque ; part minimale : au moins X % de la marque de référence ; imposée : uniquement la marque de référence">Règle de substitution</th>
+                        <th title="Marque visée par la règle, écrite comme dans la colonne « Marque » des offres. Obligatoire pour « part minimale » et « imposée » ; facultative pour « libre » (sert seulement à la comparaison « Sans substitution »)">Marque de référence</th>
+                        <th title="Utilisée seulement avec la règle « part minimale » (1 à 100 %)">Part réf. %</th>
                         <th title="1 = mono-attributaire ; 2 ou plus = multi-attributaire (la part max. par fournisseur s'applique) ; vide = valeur par défaut">Titulaires max.</th>
-                        <th title="Durée de validité restante à la livraison, en jours (vaccins, produits périssables). Le stock à l'arrivée d'une livraison doit être consommé avant cette durée. Vide = non périssable sur la durée du marché">Durée de conservation (j)</th>
+                        <th title="Durée de vie totale du produit, fixée à la fabrication (date de péremption − date de fabrication), en mois. Vide = non périssable sur la durée du marché. À remplir seulement pour les produits périssables (vaccins, insulines…) ; la validité restante à la livraison = durée de vie × validité résiduelle exigée (paramètre)">Durée de vie (mois)</th>
                         <th title="Prix d'un achat d'urgence hors marché (historique de la pharmacie, tarif grossiste). Vide = l'offre la plus chère reçue sur le lot. Risque = (1 − fiabilité) × (prix de dépannage − prix payé) × quantité">Prix de dépannage</th>
                         <th class="m8-av">Stock initial</th><th class="m8-av">Volume (L)</th>
                         <th class="m8-av" title="Vaccins : doses par personne">Doses / pers.</th><th class="m8-av" title="Vaccins : pertes de flacons multidoses">Perte %</th><th></th></tr></thead>
@@ -209,13 +232,13 @@
                             <td><input name="med_id[]" value="{{ lot.id }}" required></td>
                             <td><input class="m8-large" name="med_nom[]" value="{{ lot.nom }}"></td>
                             <td><input name="med_demande[]" type="number" min="0" step="any" value="{{ lot.demande }}" required></td>
-                            <td><input name="med_priorite[]" type="number" min="0.1" step="any" value="{{ lot.priorite or 1 }}"></td>
+                            <td><input name="med_priorite[]" type="number" min="1" max="5" step="1" value="{{ lot.priorite or 1 }}"></td>
                             <td>{{ choix("med_conservation[]", {"ambiante": "Ambiante", "froid": "Froid 2–8 °C", "congele": "Congelé"}, lot.conservation or "ambiante") }}</td>
-                            <td>{{ choix("med_regle_substitution[]", libelles_regles, lot.regle_substitution or "libre") }}</td>
-                            <td><input class="m8-moyen" name="med_marque_reference[]" value="{{ lot.marque_reference or '' }}"></td>
-                            <td><input name="med_part_reference[]" type="number" min="0" max="100" step="any" value="{{ lot.part_reference or 0 }}"></td>
+                            <td class="m8-regle">{{ choix("med_regle_substitution[]", libelles_regles, lot.regle_substitution or "libre") }}</td>
+                            <td><input class="m8-moyen m8-marque-ref" name="med_marque_reference[]" value="{{ lot.marque_reference or '' }}"></td>
+                            <td><input class="m8-part-ref" name="med_part_reference[]" type="number" min="0" max="100" step="any" value="{{ lot.part_reference or 0 }}"></td>
                             <td><input name="med_nb_max_titulaires[]" type="number" min="1" step="1" value="{{ lot.nb_max_titulaires or '' }}" placeholder="Défaut" aria-label="Titulaires max."></td>
-                            <td><input name="med_duree_conservation[]" type="number" min="1" step="1" value="{{ lot.duree_conservation if lot.duree_conservation is not none else '' }}" placeholder="—" aria-label="Durée de conservation"></td>
+                            <td><input name="med_duree_vie[]" type="number" min="0.1" step="any" value="{{ lot.duree_vie if lot.duree_vie is not none else '' }}" placeholder="—" aria-label="Durée de vie (mois)"></td>
                             <td><input name="med_prix_depannage[]" type="number" min="0" step="any" value="{{ lot.prix_depannage if lot.prix_depannage is not none else '' }}" placeholder="Offre max." aria-label="Prix de dépannage"></td>
                             <td class="m8-av"><input name="med_stock_initial[]" type="number" min="0" step="any" value="{{ lot.stock_initial or 0 }}"></td>
                             <td class="m8-av"><input name="med_volume_unitaire[]" type="number" min="0" step="any" value="{{ lot.volume_unitaire or 0 }}"></td>
@@ -260,7 +283,9 @@
             </div>
             <button type="button" class="m8-button m8-button-add" onclick="m8Ajouter('m8-conditions')">+ Ajouter un fournisseur</button>
             <p class="m8-help">Conditions générales du devis, saisies une fois par fournisseur : fiabilité mesurée et remises par paliers
-                (le palier le plus élevé atteint s'applique à tout le montant). Case vide = condition absente.</p>
+                (le palier le plus élevé atteint s'applique à tout le montant). <strong>Seuils remise / Remise %</strong> : remise de fin d'année,
+                versée en avoir à la clôture selon les achats réellement facturés ; elle n'est pas anticipée dans le plan ni dans le budget.
+                <strong>Remise lots</strong> : connue dès l'attribution du marché, elle est prise en compte. Case vide = condition absente.</p>
         </details>
 
         <details class="m8-bloc">
@@ -273,6 +298,7 @@
                         <th class="m8-av">Palier 3 : qté / livraison</th><th class="m8-av">Palier 3 : prix</th>
                         <th class="m8-av">Min. par livraison</th><th class="m8-av">Conditionnement</th><th class="m8-av">Délai (j)</th>
                         <th class="m8-av" title="Quantité minimale annoncée par le fournisseur pour que ce lot compte dans ses remises multi-lots ; vide = être titulaire du lot">Qté min. remise</th>
+                        <th class="m8-av" title="Non = produit vendu à prix net (très faible marge, prix réglementé) : son montant n'entre pas dans les remises sur montant et il ne compte pas dans la remise sur nombre de lots">Remisable</th>
 <th></th></tr></thead>
                     <tbody id="m8-fournisseurs">
                     {% for off in etat.fournisseurs %}
@@ -290,10 +316,11 @@
                             <td class="m8-av"><input name="off_palier{{ numero }}_prix[]" type="number" min="0" step="any" value="{{ prix_palier if prix_palier is not none else '' }}"></td>
                             {% endfor %}
                             <td class="m8-av"><input name="off_minimum_commande[]" type="number" min="0" step="any" value="{{ off.minimum_commande or 0 }}"></td>
-                            <td class="m8-av"><input name="off_lot[]" type="number" min="1" step="any" value="{{ off.lot or 1 }}"></td>
+                            <td class="m8-av"><input name="off_conditionnement[]" type="number" min="1" step="any" value="{{ off.conditionnement or off.lot or 1 }}"></td>
                             <td class="m8-av"><input name="off_delai[]" type="number" min="0" step="any" value="{{ off.delai or 0 }}"></td>
                             
                             <td class="m8-av"><input name="off_qte_min_remise[]" type="number" min="0" step="any" value="{{ off.qte_min_remise if off.qte_min_remise is not none else '' }}" placeholder="Titulaire"></td>
+                            <td class="m8-av">{{ choix("off_remisable[]", {"oui": "Oui", "non": "Non (prix net)"}, "non" if (off.remisable|string|lower) in ["non", "false", "0", "net"] else "oui") }}</td>
                             <td><button type="button" class="m8-button m8-button-remove" onclick="m8Supprimer(this)" aria-label="Supprimer">✕</button></td>
                         </tr>
                     {% endfor %}
@@ -334,12 +361,12 @@
                 <div class="m8-field">
                     <label for="csv_medicaments">medicaments.csv (lots)</label>
                     <input id="csv_medicaments" name="csv_medicaments" type="file" accept=".csv,text/csv">
-                    <small>id, nom, demande [, priorite, stock_initial, volume_unitaire, conservation, regle_substitution, marque_reference, part_reference, doses_par_personne, taux_perte, nb_max_titulaires, duree_conservation, prix_depannage]</small>
+                    <small>id, nom, demande [, priorite, stock_initial, volume_unitaire, conservation, regle_substitution, marque_reference, part_reference, doses_par_personne, taux_perte, nb_max_titulaires, duree_vie, prix_depannage]</small>
                 </div>
                 <div class="m8-field">
                     <label for="csv_fournisseurs">fournisseurs.csv (offres)</label>
                     <input id="csv_fournisseurs" name="csv_fournisseurs" type="file" accept=".csv,text/csv">
-                    <small>id, medicament_id, prix, capacite [, frequences, marque, type, palier2_qte, palier2_prix, palier3_qte, palier3_prix, minimum_commande, lot, delai, qte_min_remise]</small>
+                    <small>id, medicament_id, prix, capacite [, frequences, marque, type, palier2_qte, palier2_prix, palier3_qte, palier3_prix, minimum_commande, conditionnement, delai, qte_min_remise, remisable]</small>
                 </div>
                 <div class="m8-field">
                     <label for="csv_conditions">conditions_fournisseurs.csv</label>
@@ -368,10 +395,33 @@
     <h2>3. Résultats — {{ libelles_modes[sol.mode] }}
         <span class="m8-status m8-status-{{ resultat.statut }}">{{ resultat.statut }}</span></h2>
 
+    {% if sol.plancher_garanti is not none and sol.plancher_garanti < 0.9995 %}
+        <div class="m8-warning"><strong>Crise sévère : les taux de service minimaux ne peuvent pas tous être garantis.</strong>
+            L'outil garantit à chaque lot la même part de son plancher, la plus grande possible :
+            <strong>{{ (100 * sol.plancher_garanti)|round(1) }} %</strong> (équité max-min). Exemple : un plancher de 90 % devient
+            {{ (90 * sol.plancher_garanti)|round(1) }} %. Il maximise ensuite la couverture, puis minimise le coût.</div>
+    {% endif %}
     {% if sol.mode_automatique and sol.mode_automatique.mode_retenu == 'demande_maximale' %}
-        <div class="m8-warning"><strong>Tout le besoin ne peut pas être couvert.</strong> {{ sol.mode_automatique.raison }}
-            L'outil a donc maximisé la couverture pondérée par la priorité{% if sol.couts %}, puis minimisé le coût{% endif %}.
+        {% set necessaire = sol.mode_automatique.budget_necessaire %}
+        {% if sol.mode_automatique.cause == 'budget' and necessaire is not none %}
+        <div class="m8-warning">
+            <strong>Budget insuffisant : couvrir 100 % du besoin coûte au minimum {{ nombre(necessaire) }}</strong>
+            {% if sol.budget and sol.budget.max is not none %}, soit <strong>{{ nombre(necessaire - sol.budget.max) }} de plus</strong>
+            que le budget de {{ nombre(sol.budget.max) }}{% endif %}. C'est le montant à demander à la direction.
+            {% if sol.couts %}<br><strong>Plan de repli</strong>, si le budget ne peut pas être augmenté : couverture maximale
+            pondérée par la priorité médicale (taux de service minimal respectés), puis coût minimal.{% endif %}</div>
+        {% else %}
+        <div class="m8-warning"><strong>Les offres ne suffisent pas à couvrir tout le besoin, quel que soit le budget</strong>
+            (capacités des fournisseurs ou règles fixées).
+            {% if sol.couts %}<br><strong>Répartition de la pénurie</strong> selon la priorité médicale : les médicaments vitaux
+            sont servis d'abord, chaque lot garde au moins son taux de service minimal.{% endif %}
+            {% set crise = sol.mode_automatique.credits_crise %}
+            {% if crise %}<br><strong>Le budget est lui aussi entièrement consommé.</strong> Avec des crédits exceptionnels de
+                <strong>{{ nombre(crise.supplement) }}</strong> (budget total {{ nombre(crise.cout) }}), la couverture pondérée passerait
+                de {{ nombre(resultat.objectif, 2) }} % à <strong>{{ nombre(crise.couverture, 2) }} %</strong> ; au-delà, seules les
+                capacités des fournisseurs limitent.{% endif %}
             {% if sol.mode_automatique.diagnostic_cout %}<ul>{% for ligne in sol.mode_automatique.diagnostic_cout %}<li>{{ ligne }}</li>{% endfor %}</ul>{% endif %}</div>
+        {% endif %}
         {% if sol.message and sol.couts %}<p class="m8-help">{{ sol.message.replace(sol.mode_automatique.raison, '').strip() }}</p>{% endif %}
         {% if not sol.couts and sol.message %}<p class="m8-warning">{{ sol.message }}</p>{% endif %}
     {% elif sol.message %}<p class="m8-warning">{{ sol.message }}</p>{% endif %}
@@ -390,7 +440,9 @@
             <div class="m8-metric m8-metric-principal"><span>Couverture pondérée (objectif)</span><strong>{{ nombre(resultat.objectif, 2) }} %</strong></div>
         {% endif %}
         <div class="m8-metric"><span>Coût réel payé</span><strong>{{ nombre(sol.couts.total) }}</strong>
-            <span>achats {{ nombre(sol.couts.achats_bruts, 0) }} − remises {{ nombre(sol.couts.remises, 0) }}</span></div>
+            <span>achats {{ nombre(sol.couts.achats_bruts, 0) }} − remises {{ nombre(sol.couts.remises, 0) }}</span>
+            {% if sol.couts.remise_fin_annee %}<span title="Remise sur montant versée en avoir à la clôture si les achats réels suivent le plan ; non déduite du coût ni du budget">
+                + avoir de fin d'année estimé : {{ nombre(sol.couts.remise_fin_annee, 0) }} (non déduit)</span>{% endif %}</div>
         <div class="m8-metric"><span>Coût espéré des ruptures</span><strong>{{ nombre(sol.couts.risque) }}</strong></div>
         <div class="m8-metric"><span>Budget consommé</span>
             <strong>{{ nombre(sol.budget.consomme, 0) }}{% if sol.budget.max is not none %} / {{ nombre(sol.budget.max, 0) }}{% endif %}</strong>
@@ -398,6 +450,20 @@
                 <div class="m8-jauge"><div class="{{ 'm8-plein' if sol.budget.taux > 99 }}" style="width: {{ [sol.budget.taux, 100]|min }}%"></div></div>
             {% endif %}
         </div>
+        {% set budget_min = sol.budget_minimal %}
+        {% if cout_mode or sol.mode_automatique %}
+        <div class="m8-metric"><span>Budget minimal pour couvrir 100 % du besoin</span>
+            {% if budget_min is not none %}<strong>{{ nombre(budget_min) }}</strong>
+                {% if sol.budget.max is not none %}
+                    {% if sol.budget.max >= budget_min - 0.005 %}<span class="m8-ok">marge : {{ nombre(sol.budget.max - budget_min) }}</span>
+                    {% else %}<span class="m8-ko">manque : {{ nombre(budget_min - sol.budget.max) }}</span>{% endif %}
+                {% endif %}
+                {% if cout_mode and sol.couts.total > budget_min + 0.01 %}
+                    <span title="Le plan retenu choisit parfois un fournisseur plus cher mais plus fiable : le surcoût est inférieur au coût espéré des ruptures évitées">
+                        plan retenu : +{{ nombre(sol.couts.total - budget_min) }} pour plus de fiabilité</span>
+                {% endif %}
+            {% else %}<strong>—</strong><span>impossible quel que soit le budget</span>{% endif %}</div>
+        {% endif %}
         <div class="m8-metric"><span>Besoin net couvert</span>
             <strong>{{ nombre(100 * sol.quantite_servie / sol.besoin_total if sol.besoin_total else 100, 1) }} %</strong></div>
         <div class="m8-metric"><span>Génériques / biosimilaires</span><strong>{{ nombre(sol.indicateurs.part_generiques, 1) }} %</strong></div>
@@ -453,12 +519,16 @@
         <div class="m8-scroll">
             <table class="m8-table">
                 <thead><tr><th>Fournisseur</th><th>Fiabilité</th><th>Lots attribués</th><th>Montant brut</th>
-                    <th>Remise montant</th><th>Remise nb lots</th><th>Remise groupée</th><th>Coût net</th><th>Risque</th></tr></thead>
+                    <th title="Montant servant de base aux remises sur montant et sur nombre de lots (offres à prix net exclues)">Base remisable</th>
+                    <th title="Remise sur montant : versée en avoir à la clôture selon les achats réels ; estimée sur le plan, non déduite">Avoir fin d'année (estimé)</th><th>Remise nb lots</th><th>Remise groupée</th><th>Coût net</th><th>Risque</th></tr></thead>
                 <tbody>
                 {% for f in sol.par_fournisseur %}
                     <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td><td>{{ f.fiabilite }} %</td>
-                        <td class="m8-texte">{{ f.lots_attribues|join(', ') or '—' }}</td><td>{{ nombre(f.montant_brut) }}</td>
-                        <td class="{{ 'm8-ok' if f.remise_volume > 0 }}">{{ nombre(f.remise_volume) }}</td>
+                        <td class="m8-texte">{{ f.lots_attribues|join(', ') or '—' }}{% if f.lots_prix_net %}
+                            <br><small>prix net : {{ f.lots_prix_net|join(', ') }}</small>{% endif %}</td><td>{{ nombre(f.montant_brut) }}</td>
+                        <td>{{ nombre(f.montant_remisable) }}</td>
+                        <td class="{{ 'm8-ok' if f.fin_annee.remise > 0 }}"{% if f.fin_annee.manque %} title="Palier suivant ({{ f.fin_annee.taux_suivant }} %) : encore {{ nombre(f.fin_annee.manque, 0) }} d'achats"{% endif %}>
+                            {{ nombre(f.fin_annee.remise) }}{% if f.fin_annee.taux %} <small>({{ f.fin_annee.taux }} %)</small>{% endif %}</td>
                         <td class="{{ 'm8-ok' if f.remise_lots > 0 }}">{{ nombre(f.remise_lots) }}</td>
                         <td class="{{ 'm8-ok' if f.remise_groupee > 0 }}">{{ nombre(f.remise_groupee) }}</td>
                         <td>{{ nombre(f.cout) }}</td><td>{{ nombre(f.risque) }}</td></tr>
@@ -470,6 +540,89 @@
         <p class="m8-help">Remises groupées :
             {% for g in sol.remises_groupees %}<span class="{{ 'm8-ok' if g.obtenue else 'm8-ko' }}">{{ g.libelle }} — {{ 'obtenue' if g.obtenue else 'non retenue' }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
         {% endif %}
+    </details>
+    {% endif %}
+
+    {% set avec_paliers = sol.par_fournisseur|selectattr('paliers_fin_annee')|list if sol.par_fournisseur else [] %}
+    {% if avec_paliers %}
+    <details class="m8-bloc" id="m8-cloture"{% if cloture is not none %} open{% endif %}>
+        <summary>Clôture de fin d'année : avoir à récupérer <span class="m8-compte">(remise sur montant selon les achats réels)</span></summary>
+        <p class="m8-help">La remise sur montant n'est pas anticipée dans le plan : à la clôture, chaque fournisseur la verse en avoir selon
+            les achats remisables <strong>réellement facturés</strong> dans l'année et les paliers de son devis. Saisissez les montants réels
+            (pré-remplis avec ceux du plan) puis calculez l'avoir dû.</p>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Fournisseur</th><th>Paliers du devis</th><th>Achats remisables prévus</th><th>Achats remisables réels</th>
+                    <th>Taux atteint</th><th>Avoir dû</th><th>Palier suivant</th></tr></thead>
+                <tbody>
+                {% for f in avec_paliers %}
+                    {% set reel = (cloture or [])|selectattr('id', 'equalto', f.id)|first %}
+                    <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td>
+                        <td class="m8-texte">{% for s, r in f.paliers_fin_annee %}{{ r }} % dès {{ nombre(s, 0) }}{% if not loop.last %} ; {% endif %}{% endfor %}</td>
+                        <td>{{ nombre(f.montant_remisable) }}</td>
+                        <td><input form="m8-formulaire" name="cloture_{{ f.id }}" type="number" min="0" step="any"
+                                   value="{{ achats_reels.get(f.id) or f.montant_remisable }}"></td>
+                        {% set c = reel if reel else f.fin_annee %}
+                        <td>{{ c.taux }} %{% if not reel %} <small>(prévu)</small>{% endif %}</td>
+                        <td class="{{ 'm8-ok' if c.remise > 0 }}"><strong>{{ nombre(c.remise) }}</strong></td>
+                        <td class="m8-texte">{% if c.manque %}{{ c.taux_suivant }} % : encore {{ nombre(c.manque, 0) }}{% else %}—{% endif %}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" form="m8-formulaire" name="action" value="cloture" class="m8-button">Calculer l'avoir de fin d'année</button>
+        {% if cloture %}<p class="m8-help">Avoir total à récupérer : <strong>{{ nombre(cloture|sum(attribute='remise')) }}</strong>.</p>{% endif %}
+    </details>
+    {% endif %}
+
+    {% set reduits = sol.par_medicament|selectattr('quota_mensuel', 'defined')|list %}
+    {% if sol.couts and reduits %}
+    <details class="m8-bloc" open>
+        <summary>Plan de repli : quotas mensuels <span class="m8-compte">({{ reduits|length }} lot(s) couvert(s) partiellement)</span></summary>
+        <p class="m8-help">Pour que la quantité prévue dure toute l'année, la consommation doit être limitée <strong>dès janvier</strong>
+            (indications prioritaires, alternatives, dispensation contrôlée). Sans restriction, le stock serait épuisé en cours d'année
+            et la rupture tomberait au hasard. C'est la pratique des classements VEN de l'OMS et du contingentement en cas de pénurie.</p>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Lot</th><th>Couverture</th><th>Consommation normale / mois</th><th>Quota / mois</th>
+                    <th title="Si l'on consomme normalement, stock de sécurité compris">Sans restriction, plus de stock à partir de</th></tr></thead>
+                <tbody>
+                {% for m in reduits %}
+                    <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ m.ven }}">{{ m.ven }}</span> {{ m.id }} — {{ m.nom }}</td>
+                        <td class="m8-ko">{{ m.satisfaction }} %</td><td>{{ nombre(m.conso_mensuelle, 0) }}</td>
+                        <td><strong>{{ nombre(m.quota_mensuel, 0) }}</strong> ({{ m.taux_quota }} %)</td>
+                        <td class="m8-texte">{{ m.epuisement or '—' }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% endif %}
+
+    {% if sol.robustesse %}
+    {% set rob = sol.robustesse %}
+    <details class="m8-bloc">
+        <summary>Robustesse du plan signé <span class="m8-compte">(demande +{{ ((rob.facteur - 1) * 100)|round|int }} %, sans nouvel appel d'offres)</span></summary>
+        <p class="m8-help">Si une épidémie survient après la signature des marchés, seuls les <strong>titulaires retenus</strong> peuvent
+            livrer plus, dans la limite de leur capacité restante. Le plan couvre alors <strong>{{ rob.couverture }} %</strong> du nouveau
+            besoin, pour un surcoût d'environ <strong>{{ nombre(rob.surcout) }}</strong>.
+            {% if rob.en_difficulte %}Lots en difficulté :
+                {% for l in rob.en_difficulte %}{{ l.id }} ({{ l.couverture }} %){% if not loop.last %}, {% endif %}{% endfor %}.
+            {% else %}Tous les lots restent couverts.{% endif %}
+            Les lots critiques sont protégés par la <strong>marge de capacité</strong>.</p>
+        <div class="m8-scroll">
+            <table class="m8-table">
+                <thead><tr><th>Lot</th><th>Marge exigée</th><th>Besoin en épidémie</th><th>Couverture</th><th>Manque</th><th>Surcoût</th></tr></thead>
+                <tbody>
+                {% for l in rob.lots %}
+                    <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ l.ven }}">{{ l.ven }}</span> {{ l.id }} — {{ l.nom }}</td>
+                        <td>{% if l.marge %}{{ l.marge }} %{% else %}—{% endif %}</td><td>{{ nombre(l.besoin, 0) }}</td>
+                        <td class="{{ 'm8-ok' if l.couverture >= 99.9 else 'm8-ko' }}">{{ l.couverture }} %</td>
+                        <td>{{ nombre(l.manque, 0) if l.manque else '—' }}</td><td>{{ nombre(l.surcout) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </details>
     {% endif %}
 
@@ -485,7 +638,8 @@
                     <th title="{{ 'Coût d\'une unité de besoin en plus' if cout_mode else 'Points de couverture par unité de besoin en plus' }}">Prix dual</th></tr></thead>
                 <tbody>
                 {% for m in sol.par_medicament %}
-                    <tr><td class="m8-texte">{{ m.id }} — {{ m.nom }}</td><td class="m8-texte">{{ m.regle }}</td>
+                    <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ m.ven }}" title="{{ libelles_ven[m.ven] }} (priorité {{ m.priorite }})">{{ m.ven }}</span>
+                        {{ m.id }} — {{ m.nom }}</td><td class="m8-texte">{{ m.regle }}</td>
                         <td>{% if m.part_reference is not none %}{{ m.part_reference }} %{% if m.part_reference_min %} / {{ m.part_reference_min }} %{% endif %}{% else %}—{% endif %}</td>
                         <td>{% if m.part_generiques is not none %}{{ m.part_generiques }} %{% else %}—{% endif %}</td>
                         <td>{{ m.titulaires }}{% if m.titulaires_max %} / {{ m.titulaires_max }}{% endif %}</td>
@@ -577,20 +731,29 @@
     {% if sol.sensibilite %}
     <details class="m8-bloc">
         <summary>Sensibilité du modèle <span class="m8-compte">(prix duals à titulaires fixés)</span></summary>
-        {% if sol.sensibilite.fixe %}<p class="m8-help">Modèle en nombres entiers : les choix de titulaires, de fournisseurs et de remises
-            sont fixés à leur valeur optimale ; les valeurs s'interprètent à ces choix donnés.</p>{% endif %}
-        {% if sol.sensibilite.ressources %}
+        {% set fixe = sol.sensibilite.fixe %}
+        {% if fixe %}
+        <p class="m8-help">Modèle en nombres entiers : les titulaires, rythmes de livraison et paliers sont fixés à leur valeur
+            optimale ; les valeurs ci-dessous sont valables pour de petites variations à ces choix donnés.
+            La valeur d'une ressource (place de stockage, budget) vient souvent d'un changement de ces choix : elle est
+            mesurée en réoptimisant, dans la <strong>comparaison avec d'autres méthodes</strong> (ex. « Stockage illimité »)
+            et la <strong>courbe budget → couverture</strong>.</p>
+        {% elif sol.sensibilite.ressources %}
         <p class="m8-help">Prix duals des ressources :
             {% for nom, valeur in sol.sensibilite.ressources.items() %}<strong>{{ nom }}</strong> = {{ nombre(valeur, 4) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
         {% endif %}
         <div class="m8-scroll">
             <table class="m8-table">
-                <thead><tr><th>Lot</th><th>Fournisseur</th><th>Marque</th><th>Prix</th><th>Coût réduit</th><th>Dual capacité</th>
+                <thead><tr><th>Lot</th><th>Fournisseur</th><th>Marque</th><th>Prix</th><th>Retenue</th>
+                    <th title="Coût réduit hors contrainte de capacité. Positif : baisse de prix nécessaire pour que l'offre entre dans le plan. Négatif : l'offre est assez bon marché mais elle est écartée par une règle (titulaires max., marge de capacité, part max., remise groupée…)">Écart de prix à combler</th>
+                    {% if not fixe %}<th>Coût réduit</th><th>Dual capacité</th>{% endif %}
                     {% if sol.sensibilite.offres and sol.sensibilite.offres[0].prix_min is defined %}<th>Prix min</th><th>Prix max</th>{% endif %}</tr></thead>
                 <tbody>
                 {% for s in sol.sensibilite.offres %}
                     <tr><td class="m8-texte">{{ s.medicament_id }}</td><td class="m8-texte">{{ s.fournisseur_id }} — {{ s.fournisseur }}</td><td class="m8-texte">{{ s.marque or '—' }}</td>
-                        <td>{{ nombre(s.prix) }}</td><td>{{ nombre(s.cout_reduit, 4) }}</td><td>{{ nombre(s.dual_capacite, 4) }}</td>
+                        <td>{{ nombre(s.prix) }}</td><td>{{ 'Oui' if s.retenue else 'Non' }}</td>
+                        <td class="m8-texte">{% if s.retenue or s.ecart_prix is none %}—{% elif s.ecart_prix > 0.0001 %}baisser de {{ nombre(s.ecart_prix, 2) }}{% elif s.ecart_prix < -0.0001 %}<span class="m8-ko">écartée par une règle</span> ({{ nombre(s.ecart_prix, 2) }}){% else %}à égalité{% endif %}</td>
+                        {% if not fixe %}<td>{{ nombre(s.cout_reduit, 4) }}</td><td>{{ nombre(s.dual_capacite, 4) }}</td>{% endif %}
                         {% if s.prix_min is defined %}<td>{{ nombre(s.prix_min, 4) }}</td><td>{{ nombre(s.prix_max, 4) }}</td>{% endif %}</tr>
                 {% endfor %}
                 </tbody>
@@ -612,6 +775,25 @@
 
 {% block extra_js %}
 <script>
+    // La marque de référence et la part dépendent de la règle de substitution du lot.
+    function m8RegleSubstitution(ligne) {
+        const regle = ligne.querySelector('.m8-regle select');
+        if (!regle) return;
+        const marque = ligne.querySelector('.m8-marque-ref'), part = ligne.querySelector('.m8-part-ref');
+        const libre = regle.value === 'libre', partielle = regle.value === 'part_minimale';
+        marque.required = !libre;
+        marque.placeholder = libre ? 'facultative' : 'obligatoire';
+        marque.classList.toggle('m8-inactif', libre);
+        part.readOnly = !partielle;
+        part.classList.toggle('m8-inactif', !partielle);
+    }
+    document.addEventListener('change', function (evenement) {
+        if (evenement.target.closest && evenement.target.closest('.m8-regle')) {
+            m8RegleSubstitution(evenement.target.closest('tr'));
+        }
+    });
+    document.querySelectorAll('#m8-medicaments tr').forEach(m8RegleSubstitution);
+
     function m8Ajouter(idCorps) {
         const corps = document.getElementById(idCorps);
         const modele = corps.querySelector('tr');
@@ -620,6 +802,7 @@
         ligne.querySelectorAll('input').forEach(function (champ) { champ.value = ''; });
         ligne.querySelectorAll('select').forEach(function (champ) { champ.selectedIndex = 0; });
         corps.appendChild(ligne);
+        m8RegleSubstitution(ligne);
         ligne.querySelector('input').focus();
     }
 
