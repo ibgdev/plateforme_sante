@@ -116,18 +116,31 @@
             <div class="m3-kpi alerte"><span>Attente moyenne des cas critiques</span>
                 <b>{% if kpis.attente_critique is not none %}{{ kpis.attente_critique }} min{% else %}—{% endif %}</b></div>
             <div class="m3-kpi"><span>Attente maximale</span><b>{{ kpis.attente_max }} min</b></div>
+            <div class="m3-kpi"><span>Délais cibles respectés</span><b>{% if kpis.pct_cibles is not none %}{{ kpis.pct_cibles }} %{% else %}—{% endif %}</b></div>
             <div class="m3-kpi"><span>Temps de calcul</span><b>{{ kpis.temps_calcul }} s</b></div>
         </div>
 
         {% if solution.non_servis %}
         <div class="m3-warn">
-            Patients non servis (durée maximale ou nombre d'ambulances insuffisant) :
-            {{ solution.non_servis | join(", ") }}. Augmentez T ou le nombre d'ambulances.
+            Patients non servis (durée maximale, ambulances ou lits libres insuffisants) :
+            {{ solution.non_servis | join(", ") }}. Quand il manque de moyens, ce sont toujours les patients
+            les moins graves qui sont sacrifiés en premier. Augmentez T, le nombre d'ambulances ou les lits libres.
         </div>
         {% endif %}
         {% if solution.ignores %}
         <div class="m3-warn">Patients ignorés (commune introuvable dans les données) : {{ solution.ignores | join(", ") }}.</div>
         {% endif %}
+
+        <h3>Respect des délais cibles</h3>
+        <table class="m3-table">
+            <thead><tr><th>Gravité</th><th>Délai cible</th><th>Patients</th><th>Servis</th><th>Dans le délai</th><th>Non servis</th><th>Taux</th></tr></thead>
+            <tbody>
+            {% for c in cibles %}
+                <tr><td>{{ c.gravite }}</td><td>{{ c.cible }} min</td><td>{{ c.total }}</td><td>{{ c.servis }}</td>
+                    <td>{{ c.dans_cible }}</td><td>{{ c.non_servis }}</td><td><b>{{ c.pct }} %</b></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
 
         <h3>Carte des tournées</h3>
         <div class="m3-map">{{ carte_html | safe }}</div>

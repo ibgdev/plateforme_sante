@@ -14,7 +14,7 @@ B+n..B+n+H-1 = hôpitaux.
 Objectif minimisé :
     temps total des tournées (trajets + prise en charge + dépose)
   + pénalité de retard par minute au-delà du délai cible d'arrivée chez chaque patient (selon la gravité)
-  + forte pénalité par patient non servi
+  + très forte pénalité par patient non servi, d'autant plus forte que le patient est grave
 """
 
 import math
@@ -23,7 +23,10 @@ import time
 
 import pandas as pd
 
-PENALITE_NON_SERVI = 100_000   # coût d'un patient non servi (très supérieur à tout trajet)
+# Coût d'un patient non servi, selon sa gravité. L'écart entre niveaux (100 000) est supérieur à tout écart de
+# pénalités de retard possible : quand il manque de lits, d'ambulances ou de temps, le solveur sacrifie
+# toujours d'abord le patient le MOINS grave.
+PENALITES_NON_SERVI = {1: 300_000, 2: 200_000, 3: 100_000}
 
 # Hypothèse : urgence 1 = critique, 2 = urgent, 3 = normal (à valider avec l'équipe)
 CIBLES = {1: 30, 2: 60, 3: 120}      # délai cible (min) avant l'arrivée de l'ambulance chez le patient
@@ -44,6 +47,10 @@ def cible(u):
 
 def penalite(u):
     return PENALITES.get(u, PENALITES[3])
+
+
+def penalite_non_servi(u):
+    return PENALITES_NON_SERVI.get(u, PENALITES_NON_SERVI[3])
 
 
 def resultat(statut, objectif, solution, t0):
@@ -223,8 +230,13 @@ def construire_solution(inst, routes_noeuds):
         routes.append({"ambulance": k + 1, "base_id": inst["bases"][depot]["id"], "arrets": arrets,
                        "duree_min": duree, "distance_km": round(km, 2)})
 
-    non_servis = [noeuds[i - B]["patient_id"] for i in range(B, B + len(noeuds)) if i not in servis]
-    cout_non_servis = PENALITE_NON_SERVI * len(non_servis)
+    non_servis, par_gravite = [], {}
+    for i in range(B, B + len(noeuds)):
+        if i not in servis:
+            non_servis.append(noeuds[i - B]["patient_id"])
+            u = noeuds[i - B]["urgence"]
+            par_gravite[u] = par_gravite.get(u, 0) + 1
+    cout_non_servis = sum(penalite_non_servi(u) * k for u, k in par_gravite.items())
     return {
         "bases": inst["bases"],
         "hopitaux": [{"id": h["id"], "nom": h["nom"], "x": h["x"], "y": h["y"],
@@ -234,6 +246,7 @@ def construire_solution(inst, routes_noeuds):
         "nb_ambulances": inst["nb_amb"],
         "routes": routes,
         "non_servis": non_servis,
+        "non_servis_par_gravite": par_gravite,
         "ignores": inst["ignores"],
         "temps_total_min": duree_totale,
         "cout": {"deplacement": duree_totale, "retards": penalites_retard,

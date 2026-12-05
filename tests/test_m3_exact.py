@@ -21,6 +21,13 @@ def test_exact_au_moins_aussi_bon_qu_ortools():
     assert c["ecart_cout_pct"] >= -1e-6
 
 
+def test_exact_sert_le_plus_grave_en_priorite():
+    res = solve_exact(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "hopitaux_ids": [1],
+                                   "taux_lits_libres": 0.001, "limite_temps": 10})
+    servis = [a["patient_id"] for r in res["solution"]["routes"] for a in r["arrets"]]
+    assert servis == [3]
+
+
 def test_exact_duree_max_trop_courte():
     res = solve_exact(_donnees(), {"nb_ambulances": 1, "duree_max": 10, "limite_temps": 5})
     assert len(res["solution"]["non_servis"]) > 0

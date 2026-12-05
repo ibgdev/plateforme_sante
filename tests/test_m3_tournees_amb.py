@@ -76,6 +76,16 @@ def test_chaque_patient_est_depose_a_un_hopital():
     assert recus == 5
 
 
+def test_le_plus_grave_est_servi_en_priorite_quand_il_manque_de_lits():
+    # Un seul hôpital avec 1 lit libre pour 5 patients : le seul patient servi doit être le plus grave
+    # (patient 3 : urgence 1 ; les autres sont urgence 2 ou 3).
+    res = solve(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "hopitaux_ids": [1],
+                             "taux_lits_libres": 0.001, "limite_temps": 2})
+    servis = [a["patient_id"] for r in res["solution"]["routes"] for a in r["arrets"]]
+    assert servis == [3]
+    assert res["solution"]["non_servis_par_gravite"] == {2: 2, 3: 2}
+
+
 def test_capacite_des_hopitaux_respectee():
     # 0,1 % de 400 et 600 lits -> arrondi à 1 lit libre par hôpital (minimum) -> 2 patients au plus
     res = solve(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "taux_lits_libres": 0.001, "limite_temps": 1})

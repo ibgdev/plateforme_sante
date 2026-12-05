@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 from flask import Blueprint, render_template, request
 from plotly.subplots import make_subplots
 
+from modules.m3_commun import CIBLES
 from modules.m3_donnees import charger_donnees
 from modules.m3_tournees_amb import solve
 
@@ -243,7 +244,7 @@ def _preparer_resultats(data, res):
     erreur = solution.get("erreur") if res["statut"] == "infaisable" else None
     if erreur or not routes:
         return {"resultat": res, "solution": solution, "erreur": erreur, "kpis": None,
-                "lignes": [], "carte_html": "", "gantt_html": ""}
+                "lignes": [], "cibles": [], "carte_html": "", "gantt_html": ""}
 
     arrets = [a for r in routes for a in r["arrets"]]
     critiques = [a["arrivee_min"] for a in arrets if _urg(a["urgence"]) == 1]
@@ -258,9 +259,24 @@ def _preparer_resultats(data, res):
         "attente_max": max(a["arrivee_min"] for a in arrets),
         "temps_calcul": res["temps"],
     }
+    # Respect des délais cibles, par gravité (un patient non servi compte comme délai non respecté)
+    cibles, total_ok, total = [], 0, 0
+    for u in (1, 2, 3):
+        servis_u = [a for a in arrets if _urg(a["urgence"]) == u]
+        non = solution["non_servis_par_gravite"].get(u, 0)
+        if not servis_u and not non:
+            continue
+        ok = sum(1 for a in servis_u if a["arrivee_min"] <= CIBLES[u])
+        cibles.append({"gravite": LIBELLES_URG[u], "cible": CIBLES[u], "total": len(servis_u) + non,
+                       "servis": len(servis_u), "dans_cible": ok, "non_servis": non,
+                       "pct": round(100 * ok / (len(servis_u) + non))})
+        total_ok += ok
+        total += len(servis_u) + non
+    kpis["pct_cibles"] = round(100 * total_ok / total) if total else None
+
     lignes = [{"couleur": COULEURS_AMB[i % len(COULEURS_AMB)], **r} for i, r in enumerate(routes)]
     return {"resultat": res, "solution": solution, "erreur": None, "kpis": kpis, "lignes": lignes,
-            "carte_html": _carte(data, solution), "gantt_html": _gantt(solution)}
+            "cibles": cibles, "carte_html": _carte(data, solution), "gantt_html": _gantt(solution)}
 
 
 # ---------------------------------------------------------------------------
@@ -329,7 +345,7 @@ def page_m3():
 
     form = dict(PARAMS_DEFAUT)
     contexte = {"form": form, "bases": bases, "resultat": None, "solution": None, "erreur": None,
-                "kpis": None, "lignes": [], "carte_html": "", "gantt_html": "",
+                "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
                 "comparaison": None, "benchmark_html": _graphique_benchmark(),
                 "max_patients_exact": MAX_PATIENTS_EXACT}
 

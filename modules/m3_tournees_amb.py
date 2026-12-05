@@ -16,8 +16,8 @@ import time
 
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
-from modules.m3_commun import (PENALITE_NON_SERVI, cible, construire_solution,
-                               penalite, preparer_instance, resultat)
+from modules.m3_commun import (cible, construire_solution, penalite, penalite_non_servi,
+                               preparer_instance, resultat)
 
 
 def solve(data: dict, params: dict) -> dict:
@@ -69,10 +69,11 @@ def solve(data: dict, params: dict) -> dict:
         u = noeuds[(m - B) // H]["urgence"]
         dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(m), cible(u), penalite(u))
 
-    # Au plus une mission (= un hôpital) par patient ; aucune -> patient non servi (très forte pénalité)
+    # Au plus une mission (= un hôpital) par patient ; aucune -> patient non servi (pénalité d'autant plus forte
+    # que le patient est grave : en cas de manque de lits ou de temps, on sacrifie d'abord les moins graves)
     for i in range(n):
         alternatives = [manager.NodeToIndex(B + i * H + h) for h in range(H)]
-        routing.AddDisjunction(alternatives, PENALITE_NON_SERVI, 1)
+        routing.AddDisjunction(alternatives, penalite_non_servi(noeuds[i]["urgence"]), 1)
 
     # Lits libres : nombre limité de patients par hôpital
     for h, hop in enumerate(hopitaux):

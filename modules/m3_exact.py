@@ -18,7 +18,7 @@ Variables
 Durées : a[i,h] = service + trajet(i -> h) + dépose ; la suite du trajet part de l'hôpital h vers j : trajet(h -> j).
 
 Objectif : min  Σ_{b,j} trajet(b,j) x[b,j]  +  Σ_{i,h} a[i,h] z[i,h]  +  Σ_{i,j,h} trajet(h,j) u[i,j,h]
-                +  Σ pénalité(i) r[i]  +  P Σ (1 − y[i])
+                +  Σ pénalité(i) r[i]  +  Σ P(i) (1 − y[i])   avec P(i) selon la gravité du patient i
 
 Contraintes
     (1) Σ_j x[i,j] = y[i]   (2) Σ_j x[j,i] = y[i]      chaque patient servi une seule fois
@@ -37,8 +37,8 @@ import time
 import gurobipy as gp
 from gurobipy import GRB
 
-from modules.m3_commun import (PENALITE_NON_SERVI, cible, construire_solution,
-                               penalite, preparer_instance, resultat)
+from modules.m3_commun import (cible, construire_solution, penalite, penalite_non_servi,
+                               preparer_instance, resultat)
 from modules.m3_tournees_amb import solve as solve_ortools
 
 
@@ -86,7 +86,7 @@ def solve_exact(data: dict, params: dict) -> dict:
             + gp.quicksum(a[i, h] * z[i, h] for i in P for h in HH)
             + gp.quicksum(T[Hd + h][j] * u[i, j, h] for (i, j) in arcs_pat for h in HH)
             + gp.quicksum(penalite(noeuds[i - B]["urgence"]) * r[i] for i in P)
-            + PENALITE_NON_SERVI * gp.quicksum(1 - y[i] for i in P),
+            + gp.quicksum(penalite_non_servi(noeuds[i - B]["urgence"]) * (1 - y[i]) for i in P),
             GRB.MINIMIZE)
 
         for i in P:
