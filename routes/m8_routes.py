@@ -179,7 +179,11 @@ def _tableau_formulaire(formulaire, prefixe, colonnes) -> list[dict]:
     return lignes
 
 
-COULEURS_FOURNISSEURS = ("#155e75", "#f59e0b", "#7c3aed", "#16a34a", "#dc2626", "#0ea5e9", "#db2777", "#65a30d")
+# Palette catégorielle accordée à la charte de la plateforme (sarcelle, ambre, bleu, vert, violet, cyan),
+# vérifiée pour les daltoniens (écart de couleur entre voisines ≥ 12) et lisible sur fond blanc (contraste ≥ 3:1).
+# Au-delà de 6 fournisseurs retenus, les suivants partagent un gris neutre (identifiés par la légende et le survol).
+COULEURS_FOURNISSEURS = ("#0d9488", "#d97706", "#2563eb", "#65a30d", "#7c3aed", "#0891b2")
+COULEUR_AUTRES = "#94a3b8"
 
 
 def _nom_court(identifiant: str, nom: str) -> str:
@@ -192,8 +196,20 @@ def _montant(valeur: float) -> str:
     return f"{valeur:,.0f}".replace(",", " ")
 
 
-def _donnees_graphiques(resultat) -> dict | None:
-    """Séries Plotly : répartition de chaque lot entre titulaires, coût par fournisseur, coût ou couverture par lot."""
+def _couleurs_fournisseurs(identifiants: list[str], etat: dict | None) -> dict:
+    """Une couleur fixe par fournisseur, selon son rang dans l'appel d'offres (et non parmi les seuls retenus) :
+    un fournisseur garde sa couleur d'un scénario à l'autre."""
+    ordre = []
+    for ligne in (etat or {}).get("conditions_fournisseurs", []) + (etat or {}).get("fournisseurs", []):
+        fid = str(ligne.get("id") or "").strip()
+        if fid and fid not in ordre:
+            ordre.append(fid)
+    ordre += sorted(f for f in identifiants if f not in ordre)
+    return {f: COULEURS_FOURNISSEURS[i] if i < len(COULEURS_FOURNISSEURS) else COULEUR_AUTRES for i, f in enumerate(ordre)}
+
+
+def _donnees_graphiques(resultat, etat: dict | None = None) -> dict | None:
+    """Séries Plotly : budget, coût par fournisseur, achats par lot et par titulaire, couverture par lot."""
     if not resultat or not resultat["solution"]["achats"]:
         return None
     solution = resultat["solution"]
@@ -202,22 +218,24 @@ def _donnees_graphiques(resultat) -> dict | None:
     total_lot = {m: sum(a["quantite"] for a in achats if a["medicament_id"] == m) for m in ids}
     noms = {a["fournisseur_id"]: a["fournisseur"] for a in achats}
     # Une couleur fixe par fournisseur, partagée par tous les graphiques.
-    couleurs = {f: COULEURS_FOURNISSEURS[i % len(COULEURS_FOURNISSEURS)] for i, f in enumerate(sorted(noms))}
+    couleurs = _couleurs_fournisseurs(list(noms), etat)
 
     repartition = []
     for f in sorted(noms):
-        parts, motifs, details = [], [], []
+        parts, montants, motifs, details = [], [], [], []
         for m in ids:
             liste = [a for a in achats if a["fournisseur_id"] == f and a["medicament_id"] == m]
             quantite = sum(a["quantite"] for a in liste)
             parts.append(round(100 * quantite / total_lot[m], 1) if total_lot[m] else 0)
+            montants.append(round(sum(a["quantite"] * a["prix"] for a in liste), 2))
             motifs.append("/" if any(a["type"] in {"generique", "biosimilaire"} for a in liste) else "")
             details.append(" + ".join(f"{a['marque'] or 'sans marque'} : {_montant(a['quantite'])} u. à {a['prix']:.2f}"
                                       for a in liste) or "—")
         repartition.append({"nom": _nom_court(f, noms[f]), "couleur": couleurs[f],
-                            "parts": parts, "motifs": motifs, "details": details})
+                            "parts": parts, "montants": montants, "motifs": motifs, "details": details})
 
-    pf = solution["par_fournisseur"]
+    # Du fournisseur le plus coûteux au moins coûteux (même ordre dans l'anneau et dans les barres).
+    pf = sorted(solution["par_fournisseur"], key=lambda f: -f["cout"])
     # En coût minimal, tous les lots sont couverts à 100 % : on montre alors le coût par lot.
     couverture_variable = any(lot["satisfaction"] < 99.9 for lot in lots)
     return {
@@ -225,10 +243,11 @@ def _donnees_graphiques(resultat) -> dict | None:
         "noms": [lot["nom"] for lot in lots],
         "repartition": repartition,
         "fournisseurs": [_nom_court(f["id"], f["nom"]) for f in pf],
-        "couleurs_fournisseurs": [couleurs.get(f["id"], COULEURS_FOURNISSEURS[0]) for f in pf],
+        "couleurs_fournisseurs": [couleurs.get(f["id"], COULEUR_AUTRES) for f in pf],
         "couts_nets": [f["cout"] for f in pf],
         "risques": [f["risque"] for f in pf],
         "details_fournisseurs": [f"achats {_montant(f['montant_brut'])} − remises {_montant(f['remise'])}" for f in pf],
+        "budget": {"max": solution["budget"]["max"], "consomme": solution["budget"]["consomme"]},
         "par_lot": {
             "titre": "Couverture du besoin net" if couverture_variable else "Coût d'achat par lot",
             "unite": "%" if couverture_variable else "Montant",
@@ -301,7 +320,7 @@ def page_m8():
         "m8_budget.html",
         etat=etat,
         resultat=resultat,
-        graphiques=_donnees_graphiques(resultat),
+        graphiques=_donnees_graphiques(resultat, etat),
         courbe=(resultat or {}).get("solution", {}).get("courbe_budget"),
         erreur=erreur,
         cloture=cloture,
