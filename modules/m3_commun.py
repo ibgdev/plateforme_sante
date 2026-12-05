@@ -253,3 +253,15 @@ def construire_solution(inst, routes_noeuds):
                  "non_servis": cout_non_servis,
                  "total": duree_totale + penalites_retard + cout_non_servis},
     }
+
+
+def indicateurs(solution):
+    """Indicateurs de comparaison entre méthodes (mêmes définitions pour OR-Tools, Gurobi et le glouton)."""
+    arrets = [a for r in solution.get("routes", []) for a in r["arrets"]]
+    total = len(arrets) + len(solution.get("non_servis", []))
+    critiques = [a["arrivee_min"] for a in arrets if a["urgence"] == 1]
+    dans = sum(1 for a in arrets if a["arrivee_min"] <= cible(a["urgence"]))
+    return {"cout": solution["cout"]["total"], "temps_total": solution["temps_total_min"],
+            "servis": len(arrets), "total": total,
+            "attente_critique": round(sum(critiques) / len(critiques), 1) if critiques else None,
+            "pct_cibles": round(100 * dans / total) if total else None}

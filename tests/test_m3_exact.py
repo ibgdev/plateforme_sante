@@ -21,6 +21,12 @@ def test_exact_au_moins_aussi_bon_qu_ortools():
     assert c["ecart_cout_pct"] >= -1e-6
 
 
+def test_exact_au_moins_aussi_bon_que_la_regle_simple():
+    from modules.m3_glouton import solve_glouton
+    params = {"bases_ids": [1, 2], "par_base": 1, "limite_temps": 10}
+    assert solve_exact(_donnees(), params)["objectif"] <= solve_glouton(_donnees(), params)["objectif"] + 1e-6
+
+
 def test_exact_sert_le_plus_grave_en_priorite():
     res = solve_exact(_donnees(), {"bases_ids": [1, 2], "par_base": 1, "hopitaux_ids": [1],
                                    "taux_lits_libres": 0.001, "limite_temps": 10})

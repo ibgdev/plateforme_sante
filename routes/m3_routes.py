@@ -9,8 +9,9 @@ import plotly.graph_objects as go
 from flask import Blueprint, render_template, request
 from plotly.subplots import make_subplots
 
-from modules.m3_commun import CIBLES
+from modules.m3_commun import CIBLES, indicateurs
 from modules.m3_donnees import charger_donnees
+from modules.m3_glouton import solve_glouton
 from modules.m3_tournees_amb import solve
 
 bp = Blueprint("m3", __name__, url_prefix="/m3")
@@ -280,7 +281,41 @@ def _preparer_resultats(data, res):
 
 
 # ---------------------------------------------------------------------------
-# Comparaison OR-Tools (heuristique) / Gurobi (exact)
+# Apport de l'optimisation : OR-Tools contre une règle de répartition simple (glouton)
+# ---------------------------------------------------------------------------
+def _gain_vs_glouton(res_ortools, res_glouton):
+    """Tableau comparatif ligne par ligne ; None si l'une des deux solutions est inutilisable."""
+    if "cout" not in res_ortools["solution"] or "cout" not in res_glouton["solution"]:
+        return None
+    o, g = indicateurs(res_ortools["solution"]), indicateurs(res_glouton["solution"])
+    definitions = [  # (libellé, clé, plus petit = mieux, unité affichée, écart relatif ?)
+        ("Coût total (objectif)", "cout", True, "", True),
+        ("Temps total des tournées", "temps_total", True, " min", False),
+        ("Patients servis", "servis", False, "", False),
+        ("Attente moyenne des cas critiques", "attente_critique", True, " min", False),
+        ("Délais cibles respectés", "pct_cibles", False, " %", False),
+    ]
+    lignes = []
+    for libelle, cle, petit_mieux, unite, relatif in definitions:
+        vg, vo = g[cle], o[cle]
+        if vg is None or vo is None:
+            lignes.append({"libelle": libelle, "glouton": "—", "ortools": "—", "delta": "—", "classe": ""})
+            continue
+        diff = vo - vg
+        if relatif:
+            delta = f"{100 * diff / vg:+.0f} %" if vg else "—"
+        else:
+            delta = f"{diff:+g}{' pts' if unite == ' %' else unite}"
+        if diff == 0:
+            delta = "="
+        classe = "" if diff == 0 else ("m3-mieux" if (diff < 0) == petit_mieux else "m3-moins")
+        lignes.append({"libelle": libelle, "glouton": f"{vg}{unite}", "ortools": f"{vo}{unite}",
+                       "delta": delta, "classe": classe})
+    return lignes
+
+
+# ---------------------------------------------------------------------------
+# Comparaison OR-Tools (heuristique) / Gurobi (exact) / glouton
 # ---------------------------------------------------------------------------
 def _resume(res):
     sol = res["solution"]
@@ -299,9 +334,12 @@ def _comparaison(data, form):
     params = _params_solveur(form, nb_patients=nb)
     params["limite_temps"] = form["limite_temps"]
     c = comparer(data, params)
+    g = solve_glouton(data, params)
+    meilleur = c["exact"]["objectif"] if c["exact"]["statut"] in ("optimal", "faisable") else c["heuristique"]["objectif"]
+    ecart_glouton = round(100 * (g["objectif"] - meilleur) / meilleur, 1) if meilleur > 0 else None
     return {"erreur": None, "nb_patients": nb, "plafonne": form["nb_patients"] > MAX_PATIENTS_EXACT,
-            "heuristique": _resume(c["heuristique"]), "exact": _resume(c["exact"]),
-            "ecart_pct": c["ecart_cout_pct"]}
+            "heuristique": _resume(c["heuristique"]), "exact": _resume(c["exact"]), "glouton": _resume(g),
+            "ecart_pct": c["ecart_cout_pct"], "ecart_glouton_pct": ecart_glouton}
 
 
 def _graphique_benchmark_brut():
@@ -320,6 +358,9 @@ def _graphique_benchmark_brut():
     fig.update_yaxes(type="log", row=1, col=1)
     fig.add_trace(go.Bar(x=df["patients"], y=df["OR-Tools coût"], name="OR-Tools", marker_color="#f58231"), row=1, col=2)
     fig.add_trace(go.Bar(x=df["patients"], y=df["Gurobi coût"], name="Gurobi", marker_color="#1a5f7a"), row=1, col=2)
+    if "Glouton coût" in df.columns:
+        fig.add_trace(go.Bar(x=df["patients"], y=df["Glouton coût"], name="Règle simple (glouton)",
+                             marker_color="#8a98a3"), row=1, col=2)
     fig.update_xaxes(title_text="Nombre de patients")
     fig.update_layout(barmode="group", template="plotly_white", height=380,
                       legend=dict(orientation="h", y=-0.25), margin=dict(l=10, r=10, t=50, b=40))
@@ -346,7 +387,7 @@ def page_m3():
     form = dict(PARAMS_DEFAUT)
     contexte = {"form": form, "bases": bases, "resultat": None, "solution": None, "erreur": None,
                 "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
-                "comparaison": None, "benchmark_html": _graphique_benchmark(),
+                "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(),
                 "max_patients_exact": MAX_PATIENTS_EXACT}
 
     if request.method == "POST":
@@ -356,8 +397,11 @@ def page_m3():
             if action == "comparer":
                 contexte["comparaison"] = _comparaison(data, form)
                 return render_template("m3_tournees_amb.html", **contexte)
-            res = solve(data, _params_solveur(form))
+            params = _params_solveur(form)
+            res = solve(data, params)
             contexte.update(_preparer_resultats(data, res))
+            if contexte["kpis"]:
+                contexte["gain"] = _gain_vs_glouton(res, solve_glouton(data, params))
         except Exception as exc:  # affichage lisible plutôt qu'une page d'erreur
             contexte["erreur"] = f"Erreur pendant la résolution : {exc}"
 

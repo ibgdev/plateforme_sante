@@ -28,6 +28,8 @@
     .m3-bases { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
     .m3-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500 !important; }
     .m3-check input { width: auto !important; }
+    .m3-mieux { color: #1b7a3a; font-weight: 700; }
+    .m3-moins { color: #b3261e; font-weight: 700; }
     .m3-btn.secondaire { background: #fff; color: #1a5f7a; border: 2px solid #1a5f7a; margin-left: 10px; }
     .m3-btn.secondaire:hover { background: #eaf3f7; }
     .m3-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 14px 0; }
@@ -142,6 +144,20 @@
             </tbody>
         </table>
 
+        {% if gain %}
+        <h3>Apport de l'optimisation (OR-Tools) face à une règle simple</h3>
+        <p class="m3-hint">Règle simple : on traite les patients par gravité, on envoie l'ambulance qui arrive le plus tôt et on
+            dépose le patient à l'hôpital le plus proche qui a un lit libre. Écart = OR-Tools par rapport à cette règle.</p>
+        <table class="m3-table">
+            <thead><tr><th>Indicateur</th><th>Règle simple</th><th>OR-Tools</th><th>Écart</th></tr></thead>
+            <tbody>
+            {% for l in gain %}
+                <tr><td>{{ l.libelle }}</td><td>{{ l.glouton }}</td><td>{{ l.ortools }}</td><td class="{{ l.classe }}">{{ l.delta }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
         <h3>Carte des tournées</h3>
         <div class="m3-map">{{ carte_html | safe }}</div>
 
@@ -188,9 +204,10 @@
 <section class="module-zone">
     <h2>4. Comparaison : heuristique (OR-Tools) et exact (Gurobi)</h2>
     <p class="m3-intro">
-        OR-Tools construit rapidement de bonnes tournées sans preuve d'optimalité ; Gurobi résout le modèle en nombres entiers
-        (PLNE) et prouve l'optimalité, mais son temps de calcul explose avec la taille. Le bouton « Comparer » les lance
-        tous les deux sur vos paramètres (limité à {{ max_patients_exact }} patients pour Gurobi).
+        La règle simple répond instantanément mais gaspille des trajets ; OR-Tools construit rapidement de bonnes tournées sans
+        preuve d'optimalité ; Gurobi résout le modèle en nombres entiers (PLNE) et prouve l'optimalité, mais son temps de
+        calcul explose avec la taille. Le bouton « Comparer » lance les trois sur vos paramètres
+        (limité à {{ max_patients_exact }} patients à cause de Gurobi).
     </p>
 
     {% if comparaison %}
@@ -201,6 +218,12 @@
             <div class="m3-warn">Comparaison limitée aux {{ comparaison.nb_patients }} premiers patients (Gurobi serait trop lent au-delà).</div>
             {% endif %}
             <div class="m3-duo">
+                <div class="m3-carte">
+                    <h4>Règle simple (glouton)</h4>
+                    <p>Statut : <b>{{ comparaison.glouton.statut }}</b></p>
+                    <p>Coût de la solution : <b>{{ comparaison.glouton.cout }}</b></p>
+                    <p>Temps de calcul : <b>{{ comparaison.glouton.temps }} s</b></p>
+                </div>
                 <div class="m3-carte">
                     <h4>OR-Tools (heuristique)</h4>
                     <p>Statut : <b>{{ comparaison.heuristique.statut }}</b></p>
@@ -221,6 +244,10 @@
                     {% endif %}
                 </div>
             </div>
+            {% if comparaison.ecart_glouton_pct is not none %}
+            <p>Écart de coût de la règle simple par rapport à la meilleure solution trouvée :
+                <b>{{ comparaison.ecart_glouton_pct }} %</b></p>
+            {% endif %}
             {% if comparaison.ecart_pct is not none %}
             <p>
                 Écart de coût d'OR-Tools par rapport à Gurobi : <b>{{ comparaison.ecart_pct }} %</b>
