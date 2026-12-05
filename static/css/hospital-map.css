@@ -1,0 +1,2282 @@
+/* ==========================================================================
+   M7 — Interactive Hospital Digital Twin & Command Center Stylesheet
+   Isolated namespace: .m7-cc-*, .m7-hospital-*
+   Does NOT modify global selectors or other modules (M1..M6, M8).
+   ========================================================================== */
+
+.m7-cc-shell {
+    --m7-bg: #f8fafc;
+    --m7-surface: #ffffff;
+    --m7-surface-subtle: #f1f5f9;
+    --m7-navy: #0f172a;
+    --m7-navy-mid: #1e293b;
+    --m7-slate: #475569;
+    --m7-muted: #64748b;
+    --m7-border: #e2e8f0;
+    --m7-border-strong: #cbd5e1;
+    --m7-teal: #0d9488;
+    --m7-teal-dark: #0f766e;
+    --m7-teal-soft: #f0fdfa;
+    --m7-cyan: #0284c7;
+    --m7-emerald: #10b981;
+    --m7-emerald-bg: #ecfdf5;
+    --m7-blue: #2563eb;
+    --m7-blue-bg: #eff6ff;
+    --m7-amber: #d97706;
+    --m7-amber-bg: #fffbeb;
+    --m7-rose: #e11d48;
+    --m7-rose-bg: #fff1f2;
+    --m7-violet: #7c3aed;
+    --m7-violet-bg: #f5f3ff;
+    --m7-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+    --m7-shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.07), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+    --m7-shadow-lg: 0 14px 32px -6px rgba(15, 23, 42, 0.12), 0 6px 14px -4px rgba(15, 23, 42, 0.06);
+    --m7-radius: 10px;
+    --m7-radius-lg: 14px;
+
+    color: var(--m7-navy);
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    position: relative;
+    padding: 0 1.5rem 2.5rem;
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+.m7-cc-shell [hidden] {
+    display: none !important;
+}
+
+/* Prevent horizontal scrollbar across all M7 pages while allowing full-width top header */
+html:has(.m7-cc-shell),
+body:has(.m7-cc-shell) {
+    overflow-x: clip;
+}
+
+body:has(.m7-cc-shell) .container {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.m7-cc-shell > :not(.m7-page-hero):not(dialog):not(.m7-hospital-drawer):not(.m7-hospital-drawer-backdrop):not(.m7-hospital-tooltip) {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* --------------------------------------------------------------------------
+   1. FULL-WIDTH PAGE TITLE HEADER (FLUSH UNDER NAVBAR, EDGE-TO-EDGE)
+   -------------------------------------------------------------------------- */
+.m7-page-hero {
+    width: calc(100% + 3rem);
+    margin-left: -1.5rem;
+    margin-right: -1.5rem;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border-bottom: 1px solid var(--m7-border);
+    padding: 1.35rem 1.75rem;
+    margin-bottom: 1.35rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.m7-page-hero-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.m7-page-hero h1 {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--m7-navy);
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    margin: 0;
+}
+
+.m7-page-hero p {
+    font-size: 0.88rem;
+    color: var(--m7-slate);
+    margin: 0.28rem 0 0;
+}
+
+.m7-brand-sub {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--m7-muted);
+    margin-top: 0.15rem;
+}
+
+.m7-sync-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--m7-emerald);
+    display: inline-block;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+}
+
+.m7-topbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    flex: 1;
+    justify-content: flex-end;
+}
+
+.m7-hospital-selector {
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--m7-border-strong);
+    border-radius: 8px;
+    background: var(--m7-surface-subtle);
+    color: var(--m7-navy);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.m7-search-box {
+    position: relative;
+    min-width: 230px;
+    max-width: 310px;
+    flex: 1;
+}
+
+.m7-search-box input {
+    width: 100%;
+    padding: 0.46rem 0.75rem 0.46rem 2.1rem;
+    border: 1px solid var(--m7-border-strong);
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.84rem;
+    color: var(--m7-navy);
+    background: var(--m7-surface);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.m7-search-box input:focus {
+    outline: none;
+    border-color: var(--m7-teal);
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.m7-search-icon {
+    position: absolute;
+    left: 0.68rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--m7-muted);
+    pointer-events: none;
+    font-size: 0.85rem;
+}
+
+.m7-topbar-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.m7-date-chip {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--m7-slate);
+    background: var(--m7-surface-subtle);
+    border: 1px solid var(--m7-border);
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+.m7-notif-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--m7-border);
+    background: var(--m7-surface);
+    color: var(--m7-slate);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.m7-notif-btn:hover {
+    background: var(--m7-surface-subtle);
+    border-color: var(--m7-border-strong);
+}
+
+.m7-notif-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--m7-rose);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.m7-profile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.65rem 0.3rem 0.35rem;
+    border: 1px solid var(--m7-border);
+    border-radius: 999px;
+    background: var(--m7-surface);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--m7-navy-mid);
+}
+
+.m7-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #0f766e;
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   2. PRIMARY VIEW NAVIGATION TABS
+   -------------------------------------------------------------------------- */
+.m7-workspace-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.15rem;
+}
+
+.m7-view-pills {
+    display: inline-flex;
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: 10px;
+    padding: 0.25rem;
+    gap: 0.25rem;
+    box-shadow: var(--m7-shadow-sm);
+    flex-wrap: wrap;
+}
+
+.m7-view-pill {
+    border: 0;
+    background: transparent;
+    color: var(--m7-slate);
+    padding: 0.52rem 0.95rem;
+    border-radius: 7px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 650;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.m7-view-pill:hover {
+    color: var(--m7-navy);
+    background: var(--m7-surface-subtle);
+}
+
+.m7-view-pill.is-active {
+    background: var(--m7-navy);
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+}
+
+.m7-quick-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.m7-btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 0.5rem 0.95rem;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 650;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    text-decoration: none;
+    transition: all 0.16s ease;
+}
+
+.m7-btn-primary {
+    background: var(--m7-teal);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(13, 148, 136, 0.25);
+}
+
+.m7-btn-primary:hover {
+    background: var(--m7-teal-dark);
+}
+
+.m7-btn-navy {
+    background: var(--m7-navy);
+    color: #ffffff;
+}
+
+.m7-btn-navy:hover {
+    background: var(--m7-navy-mid);
+}
+
+.m7-btn-outline {
+    background: var(--m7-surface);
+    border-color: var(--m7-border-strong);
+    color: var(--m7-navy-mid);
+}
+
+.m7-btn-outline:hover {
+    background: var(--m7-surface-subtle);
+    border-color: #94a3b8;
+}
+
+.m7-btn-urgent {
+    background: var(--m7-rose);
+    color: #ffffff;
+}
+
+.m7-btn-urgent:hover {
+    background: #be123c;
+}
+
+/* --------------------------------------------------------------------------
+   3. KPI METRICS STRIP (7 INDICATORS)
+   -------------------------------------------------------------------------- */
+.m7-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+}
+
+@media (max-width: 1200px) {
+    .m7-kpi-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .m7-kpi-strip {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.m7-kpi-tile {
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: var(--m7-radius);
+    padding: 0.8rem 0.95rem;
+    box-shadow: var(--m7-shadow-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+}
+
+.m7-kpi-tile::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--m7-border-strong);
+}
+
+.m7-kpi-tile.tone-teal::before { background: var(--m7-teal); }
+.m7-kpi-tile.tone-emerald::before { background: var(--m7-emerald); }
+.m7-kpi-tile.tone-blue::before { background: var(--m7-blue); }
+.m7-kpi-tile.tone-amber::before { background: var(--m7-amber); }
+.m7-kpi-tile.tone-rose::before { background: var(--m7-rose); }
+.m7-kpi-tile.tone-slate::before { background: #64748b; }
+
+.m7-kpi-label {
+    font-size: 0.74rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--m7-muted);
+}
+
+.m7-kpi-value-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+}
+
+.m7-kpi-number {
+    font-size: 1.55rem;
+    font-weight: 780;
+    color: var(--m7-navy);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.m7-kpi-foot {
+    font-size: 0.74rem;
+    color: var(--m7-slate);
+    margin-top: 0.25rem;
+}
+
+/* --------------------------------------------------------------------------
+   4. ALLOCATION BEFORE / AFTER COMPARISON BANNER
+   -------------------------------------------------------------------------- */
+.m7-allocation-banner {
+    background: linear-gradient(90deg, #f0fdfa 0%, #ffffff 55%, #eff6ff 100%);
+    border: 1px solid #99f6e4;
+    border-radius: var(--m7-radius-lg);
+    padding: 0.95rem 1.2rem;
+    margin-bottom: 1.15rem;
+    box-shadow: var(--m7-shadow-sm);
+}
+
+.m7-allocation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.m7-before-after-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 1rem;
+    align-items: center;
+}
+
+@media (max-width: 860px) {
+    .m7-before-after-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-ba-card {
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: var(--m7-radius);
+    padding: 0.75rem 1rem;
+}
+
+.m7-ba-card.after {
+    border-color: #5eead4;
+    box-shadow: 0 2px 10px rgba(13, 148, 136, 0.08);
+}
+
+.m7-ba-title {
+    font-size: 0.73rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--m7-muted);
+    margin-bottom: 0.4rem;
+}
+
+.m7-ba-card.after .m7-ba-title {
+    color: var(--m7-teal-dark);
+}
+
+.m7-ba-metrics {
+    display: flex;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+}
+
+.m7-ba-metrics strong {
+    font-size: 1.08rem;
+    color: var(--m7-navy);
+    margin-right: 0.2rem;
+}
+
+/* --------------------------------------------------------------------------
+   5. MAIN DIGITAL TWIN WORKSPACE (SIDEBAR + ARCHITECTURAL FLOOR MAP)
+   -------------------------------------------------------------------------- */
+.m7-command-grid {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 1.15rem;
+    align-items: start;
+}
+
+@media (max-width: 1080px) {
+    .m7-command-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-hospital-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+}
+
+.m7-side-module {
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: var(--m7-radius-lg);
+    padding: 1rem;
+    box-shadow: var(--m7-shadow-sm);
+}
+
+.m7-side-title {
+    font-size: 0.86rem;
+    font-weight: 750;
+    color: var(--m7-navy);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
+}
+
+.m7-finder-field {
+    margin-bottom: 0.6rem;
+}
+
+.m7-finder-field label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 650;
+    color: var(--m7-slate);
+    margin-bottom: 0.22rem;
+}
+
+.m7-finder-field select,
+.m7-finder-field input {
+    width: 100%;
+    padding: 0.42rem 0.6rem;
+    border: 1px solid var(--m7-border-strong);
+    border-radius: 7px;
+    font: inherit;
+    font-size: 0.83rem;
+    color: var(--m7-navy);
+    background: var(--m7-surface);
+}
+
+.m7-eq-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.m7-eq-pill {
+    border: 1px solid var(--m7-border-strong);
+    background: var(--m7-surface-subtle);
+    color: var(--m7-slate);
+    border-radius: 6px;
+    padding: 0.24rem 0.52rem;
+    font-size: 0.74rem;
+    font-weight: 650;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.m7-eq-pill.is-selected {
+    background: var(--m7-teal-soft);
+    border-color: var(--m7-teal);
+    color: var(--m7-teal-dark);
+}
+
+.m7-finder-result {
+    margin-top: 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    background: var(--m7-surface-subtle);
+    font-size: 0.8rem;
+    color: var(--m7-navy-mid);
+    border-left: 3px solid var(--m7-teal);
+}
+
+/* Urgent Situations Feed */
+.m7-alert-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.m7-alert-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.58rem 0.68rem;
+    border-radius: 8px;
+    background: #fff8f8;
+    border: 1px solid #fecdd3;
+    font-size: 0.79rem;
+    line-height: 1.35;
+    color: #881337;
+}
+
+.m7-alert-item.warn {
+    background: var(--m7-amber-bg);
+    border-color: #fde68a;
+    color: #78350f;
+}
+
+.m7-alert-item.ok {
+    background: var(--m7-emerald-bg);
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+
+.m7-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--m7-rose);
+    margin-top: 0.26rem;
+    flex-shrink: 0;
+    animation: m7Pulse 1.8s infinite ease-in-out;
+}
+
+.m7-alert-item.warn .m7-pulse-dot {
+    background: var(--m7-amber);
+}
+
+@keyframes m7Pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.45); opacity: 0.55; }
+}
+
+/* --------------------------------------------------------------------------
+   6. INTERACTIVE HOSPITAL ARCHITECTURAL MAP STAGE
+   -------------------------------------------------------------------------- */
+.m7-hospital-map {
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: var(--m7-radius-lg);
+    box-shadow: var(--m7-shadow-md);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.m7-map-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.75rem 1.1rem;
+    border-bottom: 1px solid var(--m7-border);
+    background: var(--m7-surface);
+}
+
+.m7-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--m7-muted);
+    flex-wrap: wrap;
+}
+
+.m7-crumb-btn {
+    border: 0;
+    background: transparent;
+    color: var(--m7-slate);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+    border-radius: 5px;
+}
+
+.m7-crumb-btn:hover {
+    background: var(--m7-surface-subtle);
+    color: var(--m7-navy);
+}
+
+.m7-crumb-current {
+    color: var(--m7-navy);
+    font-weight: 750;
+    background: var(--m7-teal-soft);
+    color: var(--m7-teal-dark);
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+}
+
+.m7-map-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.m7-icon-btn {
+    border: 1px solid var(--m7-border-strong);
+    background: var(--m7-surface);
+    color: var(--m7-navy-mid);
+    border-radius: 7px;
+    padding: 0.35rem 0.6rem;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 650;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    transition: all 0.14s ease;
+}
+
+.m7-icon-btn:hover {
+    background: var(--m7-surface-subtle);
+    border-color: #94a3b8;
+}
+
+.m7-icon-btn.is-active {
+    background: var(--m7-navy);
+    color: #ffffff;
+    border-color: var(--m7-navy);
+}
+
+/* Department Quick Jump Bar */
+.m7-dept-jumpbar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 1.1rem;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--m7-border);
+    overflow-x: auto;
+}
+
+.m7-dept-chip {
+    border: 1px solid var(--m7-border);
+    background: var(--m7-surface);
+    color: var(--m7-slate);
+    border-radius: 999px;
+    padding: 0.28rem 0.72rem;
+    font: inherit;
+    font-size: 0.77rem;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: all 0.15s ease;
+}
+
+.m7-dept-chip:hover {
+    border-color: var(--m7-teal);
+    color: var(--m7-navy);
+}
+
+.m7-dept-chip.is-active {
+    background: var(--m7-teal);
+    border-color: var(--m7-teal);
+    color: #ffffff;
+}
+
+.m7-dept-chip-pct {
+    font-size: 0.7rem;
+    opacity: 0.85;
+}
+
+/* Architectural Floor Viewport */
+.m7-map-viewport {
+    position: relative;
+    width: 100%;
+    min-height: 590px;
+    max-height: 740px;
+    overflow: auto;
+    background-color: #f4f7fa;
+    background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+    background-size: 24px 24px;
+    padding: 1.35rem;
+    cursor: grab;
+}
+
+.m7-map-viewport:active {
+    cursor: grabbing;
+}
+
+.m7-hospital-floor {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 1.25rem;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+    transform-origin: center top;
+    will-change: transform;
+}
+
+/* Architectural Spine: Reception, Main Corridor, Nursing Stations */
+.m7-floor-wings-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.m7-floor-corridor {
+    margin: 1rem 0;
+    padding: 0.6rem 1rem;
+    background: repeating-linear-gradient(
+        90deg,
+        #f8fafc,
+        #f8fafc 28px,
+        #f1f5f9 28px,
+        #f1f5f9 30px
+    );
+    border-top: 2px dashed #cbd5e1;
+    border-bottom: 2px dashed #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+    color: var(--m7-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.m7-station-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.28rem 0.65rem;
+    color: var(--m7-navy-mid);
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.m7-station-node.emergency-entrance {
+    border-color: #fda4af;
+    background: #fff1f2;
+    color: #be123c;
+}
+
+/* Department Architectural Zone */
+.m7-hospital-department {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    background: #fcfdfe;
+    padding: 0.85rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.25s ease;
+    position: relative;
+    cursor: pointer;
+}
+
+.m7-hospital-department:hover {
+    border-color: #0d9488;
+    box-shadow: 0 4px 14px rgba(13, 148, 136, 0.09);
+}
+
+.m7-hospital-department.is-selected {
+    border-color: #0d9488;
+    border-width: 2px;
+    box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.14), var(--m7-shadow-md);
+    background: #ffffff;
+}
+
+.m7-hospital-department.is-dimmed {
+    opacity: 0.42;
+    filter: saturate(0.65);
+}
+
+/* Heatmap Mode Overlays on Departments */
+.m7-hospital-floor.heatmap-active .m7-hospital-department[data-heat="low"] {
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.10) 0%, #ffffff 100%);
+    border-color: #34d399;
+}
+.m7-hospital-floor.heatmap-active .m7-hospital-department[data-heat="medium"] {
+    background: linear-gradient(180deg, rgba(2, 132, 199, 0.11) 0%, #ffffff 100%);
+    border-color: #38bdf8;
+}
+.m7-hospital-floor.heatmap-active .m7-hospital-department[data-heat="high"] {
+    background: linear-gradient(180deg, rgba(217, 119, 6, 0.14) 0%, #ffffff 100%);
+    border-color: #fbbf24;
+}
+.m7-hospital-floor.heatmap-active .m7-hospital-department[data-heat="full"] {
+    background: linear-gradient(180deg, rgba(225, 29, 72, 0.15) 0%, #ffffff 100%);
+    border-color: #fb7185;
+}
+
+.m7-dept-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.55rem;
+    margin-bottom: 0.65rem;
+    border-bottom: 1px solid var(--m7-border);
+}
+
+.m7-dept-name {
+    font-size: 0.92rem;
+    font-weight: 780;
+    color: var(--m7-navy);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.m7-dept-wing-tag {
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--m7-muted);
+    display: block;
+    margin-top: 0.1rem;
+}
+
+.m7-dept-occ-badge {
+    font-size: 0.74rem;
+    font-weight: 750;
+    padding: 0.18rem 0.5rem;
+    border-radius: 6px;
+    background: var(--m7-surface-subtle);
+    color: var(--m7-navy-mid);
+    white-space: nowrap;
+}
+
+.m7-dept-occ-badge.occ-high {
+    background: var(--m7-rose-bg);
+    color: var(--m7-rose);
+}
+
+.m7-dept-occ-badge.occ-med {
+    background: var(--m7-amber-bg);
+    color: var(--m7-amber);
+}
+
+.m7-dept-occ-badge.occ-low {
+    background: var(--m7-emerald-bg);
+    color: #047857;
+}
+
+.m7-dept-mini-bar {
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 0.7rem;
+}
+
+.m7-dept-mini-fill {
+    height: 100%;
+    background: var(--m7-teal);
+    border-radius: 999px;
+    transition: width 0.5s ease;
+}
+
+/* Rooms Grid inside a Department */
+.m7-dept-rooms {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 0.6rem;
+}
+
+.m7-hospital-room {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0.52rem;
+    position: relative;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+    cursor: pointer;
+}
+
+/* Architectural door notch at bottom of room */
+.m7-hospital-room::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    right: 14px;
+    width: 16px;
+    height: 3px;
+    background: #ffffff;
+    border-left: 1.5px solid #94a3b8;
+    border-right: 1.5px solid #94a3b8;
+}
+
+.m7-hospital-room:hover {
+    border-color: var(--m7-cyan);
+    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.1);
+}
+
+.m7-hospital-room.is-selected {
+    border-color: var(--m7-navy);
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.16);
+}
+
+.m7-hospital-room.room-isolation {
+    border-style: dashed;
+    border-color: #a855f7;
+    background: #fdfaff;
+}
+
+.m7-room-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-weight: 750;
+    color: var(--m7-slate);
+    margin-bottom: 0.42rem;
+}
+
+.m7-room-iso-icon {
+    font-size: 0.66rem;
+    padding: 0.08rem 0.32rem;
+    border-radius: 4px;
+    background: var(--m7-violet-bg);
+    color: var(--m7-violet);
+    font-weight: 750;
+}
+
+.m7-room-beds {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+}
+
+/* Individual Bed Architectural Unit */
+.m7-hospital-bed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding: 0.38rem 0.48rem;
+    border-radius: 6px;
+    border: 1.5px solid transparent;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+/* Headboard bar on the left of every bed */
+.m7-hospital-bed::before {
+    content: "";
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    background: currentColor;
+    opacity: 0.65;
+}
+
+.m7-hospital-bed:hover {
+    transform: translateY(-1.5px);
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.1);
+}
+
+/* Distinct Bed Statuses */
+.m7-hospital-bed.status-available {
+    background: var(--m7-emerald-bg);
+    border-color: #6ee7b7;
+    color: #065f46;
+}
+
+.m7-hospital-bed.status-occupied {
+    background: var(--m7-blue-bg);
+    border-color: #93c5fd;
+    color: #1e40af;
+}
+
+.m7-hospital-bed.status-reserved {
+    background: var(--m7-amber-bg);
+    border-color: #fcd34d;
+    color: #92400e;
+}
+
+.m7-hospital-bed.status-unavailable {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #64748b;
+}
+
+.m7-hospital-bed.status-blocked-iso {
+    background: var(--m7-rose-bg);
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
+.m7-hospital-bed.has-isolation-badge {
+    box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.35);
+}
+
+.m7-hospital-bed.is-finder-match {
+    border-color: #059669 !important;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35) !important;
+}
+
+.m7-hospital-bed.is-new-allocation {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #78350f;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.32);
+}
+
+.m7-hospital-bed.is-selected {
+    outline: 2px solid var(--m7-navy);
+    outline-offset: 1px;
+}
+
+.m7-bed-id-text {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.m7-bed-tag {
+    font-size: 0.65rem;
+    font-weight: 750;
+    padding: 0.06rem 0.28rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.78);
+}
+
+/* Interactive Legend Footer inside Map */
+.m7-map-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding: 0.7rem 1.1rem;
+    background: #f8fafc;
+    border-top: 1px solid var(--m7-border);
+    font-size: 0.77rem;
+    color: var(--m7-slate);
+}
+
+.m7-legend-items {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+}
+
+.m7-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-weight: 600;
+}
+
+.m7-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    display: inline-block;
+    border: 1.5px solid transparent;
+}
+
+.m7-swatch.avail { background: var(--m7-emerald-bg); border-color: #10b981; }
+.m7-swatch.occ { background: var(--m7-blue-bg); border-color: #2563eb; }
+.m7-swatch.resv { background: var(--m7-amber-bg); border-color: #d97706; }
+.m7-swatch.unavail { background: #f1f5f9; border-color: #94a3b8; }
+.m7-swatch.iso { background: var(--m7-violet-bg); border-color: #7c3aed; border-style: dashed; }
+
+/* --------------------------------------------------------------------------
+   7. CONTEXTUAL DETAIL DRAWER (DEPARTMENT / ROOM / BED INSPECTOR)
+   -------------------------------------------------------------------------- */
+.m7-hospital-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.24);
+    backdrop-filter: blur(1.5px);
+    z-index: 1040;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.m7-hospital-drawer-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.m7-hospital-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 420px;
+    max-width: 94vw;
+    height: 100vh;
+    background: var(--m7-surface);
+    border-left: 1px solid var(--m7-border);
+    box-shadow: -12px 0 36px rgba(15, 23, 42, 0.14);
+    z-index: 1050;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(104%);
+    will-change: transform;
+}
+
+.m7-drawer-header {
+    padding: 1.15rem 1.25rem;
+    border-bottom: 1px solid var(--m7-border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: #f8fafc;
+}
+
+.m7-drawer-kicker {
+    font-size: 0.72rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--m7-teal-dark);
+}
+
+.m7-drawer-title {
+    font-size: 1.18rem;
+    font-weight: 780;
+    color: var(--m7-navy);
+    margin-top: 0.15rem;
+}
+
+.m7-drawer-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid var(--m7-border-strong);
+    background: var(--m7-surface);
+    color: var(--m7-slate);
+    font-size: 1rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.m7-drawer-close:hover {
+    background: var(--m7-surface-subtle);
+    color: var(--m7-navy);
+}
+
+.m7-drawer-body {
+    padding: 1.2rem 1.25rem;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.m7-drawer-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+}
+
+.m7-drawer-stat {
+    background: var(--m7-surface-subtle);
+    border: 1px solid var(--m7-border);
+    border-radius: 8px;
+    padding: 0.65rem 0.75rem;
+}
+
+.m7-drawer-stat span {
+    display: block;
+    font-size: 0.73rem;
+    color: var(--m7-muted);
+    font-weight: 600;
+}
+
+.m7-drawer-stat strong {
+    display: block;
+    font-size: 1.05rem;
+    color: var(--m7-navy);
+    margin-top: 0.15rem;
+}
+
+.m7-drawer-section {
+    border-top: 1px solid var(--m7-border);
+    padding-top: 0.85rem;
+}
+
+.m7-drawer-section h4 {
+    font-size: 0.8rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--m7-slate);
+    margin-bottom: 0.55rem;
+}
+
+.m7-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    font-size: 0.84rem;
+}
+
+.m7-kv-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px dashed #f1f5f9;
+}
+
+.m7-kv-row span {
+    color: var(--m7-muted);
+}
+
+.m7-kv-row strong {
+    color: var(--m7-navy);
+    text-align: right;
+}
+
+/* Tooltip */
+.m7-hospital-tooltip {
+    position: fixed;
+    z-index: 1080;
+    pointer-events: none;
+    background: var(--m7-navy);
+    color: #ffffff;
+    padding: 0.5rem 0.7rem;
+    border-radius: 7px;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    box-shadow: var(--m7-shadow-md);
+    max-width: 250px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+/* --------------------------------------------------------------------------
+   8. ANALYTICS & DEPARTMENT COMPARISON SECTION
+   -------------------------------------------------------------------------- */
+.m7-analytics-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1.15rem;
+    margin-top: 1.15rem;
+}
+
+@media (max-width: 980px) {
+    .m7-analytics-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-card-clean {
+    background: var(--m7-surface);
+    border: 1px solid var(--m7-border);
+    border-radius: var(--m7-radius-lg);
+    padding: 1.15rem 1.25rem;
+    box-shadow: var(--m7-shadow-sm);
+}
+
+.m7-card-clean h2 {
+    font-size: 1rem;
+    font-weight: 750;
+    color: var(--m7-navy);
+    margin-bottom: 0.25rem;
+}
+
+.m7-dept-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-top: 0.8rem;
+}
+
+.m7-dept-bar-item {
+    cursor: pointer;
+    padding: 0.45rem 0.55rem;
+    border-radius: 8px;
+    transition: background 0.15s ease;
+}
+
+.m7-dept-bar-item:hover {
+    background: var(--m7-surface-subtle);
+}
+
+.m7-dept-bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.83rem;
+    margin-bottom: 0.3rem;
+}
+
+.m7-dept-bar-track {
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.m7-dept-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--m7-teal);
+    width: 0%;
+}
+
+.m7-comp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    margin-top: 0.65rem;
+}
+
+.m7-comp-table th,
+.m7-comp-table td {
+    padding: 0.52rem 0.55rem;
+    text-align: left;
+    border-bottom: 1px solid var(--m7-border);
+}
+
+.m7-comp-table th {
+    font-size: 0.73rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--m7-muted);
+    background: #f8fafc;
+}
+
+/* --------------------------------------------------------------------------
+   9. HOSPITAL CONFIGURATION MODAL (MODIFIER BLOCS, CHAMBRES & LITS)
+   -------------------------------------------------------------------------- */
+dialog.m7-editor-dialog {
+    margin: auto;
+    inset: 0;
+    width: min(1160px, calc(100vw - 2.5rem));
+    max-width: 1160px;
+    height: fit-content;
+    max-height: min(88vh, 860px);
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 18px;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-shadow:
+        0 25px 65px -12px rgba(15, 23, 42, 0.35),
+        0 10px 28px -8px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+}
+
+dialog.m7-editor-dialog:not([open]) {
+    display: none;
+}
+
+dialog.m7-editor-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: m7DialogEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+dialog.m7-editor-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(4px);
+    animation: m7BackdropFade 0.18s ease-out;
+}
+
+@keyframes m7DialogEnter {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes m7BackdropFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.m7-editor-dialog [hidden] {
+    display: none !important;
+}
+
+.m7-editor-dialog .m7-builder-section {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: min(88vh, 860px);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    box-shadow: none;
+}
+
+.m7-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 1.15rem 1.5rem;
+    background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.m7-modal-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+}
+
+.m7-modal-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #0f766e;
+    font-size: 1.15rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.m7-modal-title-group h2 {
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.m7-modal-title-group p {
+    font-size: 0.82rem;
+    color: #64748b;
+    margin: 0.18rem 0 0;
+}
+
+.m7-modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.m7-modal-close-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.m7-modal-close-btn:hover {
+    background: #fff1f2;
+    border-color: #fda4af;
+    color: #be123c;
+}
+
+.m7-modal-close-btn:focus-visible,
+.m7-builder-tab:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.22);
+}
+
+.m7-builder-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    padding: 0.7rem 1.5rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+.m7-builder-tab {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    border-radius: 9px;
+    padding: 0.46rem 0.9rem;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    transition: all 0.15s ease;
+}
+
+.m7-builder-tab:hover {
+    border-color: #0d9488;
+    color: #0f172a;
+    background: #f0fdfa;
+}
+
+.m7-builder-tab.is-active {
+    background: #0d9488;
+    border-color: #0d9488;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(13, 148, 136, 0.24);
+}
+
+.m7-tab-count {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.m7-builder-tab.is-active .m7-tab-count {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.m7-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.3rem 1.5rem 1.5rem;
+    background: #ffffff;
+}
+
+.m7-builder-grid {
+    display: grid;
+    grid-template-columns: 365px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (max-width: 980px) {
+    .m7-builder-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-form-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    padding: 1.15rem;
+}
+
+.m7-form-card h3 {
+    font-size: 0.94rem;
+    font-weight: 780;
+    color: #0f172a;
+    margin: 0 0 0.85rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.m7-fgroup {
+    margin-bottom: 0.72rem;
+}
+
+.m7-fgroup label {
+    display: block;
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 0.25rem;
+}
+
+.m7-fgroup input,
+.m7-fgroup select {
+    width: 100%;
+    height: 38px;
+    padding: 0.42rem 0.65rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.84rem;
+    background: #ffffff;
+    color: #0f172a;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.m7-fgroup input[type="color"] {
+    padding: 3px 4px;
+    cursor: pointer;
+}
+
+.m7-fgroup input:focus,
+.m7-fgroup select:focus {
+    outline: none;
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.m7-frow2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+}
+
+@media (max-width: 560px) {
+    .m7-frow2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-chip-bar {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    margin-top: 0.38rem;
+}
+
+.m7-chip-toggle {
+    font: inherit;
+    font-size: 0.73rem;
+    padding: 0.2rem 0.52rem;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    font-weight: 650;
+    transition: all 0.14s ease;
+}
+
+.m7-chip-toggle:hover,
+.m7-chip-toggle.is-active {
+    background: #f0fdfa;
+    border-color: #0d9488;
+    color: #0f766e;
+}
+
+.m7-modal-table-wrap {
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #ffffff;
+    overflow: auto;
+    max-height: 515px;
+}
+
+.m7-modal-table-wrap .m7-comp-table {
+    margin-top: 0;
+}
+
+.m7-modal-table-wrap .m7-comp-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+    padding: 0.68rem 0.75rem;
+    box-shadow: inset 0 -1px 0 #e2e8f0;
+    white-space: nowrap;
+}
+
+.m7-modal-table-wrap .m7-comp-table tbody td {
+    padding: 0.62rem 0.75rem;
+    vertical-align: middle;
+}
+
+.m7-modal-table-wrap .m7-comp-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.m7-modal-table-wrap .m7-comp-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.m7-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.m7-status-pill.free {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.m7-status-pill.occ {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.m7-status-pill.maint {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.m7-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+.m7-blocks-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 0.9rem;
+}
+
+.m7-bloc-item {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid #0d9488;
+    border-radius: 12px;
+    padding: 1rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.m7-bloc-item:hover {
+    box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+}
+
+/* Manual Entry Multi-Row Tables & File Format Hints */
+.m7-demo-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding: 0.72rem 1.1rem;
+    margin-bottom: 1rem;
+    border-radius: 11px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    color: #0c4a6e;
+    font-size: 0.84rem;
+}
+
+.m7-edit-table-wrap {
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    overflow-x: auto;
+    background: #ffffff;
+    margin-top: 0.55rem;
+}
+
+.m7-edit-grid-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+
+.m7-edit-grid-table th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 0.55rem 0.5rem;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.m7-edit-grid-table td {
+    padding: 0.42rem 0.4rem;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.m7-edit-grid-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.m7-edit-grid-table input,
+.m7-edit-grid-table select {
+    width: 100%;
+    height: 34px;
+    padding: 0.3rem 0.48rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 0.8rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.m7-edit-grid-table input[type="color"] {
+    padding: 2px;
+    min-width: 44px;
+    cursor: pointer;
+}
+
+.m7-edit-grid-table input:focus,
+.m7-edit-grid-table select:focus {
+    outline: none;
+    border-color: #0d9488;
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.15);
+}
+
+.m7-upload-dropzone {
+    border: 2px dashed #99f6e4;
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+    border-radius: 14px;
+    padding: 1.25rem;
+    margin-bottom: 1.15rem;
+}
+
+.m7-format-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 0.85rem;
+}
+
+@media (max-width: 920px) {
+    .m7-format-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-format-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.m7-format-card h4 {
+    font-size: 0.88rem;
+    font-weight: 780;
+    color: #0f172a;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.m7-code-hint {
+    margin: 0;
+    padding: 0.75rem 0.85rem;
+    border-radius: 9px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.74rem;
+    line-height: 1.48;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+.m7-col-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.m7-col-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.71rem;
+    padding: 0.14rem 0.42rem;
+    border-radius: 5px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+}
+
+.m7-col-pill.req {
+    background: #f0fdfa;
+    border-color: #5eead4;
+    color: #0f766e;
+    font-weight: 700;
+}
+
+.m7-empty-hospital-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 2.6rem 1.5rem;
+    border: 2px dashed #cbd5e1;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+/* 4-Step Hospital Creation Wizard */
+.m7-wizard-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-bottom: 1.15rem;
+}
+
+@media (max-width: 780px) {
+    .m7-wizard-stepper {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.m7-wiz-step-indicator {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 11px;
+    border: 1.5px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.8rem;
+    font-weight: 700;
+    transition: all 0.16s ease;
+}
+
+.m7-wiz-step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.m7-wiz-step-indicator.is-active {
+    background: #f0fdfa;
+    border-color: #0d9488;
+    color: #0f172a;
+    box-shadow: 0 2px 8px rgba(13, 148, 136, 0.12);
+}
+
+.m7-wiz-step-indicator.is-active .m7-wiz-step-num {
+    background: #0d9488;
+    color: #ffffff;
+}
+
+.m7-wiz-step-indicator.is-done {
+    background: #ffffff;
+    border-color: #99f6e4;
+    color: #0f766e;
+}
+
+.m7-wiz-step-indicator.is-done .m7-wiz-step-num {
+    background: #10b981;
+    color: #ffffff;
+}
+
+.m7-wiz-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1.35rem 1.4rem;
+}
+
+.m7-wiz-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.m7-wiz-card-head h3 {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+}
+
+.m7-wiz-card-head p {
+    font-size: 0.83rem;
+    color: #64748b;
+    margin: 0.2rem 0 0;
+}
+
+.m7-wiz-bloc-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.2fr) 74px minmax(200px, 1.8fr) 42px;
+    gap: 0.65rem;
+    align-items: end;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.75rem 0.85rem;
+    margin-bottom: 0.6rem;
+}
+
+@media (max-width: 720px) {
+    .m7-wiz-bloc-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.m7-wiz-services-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 0.9rem;
+}
+
+.m7-wiz-bloc-srv-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid #0d9488;
+    border-radius: 12px;
+    padding: 1rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.m7-wiz-srv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.m7-wiz-srv-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.m7-wiz-srv-row input {
+    flex: 1;
+    height: 36px;
+    padding: 0.38rem 0.6rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.84rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.m7-wiz-srv-row input:focus {
+    outline: none;
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.m7-wiz-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 1.15rem;
+    padding-top: 0.95rem;
+    border-top: 1px solid #e2e8f0;
+}
+
+.m7-wiz-error {
+    padding: 0.7rem 0.95rem;
+    margin-bottom: 0.9rem;
+    border-radius: 9px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    font-size: 0.83rem;
+    font-weight: 650;
+}
+
+@media (max-width: 640px) {
+    dialog.m7-editor-dialog {
+        width: calc(100vw - 1rem);
+        max-height: calc(100vh - 1rem);
+        border-radius: 14px;
+    }
+    .m7-editor-dialog .m7-builder-section {
+        max-height: calc(100vh - 1rem);
+    }
+    .m7-modal-header,
+    .m7-builder-tabs,
+    .m7-modal-body {
+        padding-left: 0.95rem;
+        padding-right: 0.95rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .m7-pulse-dot {
+        animation: none !important;
+    }
+    dialog.m7-editor-dialog[open],
+    dialog.m7-editor-dialog::backdrop {
+        animation: none !important;
+    }
+    .m7-hospital-bed,
+    .m7-hospital-room,
+    .m7-hospital-department {
+        transition: none !important;
+    }
+}

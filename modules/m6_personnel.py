@@ -186,6 +186,30 @@ def solve(data: dict, params: dict) -> dict:
         for n in range(len(personnel)) for d in range(nb_jours) for s in SERVICES
     }
 
+    # Optionnel : épingler un planning complet pour valider une modification
+    # ponctuelle avec exactement les contraintes et l'objectif habituels.
+    affectations_fixes = params.get("affectations_fixes")
+    if affectations_fixes is not None:
+        if not isinstance(affectations_fixes, Sequence) or isinstance(affectations_fixes, (str, bytes)):
+            raise ValueError("affectations_fixes doit être une liste d'affectations.")
+        indice_personnel = {identifiant: n for n, identifiant in enumerate(identifiants)}
+        fixes_vus = set()
+        for entree in affectations_fixes:
+            if not isinstance(entree, Mapping):
+                raise ValueError("Chaque affectation fixe doit être un dictionnaire.")
+            infirmier, jour, service = entree.get("infirmier"), entree.get("jour"), entree.get("service")
+            if infirmier not in indice_personnel or not isinstance(jour, int) or isinstance(jour, bool) or not 0 <= jour < nb_jours:
+                raise ValueError("Une affectation fixe doit référencer un infirmier et un jour valides.")
+            if service is not None and service not in SERVICES:
+                raise ValueError(f"Service d'affectation fixe inconnu : {service}.")
+            cle = (infirmier, jour)
+            if cle in fixes_vus:
+                raise ValueError("Une seule affectation fixe est permise par infirmier et par jour.")
+            fixes_vus.add(cle)
+            n = indice_personnel[infirmier]
+            for service_cible in SERVICES:
+                modele.Add(affectation[n, jour, service_cible] == int(service_cible == service))
+
     # Au plus une affectation par personne et par jour.
     for n in range(len(personnel)):
         for d in range(nb_jours):
