@@ -13,6 +13,7 @@ from modules.m3_commun import CIBLES, indicateurs
 from modules.m3_donnees import charger_donnees
 from modules.m3_glouton import solve_glouton
 from modules.m3_replanification import simuler_urgence
+from modules.m3_simulation import injecter_simulation
 from modules.m3_tournees_amb import solve
 
 bp = Blueprint("m3", __name__, url_prefix="/m3")
@@ -139,21 +140,28 @@ def _carte(data, solution, extras=None):
         folium.Marker([b["y"], b["x"]], icon=folium.Icon(color="green", icon="ambulance", prefix="fa"),
                       tooltip=f"Base d'ambulances {b['id']}").add_to(m)
 
+    # Un groupe de calques par ambulance : on peut masquer une ambulance avec ses traits, flèches et patients
+    couleur_amb = {r["ambulance"]: COULEURS_AMB[i % len(COULEURS_AMB)] for i, r in enumerate(solution["routes"])}
+    groupes, noms_patients = {}, {}
+
     # Tournées : base -> patient -> hôpital -> patient -> ... -> base
     for i, r in enumerate(solution["routes"]):
         col = COULEURS_AMB[i % len(COULEURS_AMB)]
+        grp = folium.FeatureGroup(name=f"Ambulance {r['ambulance']}")
+        grp.add_to(m)
+        groupes[r["ambulance"]] = grp
         bx, by = coord_base[str(r["base_id"])]
         nom, pos = f"Ambulance {r['ambulance']}", (by, bx)
         for a in r["arrets"]:
             pat, hop = (a["y"], a["x"]), (a["hopital_y"], a["hopital_x"])
             att = bool(a.get("fige"))
-            _segment(m, pos, pat, col, "approche",
+            _segment(grp, pos, pat, col, "approche",
                      f"{nom} : en route vers le patient {a['patient_id']} (arrivée {a['arrivee_min']} min)", att)
-            _segment(m, pat, hop, col, "transport",
+            _segment(grp, pat, hop, col, "transport",
                      f"{nom} : patient {a['patient_id']} → hôpital {a['hopital_id']} "
                      f"(arrivée {a['arrivee_hopital_min']} min)", att)
             pos = hop
-        _segment(m, pos, (by, bx), col, "retour", f"{nom} : retour à la base {r['base_id']}")
+        _segment(grp, pos, (by, bx), col, "retour", f"{nom} : retour à la base {r['base_id']}")
 
     # Patients (le numéro dans le cercle est l'identifiant du patient)
     for i, r in enumerate(solution["routes"]):
@@ -164,23 +172,28 @@ def _carte(data, solution, extras=None):
                     f'font:700 11px sans-serif;width:26px;height:26px;border-radius:50%;display:flex;'
                     f'align-items:center;justify-content:center;opacity:{0.5 if a.get("fige") else 1};">'
                     f'{a["patient_id"]}</div>')
-            folium.Marker([a["y"], a["x"]], icon=folium.DivIcon(html=html, icon_size=(26, 26), icon_anchor=(13, 13)),
-                          tooltip=f"Patient {a['patient_id']} · {LIBELLES_URG.get(u, '')} · mission n°{ordre} de "
-                                  f"l'ambulance {r['ambulance']} · arrivée {a['arrivee_min']} min"
-                                  + (" (déjà engagée à l'appel)" if a.get("fige") else "")).add_to(m)
+            marqueur = folium.Marker([a["y"], a["x"]],
+                                     icon=folium.DivIcon(html=html, icon_size=(26, 26), icon_anchor=(13, 13)),
+                                     tooltip=f"Patient {a['patient_id']} · {LIBELLES_URG.get(u, '')} · mission n°{ordre} de "
+                                             f"l'ambulance {r['ambulance']} · arrivée {a['arrivee_min']} min"
+                                             + (" (déjà engagée à l'appel)" if a.get("fige") else ""))
+            marqueur.add_to(groupes[r["ambulance"]])
+            noms_patients[str(a["patient_id"])] = marqueur.get_name()
 
     # Re-planification : position des ambulances à l'instant de l'appel et nouvelle urgence entourée
+    extras_sim = dict(extras) if extras else None
     if extras:
-        couleur = {r["ambulance"]: COULEURS_AMB[i % len(COULEURS_AMB)] for i, r in enumerate(solution["routes"])}
         for amb, e in extras["positions"].items():
-            folium.CircleMarker([e["y"], e["x"]], radius=7, color=couleur.get(amb, "#444"), weight=3, fill=True,
+            folium.CircleMarker([e["y"], e["x"]], radius=7, color=couleur_amb.get(amb, "#444"), weight=3, fill=True,
                                 fill_color="#fff", fill_opacity=1,
                                 tooltip=f"Ambulance {amb} à l'instant de l'appel ({extras['appel']} min) — "
-                                        f"disponible à {int(e['libre'])} min").add_to(m)
+                                        f"disponible à {int(e['libre'])} min").add_to(groupes.get(amb, m))
         u = extras["urgence"]
         if u:
-            folium.CircleMarker([u["y"], u["x"]], radius=18, color="#d62728", weight=3, fill=False,
-                                tooltip=f"Nouvelle urgence : patient {u['id']} (appel à {extras['appel']} min)").add_to(m)
+            anneau = folium.CircleMarker([u["y"], u["x"]], radius=18, color="#d62728", weight=3, fill=False,
+                                         tooltip=f"Nouvelle urgence : patient {u['id']} (appel à {extras['appel']} min)")
+            anneau.add_to(m)
+            extras_sim["anneau"] = anneau.get_name()
 
     m.fit_bounds([[ymin, xmin], [ymax, xmax]])
 
@@ -198,6 +211,7 @@ def _carte(data, solution, extras=None):
                + ("<br><small>Traits pâles = missions déjà engagées à l'appel<br>cercle blanc = position de l'ambulance à l'appel"
                   "<br>anneau rouge = nouvelle urgence</small>" if extras else "") + '</div>')
     m.get_root().html.add_child(folium.Element(legende))
+    injecter_simulation(m, solution, couleur_amb, groupes, noms_patients, extras_sim)   # panneau « Simulation »
     return m._repr_html_()
 
 
