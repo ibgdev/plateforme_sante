@@ -103,6 +103,10 @@ def preparer_instance(data, params):
       duree_max (480 min), nb_patients (15), vitesse_kmh (50),
       temps_service (10 min de prise en charge), temps_hopital (10 min de dépose),
       dispersion_km (3 km : rayon autour de la commune où se trouve le patient).
+    Paramètres de re-planification (une urgence arrive pendant les missions ; voir m3_replanification.py) :
+      exclure_patients (patients déjà pris en charge, figés), appels ({patient: heure d'appel}),
+      lits_utilises ({hôpital: lits déjà engagés}), etats ({ambulance: position, heure de disponibilité, missions
+      figées}), instant (heure de la re-planification).
     Retourne un dictionnaire, ou {"erreur": ...} si l'instance est impossible à construire.
     """
     params = params or {}
@@ -143,29 +147,49 @@ def preparer_instance(data, params):
     if hopitaux.empty:
         return {"erreur": "Aucun hôpital trouvé"}
     taux = float(params.get("taux_lits_libres", 0.05))
+    utilises = {str(k): int(v) for k, v in (params.get("lits_utilises") or {}).items()}
     liste_hop = []
     for _, h in hopitaux.iterrows():
         lits = h.get("nb_lits")
         capacite = max(1, int(float(lits) * taux)) if pd.notna(lits) else 10 ** 6
         nom = h.get("nom")
         liste_hop.append({"id": h["id"], "nom": nom if isinstance(nom, str) else f"Hôpital {h['id']}",
-                          "x": float(h["x"]), "y": float(h["y"]), "capacite": capacite})
+                          "x": float(h["x"]), "y": float(h["y"]),
+                          "capacite_totale": capacite,                                        # affichée
+                          "capacite": max(0, capacite - utilises.get(str(h["id"]), 0))})      # encore disponible
 
     # --- Patients ------------------------------------------------------
     noeuds, ignores = [], []   # noeuds[p] <-> point numéro nb_bases + p
     dispersion = float(params.get("dispersion_km", 3.0))
+    exclus = {str(i) for i in (params.get("exclure_patients") or [])}
+    appels = {str(k): int(v) for k, v in (params.get("appels") or {}).items()}
     for _, p in patients.head(int(params.get("nb_patients", 15))).iterrows():
+        if str(p["id"]) in exclus:
+            continue
         xy = _coords_commune(communes, p["commune"])
         if xy is None:
             ignores.append(p["id"])
             continue
         xy = _position_patient(p, xy, dispersion)
         noeuds.append({"patient_id": p["id"], "x": xy[0], "y": xy[1],
-                       "urgence": urgence(p.get("urgence"))})
+                       "urgence": urgence(p.get("urgence")), "appel": appels.get(str(p["id"]), 0)})
 
     vitesse = float(params.get("vitesse_kmh", 50))
     points = ([(b["x"], b["y"]) for b in liste_bases] + [(n["x"], n["y"]) for n in noeuds]
               + [(h["x"], h["y"]) for h in liste_hop])
+
+    # Re-planification : chaque ambulance repart de sa position actuelle, à l'heure où elle redevient disponible
+    departs = None
+    if params.get("etats") is not None:
+        departs = []
+        for k, base_k in enumerate(vehicules):
+            e = params["etats"].get(k + 1)
+            if e is None:   # ambulance sans mission : elle attend à sa base
+                departs.append({"pos": base_k, "libre": int(params.get("instant", 0)), "arrets": [], "km": 0.0})
+            else:
+                points.append((float(e["x"]), float(e["y"])))
+                departs.append({"pos": len(points) - 1, "libre": int(math.ceil(e["libre"])),
+                                "arrets": list(e.get("arrets", [])), "km": float(e.get("km", 0.0))})
     dist = [[((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for b in points] for a in points]
     temps = [[round(d / vitesse * 60) for d in ligne] for ligne in dist]
 
@@ -178,6 +202,8 @@ def preparer_instance(data, params):
         "hopitaux": liste_hop,
         "debut_hop": nb_bases + len(noeuds),   # numéro du premier hôpital dans les matrices
         "ignores": ignores,
+        "departs": departs,                # None = planification initiale (toutes les ambulances à leur base, à 0)
+        "dynamique": departs is not None,
         "dist": dist,                      # km
         "temps": temps,                    # minutes entières
         "duree_max": int(params.get("duree_max", 480)),
@@ -191,24 +217,33 @@ def construire_solution(inst, routes_noeuds):
 
     routes_noeuds : liste de (base, sequence) ; `base` = numéro de base (0..B-1) et `sequence` = liste de
     (numéro de point du patient, numéro de l'hôpital 0..H-1) dans l'ordre de passage. Les heures sont
-    recalculées au plus tôt (départ de la base à l'instant 0). Les tournées vides sont ignorées mais
-    consomment une ambulance de leur base, ce qui conserve la numérotation d'OR-Tools.
+    recalculées au plus tôt. Les tournées vides sont ignorées mais consomment une ambulance de leur base,
+    ce qui conserve la numérotation d'OR-Tools.
+
+    Planification initiale : chaque ambulance part de sa base à l'instant 0.
+    Re-planification (`inst["departs"]`) : elle repart de sa position actuelle à l'heure où elle redevient
+    disponible, et ses missions déjà engagées (« figées ») restent en tête de sa tournée.
+    Le délai d'un patient se compte depuis son heure d'appel.
     """
     temps, dist, noeuds, hopitaux = inst["temps"], inst["dist"], inst["noeuds"], inst["hopitaux"]
     s, s_h, B, Hd = inst["service"], inst["temps_hopital"], inst["nb_bases"], inst["debut_hop"]
-    vehicules = inst["vehicules"]
+    vehicules, departs = inst["vehicules"], inst.get("departs")
+    index_hop = {str(h["id"]): i for i, h in enumerate(hopitaux)}
     routes, servis, utilisees = [], set(), {}
-    recus = [0] * len(hopitaux)
-    duree_totale, penalites_retard = 0, 0
+    duree_totale = 0
 
     for depot, seq in routes_noeuds:
         pool = [k for k, d in enumerate(vehicules) if d == depot]
         rang = utilisees.get(depot, 0)
         utilisees[depot] = rang + 1
-        if not seq:
-            continue
         k = pool[min(rang, len(pool) - 1)]
-        t_depart, pos, km, arrets = 0, depot, 0.0, []
+        dep = departs[k] if departs else None
+        arrets = [dict(a) for a in dep["arrets"]] if dep else []        # missions déjà engagées
+        if not seq and not arrets:
+            continue
+        t_depart = dep["libre"] if dep else 0
+        pos = dep["pos"] if dep else depot
+        km = dep["km"] if dep else 0.0
         for nd, h in seq:
             info, hop = noeuds[nd - B], hopitaux[h]
             hi = Hd + h
@@ -216,11 +251,10 @@ def construire_solution(inst, routes_noeuds):
             arrivee_hop = arrivee + s + temps[nd][hi]           # arrivée à l'hôpital
             t_depart = arrivee_hop + s_h                        # départ de l'hôpital
             km += dist[pos][nd] + dist[nd][hi]
-            penalites_retard += max(0, arrivee - cible(info["urgence"])) * penalite(info["urgence"])
             servis.add(nd)
-            recus[h] += 1
             arrets.append({"patient_id": info["patient_id"], "x": info["x"], "y": info["y"],
-                           "urgence": info["urgence"], "arrivee_min": arrivee,
+                           "urgence": info["urgence"], "appel": info["appel"], "arrivee_min": arrivee,
+                           "attente_min": arrivee - info["appel"], "fige": False,
                            "hopital_id": hop["id"], "hopital_x": hop["x"], "hopital_y": hop["y"],
                            "arrivee_hopital_min": arrivee_hop})
             pos = hi
@@ -229,6 +263,13 @@ def construire_solution(inst, routes_noeuds):
         duree_totale += duree
         routes.append({"ambulance": k + 1, "base_id": inst["bases"][depot]["id"], "arrets": arrets,
                        "duree_min": duree, "distance_km": round(km, 2)})
+
+    # Pénalités de retard et occupation des hôpitaux, sur toutes les missions (figées comprises)
+    penalites_retard, recus = 0, [0] * len(hopitaux)
+    for r in routes:
+        for a in r["arrets"]:
+            penalites_retard += max(0, a["attente_min"] - cible(a["urgence"])) * penalite(a["urgence"])
+            recus[index_hop[str(a["hopital_id"])]] += 1
 
     non_servis, par_gravite = [], {}
     for i in range(B, B + len(noeuds)):
@@ -240,7 +281,7 @@ def construire_solution(inst, routes_noeuds):
     return {
         "bases": inst["bases"],
         "hopitaux": [{"id": h["id"], "nom": h["nom"], "x": h["x"], "y": h["y"],
-                      "recus": recus[i], "capacite": h["capacite"]} for i, h in enumerate(hopitaux)],
+                      "recus": recus[i], "capacite": h["capacite_totale"]} for i, h in enumerate(hopitaux)],
         "service": s,
         "temps_hopital": s_h,
         "nb_ambulances": inst["nb_amb"],
@@ -259,8 +300,8 @@ def indicateurs(solution):
     """Indicateurs de comparaison entre méthodes (mêmes définitions pour OR-Tools, Gurobi et le glouton)."""
     arrets = [a for r in solution.get("routes", []) for a in r["arrets"]]
     total = len(arrets) + len(solution.get("non_servis", []))
-    critiques = [a["arrivee_min"] for a in arrets if a["urgence"] == 1]
-    dans = sum(1 for a in arrets if a["arrivee_min"] <= cible(a["urgence"]))
+    critiques = [a["attente_min"] for a in arrets if a["urgence"] == 1]
+    dans = sum(1 for a in arrets if a["attente_min"] <= cible(a["urgence"]))
     return {"cout": solution["cout"]["total"], "temps_total": solution["temps_total_min"],
             "servis": len(arrets), "total": total,
             "attente_critique": round(sum(critiques) / len(critiques), 1) if critiques else None,

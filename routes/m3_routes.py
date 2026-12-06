@@ -12,12 +12,14 @@ from plotly.subplots import make_subplots
 from modules.m3_commun import CIBLES, indicateurs
 from modules.m3_donnees import charger_donnees
 from modules.m3_glouton import solve_glouton
+from modules.m3_replanification import simuler_urgence
 from modules.m3_tournees_amb import solve
 
 bp = Blueprint("m3", __name__, url_prefix="/m3")
 
 PARAMS_DEFAUT = {"par_base": 1, "duree_max": 480, "nb_patients": 15, "bases_ids": [],   # vide = toutes les bases
-                 "taux_lits_libres": 5, "temps_hopital": 10, "vitesse_kmh": 50, "limite_temps": 5}
+                 "taux_lits_libres": 5, "temps_hopital": 10, "vitesse_kmh": 50, "limite_temps": 5,
+                 "urg_commune": "", "urg_gravite": 1, "urg_heure": 30}
 TEMPS_SERVICE = 10        # minutes de prise en charge chez le patient
 MAX_PATIENTS_EXACT = 12   # au-delà, Gurobi devient trop lent pour une page web
 LIMITE_EXACT = 20         # secondes max laissées à Gurobi sur la page
@@ -61,6 +63,9 @@ def _lire_formulaire(form):
         "temps_hopital": _entier(form.get("temps_hopital"), 10, 0, 60),
         "vitesse_kmh": _entier(form.get("vitesse_kmh"), 50, 20, 120),
         "limite_temps": _entier(form.get("limite_temps"), 5, 1, 30),
+        "urg_commune": form.get("urg_commune", ""),
+        "urg_gravite": _entier(form.get("urg_gravite"), 1, 1, 3),
+        "urg_heure": _entier(form.get("urg_heure"), 30, 1, 400),
     }
 
 
@@ -78,30 +83,33 @@ def _params_solveur(form, nb_patients=None):
 # ---------------------------------------------------------------------------
 # Carte (Folium) — coordonnées en km : repère simple, sans fond de carte réel
 # ---------------------------------------------------------------------------
-def _fleche(m, p1, p2, couleur, taille=20):
+def _fleche(m, p1, p2, couleur, taille=20, opacite=1.0):
     """Petite flèche au milieu du segment p1 -> p2 (points en (y, x)), orientée dans le sens du déplacement."""
     (y1, x1), (y2, x2) = p1, p2
     if abs(x2 - x1) + abs(y2 - y1) < 1e-9:
         return
     angle = math.degrees(math.atan2(-(y2 - y1), x2 - x1))   # l'axe y de l'écran est inversé
     html = (f'<div style="transform:rotate({angle:.1f}deg);font-size:{taille}px;line-height:{taille}px;'
-            f'width:{taille}px;height:{taille}px;text-align:center;color:{couleur};'
+            f'width:{taille}px;height:{taille}px;text-align:center;color:{couleur};opacity:{opacite};'
             f'text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;">&#9654;</div>')
     folium.Marker([(y1 + y2) / 2, (x1 + x2) / 2],
                   icon=folium.DivIcon(html=html, icon_size=(taille, taille),
                                       icon_anchor=(taille / 2, taille / 2))).add_to(m)
 
 
-def _segment(m, p1, p2, couleur, genre, texte):
+def _segment(m, p1, p2, couleur, genre, texte, attenue=False):
     """Trait + flèche. genre : 'approche' (vers le patient), 'transport' (patient -> hôpital), 'retour' (base)."""
     styles = {"approche": dict(weight=4, opacity=0.9),
               "transport": dict(weight=5, opacity=0.95, dash_array="10,8"),
               "retour": dict(weight=2, opacity=0.55, dash_array="2,6")}
-    folium.PolyLine([p1, p2], color=couleur, tooltip=texte, **styles[genre]).add_to(m)
-    _fleche(m, p1, p2, couleur, 15 if genre == "retour" else 20)
+    style = dict(styles[genre])
+    if attenue:      # mission déjà engagée avant l'appel de la nouvelle urgence
+        style["opacity"] = round(style["opacity"] * 0.4, 2)
+    folium.PolyLine([p1, p2], color=couleur, tooltip=texte, **style).add_to(m)
+    _fleche(m, p1, p2, couleur, 15 if genre == "retour" else 20, 0.45 if attenue else 1.0)
 
 
-def _carte(data, solution):
+def _carte(data, solution, extras=None):
     communes = _df(data, "communes")
     bases, hopitaux = solution["bases"], solution["hopitaux"]
     coord_base = {str(b["id"]): (b["x"], b["y"]) for b in bases}
@@ -138,11 +146,12 @@ def _carte(data, solution):
         nom, pos = f"Ambulance {r['ambulance']}", (by, bx)
         for a in r["arrets"]:
             pat, hop = (a["y"], a["x"]), (a["hopital_y"], a["hopital_x"])
+            att = bool(a.get("fige"))
             _segment(m, pos, pat, col, "approche",
-                     f"{nom} : en route vers le patient {a['patient_id']} (arrivée {a['arrivee_min']} min)")
+                     f"{nom} : en route vers le patient {a['patient_id']} (arrivée {a['arrivee_min']} min)", att)
             _segment(m, pat, hop, col, "transport",
                      f"{nom} : patient {a['patient_id']} → hôpital {a['hopital_id']} "
-                     f"(arrivée {a['arrivee_hopital_min']} min)")
+                     f"(arrivée {a['arrivee_hopital_min']} min)", att)
             pos = hop
         _segment(m, pos, (by, bx), col, "retour", f"{nom} : retour à la base {r['base_id']}")
 
@@ -153,10 +162,25 @@ def _carte(data, solution):
             u = _urg(a["urgence"])
             html = (f'<div style="background:{COULEURS_URG.get(u, "#888")};border:3px solid {col};color:#fff;'
                     f'font:700 11px sans-serif;width:26px;height:26px;border-radius:50%;display:flex;'
-                    f'align-items:center;justify-content:center;">{a["patient_id"]}</div>')
+                    f'align-items:center;justify-content:center;opacity:{0.5 if a.get("fige") else 1};">'
+                    f'{a["patient_id"]}</div>')
             folium.Marker([a["y"], a["x"]], icon=folium.DivIcon(html=html, icon_size=(26, 26), icon_anchor=(13, 13)),
                           tooltip=f"Patient {a['patient_id']} · {LIBELLES_URG.get(u, '')} · mission n°{ordre} de "
-                                  f"l'ambulance {r['ambulance']} · arrivée {a['arrivee_min']} min").add_to(m)
+                                  f"l'ambulance {r['ambulance']} · arrivée {a['arrivee_min']} min"
+                                  + (" (déjà engagée à l'appel)" if a.get("fige") else "")).add_to(m)
+
+    # Re-planification : position des ambulances à l'instant de l'appel et nouvelle urgence entourée
+    if extras:
+        couleur = {r["ambulance"]: COULEURS_AMB[i % len(COULEURS_AMB)] for i, r in enumerate(solution["routes"])}
+        for amb, e in extras["positions"].items():
+            folium.CircleMarker([e["y"], e["x"]], radius=7, color=couleur.get(amb, "#444"), weight=3, fill=True,
+                                fill_color="#fff", fill_opacity=1,
+                                tooltip=f"Ambulance {amb} à l'instant de l'appel ({extras['appel']} min) — "
+                                        f"disponible à {int(e['libre'])} min").add_to(m)
+        u = extras["urgence"]
+        if u:
+            folium.CircleMarker([u["y"], u["x"]], radius=18, color="#d62728", weight=3, fill=False,
+                                tooltip=f"Nouvelle urgence : patient {u['id']} (appel à {extras['appel']} min)").add_to(m)
 
     m.fit_bounds([[ymin, xmin], [ymax, xmax]])
 
@@ -170,7 +194,9 @@ def _carte(data, solution):
                + trait.format(style="2px dotted") + 'retour à la base<br>'
                '<b>Gravité</b><br>'
                + "".join(f'<span style="color:{COULEURS_URG[k]};">●</span> {LIBELLES_URG[k]}<br>' for k in (1, 2, 3))
-               + '<small>Numéro dans le cercle = n° du patient</small></div>')
+               + '<small>Numéro dans le cercle = n° du patient</small>'
+               + ("<br><small>Traits pâles = missions déjà engagées à l'appel<br>cercle blanc = position de l'ambulance à l'appel"
+                  "<br>anneau rouge = nouvelle urgence</small>" if extras else "") + '</div>')
     m.get_root().html.add_child(folium.Element(legende))
     return m._repr_html_()
 
@@ -182,7 +208,7 @@ def _nom_amb(r):
     return f"Ambulance {r['ambulance']} · base {r['base_id']}"
 
 
-def _gantt(solution):
+def _gantt(solution, appel=None):
     routes = solution["routes"]
     s, s_h = solution["service"], solution["temps_hopital"]
     fig = go.Figure()
@@ -230,6 +256,9 @@ def _gantt(solution):
                          marker=dict(color="#1a5f7a"), text=texte, textposition="inside",
                          hovertemplate="Hôpital %{text}<br>Arrivée : %{base} min<extra></extra>"))
 
+    if appel is not None:
+        fig.add_vline(x=appel, line_dash="dash", line_color="#d62728", annotation_text="Appel de la nouvelle urgence",
+                      annotation_position="top")
     fig.update_layout(barmode="overlay", template="plotly_white", height=90 * len(routes) + 160,
                       xaxis_title="Temps écoulé depuis l'alerte (min)", yaxis=dict(autorange="reversed"),
                       legend=dict(orientation="h", y=1.2), margin=dict(l=10, r=10, t=40, b=40))
@@ -239,7 +268,7 @@ def _gantt(solution):
 # ---------------------------------------------------------------------------
 # Résultats
 # ---------------------------------------------------------------------------
-def _preparer_resultats(data, res):
+def _preparer_resultats(data, res, extras=None, appel=None):
     solution = res["solution"]
     routes = solution.get("routes", [])
     erreur = solution.get("erreur") if res["statut"] == "infaisable" else None
@@ -248,7 +277,7 @@ def _preparer_resultats(data, res):
                 "lignes": [], "cibles": [], "carte_html": "", "gantt_html": ""}
 
     arrets = [a for r in routes for a in r["arrets"]]
-    critiques = [a["arrivee_min"] for a in arrets if _urg(a["urgence"]) == 1]
+    critiques = [a["attente_min"] for a in arrets if _urg(a["urgence"]) == 1]
     kpis = {
         "statut": LIBELLES_STATUT.get(res["statut"], res["statut"]),
         "temps_total": solution["temps_total_min"],
@@ -257,7 +286,7 @@ def _preparer_resultats(data, res):
         "ambulances_utilisees": len(routes),
         "ambulances_total": solution["nb_ambulances"],
         "attente_critique": round(sum(critiques) / len(critiques), 1) if critiques else None,
-        "attente_max": max(a["arrivee_min"] for a in arrets),
+        "attente_max": max(a["attente_min"] for a in arrets),
         "temps_calcul": res["temps"],
     }
     # Respect des délais cibles, par gravité (un patient non servi compte comme délai non respecté)
@@ -267,7 +296,7 @@ def _preparer_resultats(data, res):
         non = solution["non_servis_par_gravite"].get(u, 0)
         if not servis_u and not non:
             continue
-        ok = sum(1 for a in servis_u if a["arrivee_min"] <= CIBLES[u])
+        ok = sum(1 for a in servis_u if a["attente_min"] <= CIBLES[u])
         cibles.append({"gravite": LIBELLES_URG[u], "cible": CIBLES[u], "total": len(servis_u) + non,
                        "servis": len(servis_u), "dans_cible": ok, "non_servis": non,
                        "pct": round(100 * ok / (len(servis_u) + non))})
@@ -277,7 +306,34 @@ def _preparer_resultats(data, res):
 
     lignes = [{"couleur": COULEURS_AMB[i % len(COULEURS_AMB)], **r} for i, r in enumerate(routes)]
     return {"resultat": res, "solution": solution, "erreur": None, "kpis": kpis, "lignes": lignes,
-            "cibles": cibles, "carte_html": _carte(data, solution), "gantt_html": _gantt(solution)}
+            "cibles": cibles, "carte_html": _carte(data, solution, extras), "gantt_html": _gantt(solution, appel)}
+
+
+# ---------------------------------------------------------------------------
+# Nouvelle urgence en cours de route (re-planification)
+# ---------------------------------------------------------------------------
+def _extras_carte(sim):
+    nouvelle = next((a for r in sim["apres"]["solution"]["routes"] for a in r["arrets"]
+                     if str(a["patient_id"]) == str(sim["id_urgence"])), None)
+    return {"appel": sim["appel"], "positions": sim["etats"],
+            "urgence": {"id": sim["id_urgence"], "x": nouvelle["x"], "y": nouvelle["y"]} if nouvelle else None}
+
+
+def _presenter_urgence(sim, data, form):
+    an = sim["analyse"]
+    communes = _df(data, "communes")
+    nom = communes[communes["id"].astype(str) == str(form["urg_commune"])]["nom"]
+    base_de = {r["ambulance"]: r["base_id"] for r in sim["avant"]["solution"]["routes"]}
+    etats = []
+    for amb, e in sorted(sim["etats"].items()):
+        etats.append({"ambulance": amb, "base_id": base_de.get(amb), "x": round(e["x"], 1), "y": round(e["y"], 1),
+                      "libre": int(e["libre"]), "engagees": len(e["arrets"]),
+                      "statut": "en mission, libre à partir de" if e["libre"] > sim["appel"]
+                                else "disponible (retour à la base), libre dès"})
+    return {"id": sim["id_urgence"], "commune": nom.iloc[0] if len(nom) else form["urg_commune"],
+            "gravite": LIBELLES_URG[form["urg_gravite"]], "appel": sim["appel"], "info": an["urgence"],
+            "etats": etats, "changements": an["changements"], "nb_figes": an["nb_figes"],
+            "non_servis": an["non_servis_apres"], "cout_avant": an["cout_avant"], "cout_apres": an["cout_apres"]}
 
 
 # ---------------------------------------------------------------------------
@@ -385,7 +441,9 @@ def page_m3():
     bases = sites[sites["type"] == "base_ambulance"]["id"].tolist()
 
     form = dict(PARAMS_DEFAUT)
-    contexte = {"form": form, "bases": bases, "resultat": None, "solution": None, "erreur": None,
+    communes_liste = [{"id": c["id"], "nom": c["nom"]} for c in _df(data, "communes").to_dict("records")]
+    form["urg_commune"] = str(communes_liste[0]["id"]) if communes_liste else ""
+    contexte = {"form": form, "bases": bases, "communes_liste": communes_liste, "urgence": None, "resultat": None, "solution": None, "erreur": None,
                 "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
                 "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(),
                 "max_patients_exact": MAX_PATIENTS_EXACT}
@@ -394,6 +452,15 @@ def page_m3():
         form.update(_lire_formulaire(request.form))
         action = request.form.get("action", "resoudre")
         try:
+            if action == "urgence":
+                sim = simuler_urgence(data, _params_solveur(form), form["urg_commune"], form["urg_gravite"],
+                                      form["urg_heure"])
+                if sim["erreur"]:
+                    contexte["erreur"] = sim["erreur"]
+                else:
+                    contexte.update(_preparer_resultats(sim["data"], sim["apres"], _extras_carte(sim), sim["appel"]))
+                    contexte["urgence"] = _presenter_urgence(sim, data, form)
+                return render_template("m3_tournees_amb.html", **contexte)
             if action == "comparer":
                 contexte["comparaison"] = _comparaison(data, form)
                 return render_template("m3_tournees_amb.html", **contexte)

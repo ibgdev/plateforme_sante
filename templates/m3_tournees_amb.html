@@ -28,6 +28,10 @@
     .m3-bases { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
     .m3-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500 !important; }
     .m3-check input { width: auto !important; }
+    .m3-urgence { background: #fff5f4; border: 1px solid #f3c2bd; border-left: 6px solid #d62728; border-radius: 12px;
+                  padding: 14px 18px; margin: 10px 0 22px; }
+    .m3-urgence h3 { margin-top: 0; color: #8a1f17; }
+    .m3-fige { color: #8a98a3; }
     .m3-mieux { color: #1b7a3a; font-weight: 700; }
     .m3-moins { color: #b3261e; font-weight: 700; }
     .m3-btn.secondaire { background: #fff; color: #1a5f7a; border: 2px solid #1a5f7a; margin-left: 10px; }
@@ -100,6 +104,36 @@
         <button type="submit" name="action" value="resoudre" class="m3-btn">Résoudre</button>
         <button type="submit" name="action" value="comparer" class="m3-btn secondaire">Comparer OR-Tools / Gurobi</button>
     </section>
+
+    <section class="module-zone">
+        <h2>Urgence en cours de route : re-planification</h2>
+        <p class="m3-hint">Une nouvelle urgence est appelée alors que les ambulances sont déjà en mission : celles qui sont déjà
+            parties vers un patient ne peuvent plus faire demi-tour. Le plan est recalculé pour tout le reste, depuis la position
+            actuelle de chaque ambulance. Les autres paramètres du formulaire s'appliquent.</p>
+        <div class="m3-form-grid">
+            <div class="m3-field">
+                <label for="urg_commune">Commune de la nouvelle urgence</label>
+                <select id="urg_commune" name="urg_commune">
+                    {% for c in communes_liste %}
+                    <option value="{{ c.id }}" {% if form.urg_commune|string == c.id|string %}selected{% endif %}>{{ c.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m3-field">
+                <label for="urg_gravite">Gravité</label>
+                <select id="urg_gravite" name="urg_gravite">
+                    <option value="1" {% if form.urg_gravite == 1 %}selected{% endif %}>Critique (délai cible 30 min)</option>
+                    <option value="2" {% if form.urg_gravite == 2 %}selected{% endif %}>Urgent (60 min)</option>
+                    <option value="3" {% if form.urg_gravite == 3 %}selected{% endif %}>Normal (120 min)</option>
+                </select>
+            </div>
+            <div class="m3-field">
+                <label for="urg_heure">Heure de l'appel (min après le début)</label>
+                <input type="number" id="urg_heure" name="urg_heure" min="1" max="400" value="{{ form.urg_heure }}">
+            </div>
+        </div>
+        <button type="submit" name="action" value="urgence" class="m3-btn secondaire" style="margin-left:0;">Simuler la nouvelle urgence</button>
+    </section>
 </form>
 
 <section class="module-zone">
@@ -110,6 +144,57 @@
     {% elif not resultat %}
         <p class="m3-hint">Réglez les paramètres puis cliquez sur « Résoudre » pour afficher les tournées détaillées.</p>
     {% else %}
+        {% if urgence %}
+        <div class="m3-urgence">
+            <h3>Nouvelle urgence : patient n° {{ urgence.id }} ({{ urgence.commune }}, gravité {{ urgence.gravite|lower }}), appelée à {{ urgence.appel }} min</h3>
+            {% if urgence.info %}
+                <p>Prise en charge par l'<b>ambulance {{ urgence.info.ambulance }}</b> (base {{ urgence.info.base_id }}), arrivée chez le patient à
+                    <b>{{ urgence.info.arrivee_min }} min</b> : <b>{{ urgence.info.attente_min }} min d'attente</b> après l'appel
+                    (délai cible {{ urgence.info.cible }} min) —
+                    {% if urgence.info.dans_cible %}<span class="m3-mieux">délai respecté</span>{% else %}<span class="m3-moins">délai dépassé</span>{% endif %}.
+                    Transport vers l'hôpital {{ urgence.info.hopital_id }} (arrivée à {{ urgence.info.arrivee_hopital_min }} min).</p>
+            {% else %}
+                <p><span class="m3-moins">La nouvelle urgence n'a pas pu être servie</span> (durée maximale, ambulances ou lits insuffisants).</p>
+            {% endif %}
+            <p>{{ urgence.nb_figes }} mission(s) déjà engagée(s) à l'appel sont conservées. Coût du plan : {{ urgence.cout_avant }} avant l'appel
+                → {{ urgence.cout_apres }} après (nouvelle urgence incluse).</p>
+
+            <h4>État des ambulances à l'instant de l'appel</h4>
+            <table class="m3-table">
+                <thead><tr><th>Ambulance</th><th>Base</th><th>Position (km)</th><th>Missions engagées</th><th>Disponibilité</th></tr></thead>
+                <tbody>
+                {% for e in urgence.etats %}
+                    <tr><td>Ambulance {{ e.ambulance }}</td><td>{{ e.base_id }}</td><td>({{ e.x }} ; {{ e.y }})</td>
+                        <td>{{ e.engagees }}</td><td>{{ e.statut }} {{ e.libre }} min</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+
+            <h4>Impact sur les autres patients</h4>
+            {% if urgence.changements %}
+            <table class="m3-table">
+                <thead><tr><th>Patient</th><th>Ambulance</th><th>Arrivée avant</th><th>Arrivée après</th><th>Écart</th></tr></thead>
+                <tbody>
+                {% for c in urgence.changements %}
+                    <tr><td>#{{ c.patient_id }}</td>
+                        <td>{% if c.ambulance_avant is none %}non servi avant → {{ c.ambulance_apres }}{% elif c.ambulance_avant != c.ambulance_apres %}{{ c.ambulance_avant }} → {{ c.ambulance_apres }}{% else %}{{ c.ambulance_apres }}{% endif %}</td>
+                        <td>{% if c.arrivee_avant is none %}—{% else %}{{ c.arrivee_avant }} min{% endif %}</td>
+                        <td>{{ c.arrivee_apres }} min</td>
+                        <td>{% if c.delta is none %}—{% else %}<b class="{% if c.delta > 0 %}m3-moins{% elif c.delta < 0 %}m3-mieux{% endif %}">{{ '%+d'|format(c.delta) }} min</b>{% endif %}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+                <p class="m3-hint">Aucun autre patient n'est retardé ou réaffecté.</p>
+            {% endif %}
+            {% if urgence.non_servis %}
+                <p><span class="m3-moins">Patients non servis après re-planification :</span> {{ urgence.non_servis | join(", ") }}.
+                   Les moins graves sont sacrifiés en premier.</p>
+            {% endif %}
+        </div>
+        <p class="m3-hint">Les indicateurs, la carte et le planning ci-dessous montrent le plan après re-planification.</p>
+        {% endif %}
+
         <div class="m3-kpis">
             <div class="m3-kpi"><span>Statut</span><b>{{ kpis.statut }}</b></div>
             <div class="m3-kpi"><span>Temps total des tournées</span><b>{{ kpis.temps_total }} min</b></div>
@@ -175,7 +260,7 @@
                     <td><span class="m3-dot" style="background: {{ r.couleur }};"></span>Ambulance {{ r.ambulance }}</td>
                     <td>Base {{ r.base_id }}</td>
                     <td>Base →
-                        {% for a in r.arrets %}#{{ a.patient_id }} ({{ a.arrivee_min }} min) → Hôpital {{ a.hopital_id }} ({{ a.arrivee_hopital_min }} min) → {% endfor %}
+                        {% for a in r.arrets %}<span class="{% if a.fige %}m3-fige{% endif %}">#{{ a.patient_id }} ({{ a.arrivee_min }} min) → Hôpital {{ a.hopital_id }} ({{ a.arrivee_hopital_min }} min){% if a.fige %} ✓{% endif %}</span> → {% endfor %}
                         Base</td>
                     <td>{{ r.arrets | length }}</td>
                     <td>{{ r.duree_min }} min</td>
