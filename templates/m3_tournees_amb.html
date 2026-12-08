@@ -2,51 +2,12 @@
 
 {% block title %}M3 — Tournées d'ambulances{% endblock %}
 
-{% block content %}
-<style>
-    .m3-intro { color: #5b6b76; max-width: 820px; margin-bottom: 1.5rem; }
-    .m3-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-top: 12px; }
-    .m3-field label { display: block; font-size: .85rem; font-weight: 600; color: #34454f; margin-bottom: 4px; }
-    .m3-field input, .m3-field select { width: 100%; padding: 8px 10px; border: 1px solid #c5d0d7; border-radius: 8px; font-size: 1rem; background: #fff; }
-    .m3-field small { color: #7b8a94; }
-    .m3-btn { margin-top: 18px; padding: 11px 28px; font-size: 1rem; font-weight: 700; color: #fff; background: #1a5f7a;
-              border: 0; border-radius: 10px; cursor: pointer; transition: background .15s, transform .05s; }
-    .m3-btn:hover { background: #134a5f; }
-    .m3-btn:active { transform: translateY(1px); }
-    .m3-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 14px 0 22px; }
-    .m3-kpi { background: #fff; border: 1px solid #dbe4e9; border-left: 5px solid #1a5f7a; border-radius: 10px; padding: 12px 16px; }
-    .m3-kpi span { display: block; font-size: .8rem; color: #6b7b86; }
-    .m3-kpi b { font-size: 1.6rem; color: #1b2a33; }
-    .m3-kpi.alerte { border-left-color: #d62728; }
-    .m3-alert { background: #fdecea; border: 1px solid #f5c2be; color: #8a1f17; padding: 12px 16px; border-radius: 10px; margin: 14px 0; }
-    .m3-warn { background: #fff6e5; border: 1px solid #f3d9a4; color: #7a5200; padding: 12px 16px; border-radius: 10px; margin: 14px 0; }
-    .m3-hint { color: #6b7b86; font-style: italic; }
-    .m3-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    .m3-table th, .m3-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e4ebef; }
-    .m3-table th { background: #f2f6f8; font-size: .85rem; color: #34454f; }
-    .m3-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
-    .m3-bases { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
-    .m3-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500 !important; }
-    .m3-check input { width: auto !important; }
-    .m3-urgence { background: #fff5f4; border: 1px solid #f3c2bd; border-left: 6px solid #d62728; border-radius: 12px;
-                  padding: 14px 18px; margin: 10px 0 22px; }
-    .m3-urgence h3 { margin-top: 0; color: #8a1f17; }
-    .m3-fige { color: #8a98a3; }
-    .m3-mieux { color: #1b7a3a; font-weight: 700; }
-    .m3-moins { color: #b3261e; font-weight: 700; }
-    .m3-btn.secondaire { background: #fff; color: #1a5f7a; border: 2px solid #1a5f7a; margin-left: 10px; }
-    .m3-btn.secondaire:hover { background: #eaf3f7; }
-    .m3-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 14px 0; }
-    .m3-carte { background: #fff; border: 1px solid #dbe4e9; border-radius: 12px; padding: 16px 18px; }
-    .m3-carte h4 { margin: 0 0 8px; color: #1a5f7a; }
-    .m3-carte p { margin: 4px 0; }
-    .m3-map { margin: 10px 0 24px; border-radius: 10px; overflow: hidden; border: 1px solid #dbe4e9; }
-    #m3-chargement { display:none; position:fixed; inset:0; z-index:100000; background:rgba(255,255,255,.78); align-items:center; justify-content:center; font-weight:700; color:#1a5f7a; }
-    #m3-chargement.actif { display:flex; }
-    #m3-chargement span { border:4px solid #dbe4e9; border-top-color:#1a5f7a; border-radius:50%; width:34px; height:34px; margin-right:12px; animation:m3-tour 0.8s linear infinite; }
-    @keyframes m3-tour { to { transform:rotate(360deg); } }
-</style>
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/m3_style.css') }}">
+{% endblock %}
 
+{% block content %}
+<div class="m3-page">
 <h1>M3 — Tournées d'ambulances</h1>
 <p class="m3-intro">
     Chaque ambulance part de sa base, prend en charge un patient, le dépose à l'hôpital choisi par le solveur
@@ -269,9 +230,9 @@
                 <tr>
                     <td><span class="m3-dot" style="background: {{ r.couleur }};"></span>Ambulance {{ r.ambulance }}</td>
                     <td>Base {{ r.base_id }}</td>
-                    <td>Base →
+                    <td>{% if r.disponible %}<span class="m3-disponible">Aucune mission attribuée dans le plan retenu ; ambulance gardée disponible en réserve.</span>{% else %}Base →
                         {% for a in r.arrets %}<span class="{% if a.fige %}m3-fige{% endif %}">#{{ a.patient_id }} ({{ a.arrivee_min }} min) → Hôpital {{ a.hopital_id }} ({{ a.arrivee_hopital_min }} min){% if a.fige %} ✓{% endif %}</span> → {% endfor %}
-                        Base</td>
+                        Base{% endif %}</td>
                     <td>{{ r.arrets | length }}</td>
                     <td>{{ r.duree_min }} min</td>
                     <td>{{ r.distance_km }} km</td>
@@ -361,10 +322,25 @@
     {% endif %}
     {% if sensibilite_html %}<details open><summary><b>Analyse de sensibilité</b></summary><p class="m3-hint">Le coût et l'attente critique sont recalculés en faisant varier un seul paramètre à la fois, sur les mêmes patients. L'heure d'appel est modifiée pour le premier cas critique.</p>{{ sensibilite_html | safe }}</details>{% endif %}
 </section>
-<div id="m3-chargement"><span></span>Calcul en cours, veuillez patienter…</div>
+</div>
+<div id="m3-chargement" role="status" aria-live="polite"><span></span>Calcul en cours, veuillez patienter…</div>
 <script>
 document.querySelectorAll('form').forEach(function(form){form.addEventListener('submit',function(){document.getElementById('m3-chargement').classList.add('actif');});});
-document.querySelectorAll('section.module-zone h2').forEach(function(h){if(!h.textContent.trim().match(/^[34]\./)){return;}var parent=h.parentNode;var d=document.createElement('details');d.open=false;parent.insertBefore(d,h);d.appendChild(h);while(d.nextElementSibling){d.appendChild(d.nextElementSibling);}});
-if(location.hash==='#resultats'||document.querySelector('.m3-alert, .m3-kpis, .m3-urgence')){var r=document.querySelector('.m3-kpis, .m3-alert, .m3-urgence');if(r){setTimeout(function(){r.scrollIntoView({behavior:'smooth',block:'start'});},150);}}
+var ouvrirResultats={{ 'true' if resultat or erreur or urgence else 'false' }};
+var ouvrirAnalyse={{ 'true' if sensibilite_html or comparaison else 'false' }};
+document.querySelectorAll('section.module-zone h2').forEach(function(h){
+  var correspondance=h.textContent.trim().match(/^([34])\./); if(!correspondance){return;}
+  var numero=correspondance[1], parent=h.parentNode, d=document.createElement('details');
+  d.className='m3-section-repliable'; d.id=numero==='3'?'m3-resultats-panel':'m3-analyse-panel';
+  d.open=numero==='3'?ouvrirResultats:ouvrirAnalyse;
+  var summary=document.createElement('summary');
+  summary.className='m3-section-title';
+  summary.innerHTML='<span role="heading" aria-level="2"></span>';
+  summary.firstChild.textContent=h.textContent;
+  parent.insertBefore(d,h); d.appendChild(summary); h.remove();
+  while(d.nextElementSibling){d.appendChild(d.nextElementSibling);}
+});
+var cible=ouvrirResultats?document.getElementById('m3-resultats-panel'):(ouvrirAnalyse?document.getElementById('m3-analyse-panel'):null);
+if(cible){setTimeout(function(){cible.scrollIntoView({behavior:'smooth',block:'start'});},250);}
 </script>
 {% endblock %}

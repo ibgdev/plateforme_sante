@@ -327,7 +327,18 @@ def _preparer_resultats(data, res, extras=None, appel=None, params=None):
         total += len(servis_u) + non
     kpis["pct_cibles"] = round(100 * total_ok / total) if total else None
 
-    lignes = [{"couleur": COULEURS_AMB[i % len(COULEURS_AMB)], **r} for i, r in enumerate(routes)]
+    lignes = [{"couleur": COULEURS_AMB[(int(r["ambulance"]) - 1) % len(COULEURS_AMB)], **r} for r in routes]
+    ambulances_actives = {int(r["ambulance"]) for r in routes}
+    bases = solution.get("bases", [])
+    par_base = max(1, int((params or {}).get("par_base", 1)))
+    for numero in range(1, int(solution.get("nb_ambulances", 0)) + 1):
+        if numero in ambulances_actives:
+            continue
+        index_base = min((numero - 1) // par_base, len(bases) - 1)
+        base_id = bases[index_base]["id"] if bases else "—"
+        lignes.append({"ambulance": numero, "base_id": base_id, "arrets": [], "duree_min": 0,
+                       "distance_km": 0, "couleur": COULEURS_AMB[(numero - 1) % len(COULEURS_AMB)],
+                       "disponible": True})
     return {"resultat": res, "solution": solution, "erreur": None, "kpis": kpis, "lignes": lignes,
             "cibles": cibles, "carte_html": _carte(data, solution, extras), "gantt_html": _gantt(solution, appel)}
 

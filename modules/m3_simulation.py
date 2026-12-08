@@ -31,8 +31,12 @@ def construire_trajets(solution, couleurs, extras=None):
         for a in r["arrets"]:
             e = etats.get(r["ambulance"])
             if fige_prec and not a.get("fige") and e is not None and e["libre"] > depart_prec:
-                if abs(e["x"] - hop_prec[1]) > 1e-9 or abs(e["y"] - hop_prec[0]) > 1e-9:
-                    pts.append([float(e["libre"]), float(e["y"]), float(e["x"]), "retour", ""])
+                pts.append([float(e["libre"]), float(e["y"]), float(e["x"]), "attente", ""])
+                hop_prec = (float(e["y"]), float(e["x"]))
+                depart_prec = max(depart_prec, float(e["libre"]))
+            if not a.get("fige") and float(a.get("appel", 0)) > depart_prec:
+                # L'ambulance reste à sa position jusqu'à l'appel avant de partir vers ce patient.
+                pts.append([float(a["appel"]), float(hop_prec[0]), float(hop_prec[1]), "attente", str(a["patient_id"])])
             pts += [
                 [a["arrivee_min"], float(a["y"]), float(a["x"]), "approche", str(a["patient_id"])],
                 [a["arrivee_min"] + s, float(a["y"]), float(a["x"]), "soins", str(a["patient_id"])],
@@ -65,6 +69,8 @@ function etatA(points, t) {
   return {y: a[1] + f * (b[1] - a[1]), x: a[2] + f * (b[2] - a[2]), mode: b[3], ref: b[4], fini: false};
 }
 function libelle(mode, ref) {
+  if (mode === "attente" && ref) { return "en attente de l'appel du patient " + ref; }
+  if (mode === "attente") { return "en attente"; }
   if (mode === "approche") { return "vers le patient " + ref; }
   if (mode === "soins") { return "soins, patient " + ref; }
   if (mode === "transport") { return "vers l'hôpital " + ref; }
