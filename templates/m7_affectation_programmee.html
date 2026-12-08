@@ -1,0 +1,511 @@
+{% extends "base.html" %}
+
+{% block title %}Affectation Programmée {% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hospital-map.css') }}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<style>
+    .m7-panel {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 1.35rem;
+        margin-bottom: 1.15rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+    }
+    .m7-panel h2 { font-size: 1.12rem; color: #0f172a; margin: 0 0 .35rem; font-weight: 750; }
+    .m7-prg-card {
+        background: #fff;
+        border: 1.5px solid #99f6e4;
+        border-radius: 14px;
+        padding: 1.35rem;
+        margin-bottom: 1.15rem;
+        box-shadow: 0 4px 14px rgba(13, 148, 136, .06);
+    }
+    .m7-prg-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .38rem;
+        padding: .24rem .68rem;
+        border-radius: 999px;
+        background: #ccfbf1;
+        color: #0f766e;
+        font-size: .75rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: .55rem;
+    }
+    .m7-prg-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+    .m7-prg-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+    @media (max-width: 720px) {
+        .m7-prg-row2, .m7-prg-row3 { grid-template-columns: 1fr; }
+    }
+    .m7-prg-field { margin-top: .7rem; }
+    .m7-prg-field label { display: block; font-size: .82rem; font-weight: 700; color: #1e293b; margin-bottom: .25rem; }
+    .m7-prg-field input,
+    .m7-prg-field select {
+        width: 100%;
+        padding: .52rem .65rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font: inherit;
+        font-size: .88rem;
+        background: #fff;
+        color: #0f172a;
+    }
+    .m7-period-preview {
+        margin-top: .5rem;
+        padding: .55rem .8rem;
+        border-radius: 8px;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #0f766e;
+        font-size: .83rem;
+        font-weight: 600;
+    }
+    .m7-chip-bar { display: flex; gap: .32rem; flex-wrap: wrap; margin-top: .3rem; }
+    .m7-chip-toggle {
+        font-size: .73rem;
+        padding: .16rem .45rem;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        cursor: pointer;
+    }
+    .m7-chip-toggle:hover { background: #f0fdfa; border-color: #0d9488; color: #0f766e; }
+
+    /* Bed Selection Cards in Modal */
+    .m7-compat-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: .75rem;
+    }
+    .m7-bed-choice-card {
+        border: 1.5px solid #cbd5e1;
+        background: #fff;
+        border-radius: 12px;
+        padding: .85rem;
+        cursor: pointer;
+        transition: all .15s ease;
+    }
+    .m7-bed-choice-card:hover { border-color: #0d9488; background: #f8fafc; }
+    .m7-bed-choice-card.selected {
+        border-color: #059669;
+        background: #ecfdf5;
+        box-shadow: 0 0 0 2px rgba(5, 150, 105, .2);
+    }
+    .m7-bed-badge-avail {
+        font-size: .72rem;
+        font-weight: 750;
+        padding: .16rem .5rem;
+        border-radius: 999px;
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+    .m7-bed-badge-rec {
+        font-size: .72rem;
+        font-weight: 750;
+        padding: .16rem .5rem;
+        border-radius: 999px;
+        background: #dcfce7;
+        color: #15803d;
+    }
+    .m7-bed-choice-card.selected .m7-bed-badge-avail,
+    .m7-bed-choice-card.selected .m7-bed-badge-rec {
+        background: #059669;
+        color: #fff;
+    }
+    .m7-unavail-list {
+        margin-top: 1rem;
+        padding-top: .85rem;
+        border-top: 1px dashed #cbd5e1;
+    }
+    .m7-unavail-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: .6rem;
+        flex-wrap: wrap;
+        padding: .45rem .65rem;
+        border-radius: 8px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        margin-top: .4rem;
+        font-size: .81rem;
+        color: #475569;
+    }
+    .m7-clean-tag {
+        display: inline-block;
+        font-size: .7rem;
+        font-weight: 700;
+        padding: .08rem .4rem;
+        border-radius: 999px;
+        background: #fef9c3;
+        color: #854d0e;
+        border: 1px solid #fde047;
+    }
+    .m7-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: .6rem; }
+    .m7-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    .m7-table th, .m7-table td { padding: .55rem .65rem; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    .m7-table th { background: #f8fafc; color: #1e293b; font-weight: 700; font-size: .78rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="m7-cc-shell">
+    <header class="m7-page-hero">
+        <div class="m7-page-hero-inner">
+            <div>
+                <h1>Affectation Programmée</h1>
+                <p>Réservez un lit pour un patient sur une date et une durée précises en vérifiant automatiquement la disponibilité réelle et les jours de nettoyage.</p>
+            </div>
+            <div class="m7-quick-actions">
+                <a href="{{ url_for('m7.page_m7') }}" class="m7-btn m7-btn-outline">← Tableau de Bord</a>
+                <a href="{{ url_for('m7.page_calendrier_hopital_m7') }}" class="m7-btn m7-btn-navy">
+                    <i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Calendrier Hôpital
+                </a>
+                <a href="{{ url_for('m7.page_affectation_m7', choix='urgence') }}" class="m7-btn m7-btn-outline">
+                    Affectation Urgente
+                </a>
+            </div>
+        </div>
+    </header>
+
+    {% if flash_success %}
+    <div style="padding:.9rem 1.1rem; border-radius:10px; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem; font-weight:600;" role="status">
+        <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{ flash_success }}</span>
+        <a href="{{ url_for('m7.page_calendrier_hopital_m7') }}" class="m7-btn m7-btn-primary" style="font-size:.82rem;">Voir sur le Calendrier →</a>
+    </div>
+    {% endif %}
+
+    {% if error %}
+    <div style="padding:.9rem 1.1rem; border-radius:10px; background:#fff1f2; border:1px solid #fda4af; color:#9f1239; margin-bottom:1rem; font-weight:600;" role="alert">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ error }}
+    </div>
+    {% endif %}
+
+    <!-- CARTE PRINCIPALE : FORMULAIRE D'AFFECTATION PROGRAMMÉE -->
+    <section class="m7-prg-card">
+        <span class="m7-prg-badge"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Hospitalisation Programmée</span>
+        <h2 style="margin:0; font-size:1.18rem; color:#0f172a;">Planifier l'admission d'un patient sur une période</h2>
+        <p style="margin:.25rem 0 .85rem; color:#475569; font-size:.86rem;">
+            Le système vérifie les séjours actuels, les réservations futures, la non-mixité des chambres et le jour de nettoyage (1 j) des lits d'isolement.
+        </p>
+
+        <form id="prg-form" method="post" action="{{ url_for('m7.page_affectation_programmee_m7') }}">
+            <input type="hidden" name="prg_id" value="{{ next_prg_id }}">
+            <input type="hidden" id="prg-bed-id-input" name="prg_bed_id" value="">
+
+            <div class="m7-prg-row3">
+                <div class="m7-prg-field">
+                    <label for="prg-id-display">ID Dossier (auto-généré)</label>
+                    <input id="prg-id-display" value="{{ next_prg_id }}" disabled style="background:#f1f5f9; color:#64748b; cursor:not-allowed;">
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-nom">Nom</label>
+                    <input id="prg-nom" name="prg_nom" placeholder="Ex : Benali" required>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-prenom">Prénom</label>
+                    <input id="prg-prenom" name="prg_prenom" placeholder="Ex : Karim" required>
+                </div>
+            </div>
+
+            <div class="m7-prg-row3">
+                <div class="m7-prg-field">
+                    <label for="prg-age">Âge (ans)</label>
+                    <input id="prg-age" name="prg_age" type="number" min="0" max="130" placeholder="Ex : 48" required>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-gender">Sexe</label>
+                    <select id="prg-gender" name="prg_gender">
+                        <option value="F">Femme (F)</option>
+                        <option value="M">Homme (M)</option>
+                    </select>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-service">Service médical requis</label>
+                    <select id="prg-service" name="prg_service" required>
+                        {% for srv in all_services %}
+                        <option value="{{ srv }}">{{ srv|capitalize }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="m7-prg-row3">
+                <div class="m7-prg-field">
+                    <label for="prg-start-date">Date d'entrée prévue</label>
+                    <input id="prg-start-date" name="prg_start_date" type="date" value="{{ today_iso }}" required>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-duration">Durée du séjour (jours)</label>
+                    <input id="prg-duration" name="prg_duration" type="number" min="1" max="90" value="3" required>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-care">Niveau de soins</label>
+                    <select id="prg-care" name="prg_care_level">
+                        <option value="1">1 — Standard</option>
+                        <option value="2" selected>2 — Surveillance</option>
+                        <option value="3">3 — Soins intensifs</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="prg-period-preview" class="m7-period-preview"></div>
+
+            <div class="m7-prg-row2">
+                <div class="m7-prg-field">
+                    <label for="prg-isolation">Besoin d'isolement</label>
+                    <select id="prg-isolation" name="prg_isolation">
+                        <option value="false">Non</option>
+                        <option value="true">Oui (Chambre isolée · +1 j de nettoyage après sortie)</option>
+                    </select>
+                </div>
+                <div class="m7-prg-field">
+                    <label for="prg-equipment">Équipements médicaux requis</label>
+                    <input id="prg-equipment" name="prg_equipment" placeholder="Ex : monitor, oxygen">
+                    <div class="m7-chip-bar">
+                        <button type="button" class="m7-chip-toggle" data-prg-eq="monitor">+ Moniteur</button>
+                        <button type="button" class="m7-chip-toggle" data-prg-eq="respirator">+ Respirateur</button>
+                        <button type="button" class="m7-chip-toggle" data-prg-eq="oxygen">+ Oxygène</button>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" id="prg-search-beds-btn" class="m7-btn m7-btn-primary" style="width:100%; justify-content:center; margin-top:1.1rem; padding:.78rem; font-size:.95rem;">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Vérifier les lits disponibles sur cette période
+            </button>
+        </form>
+    </section>
+
+    <!-- MODALE DES LITS DISPONIBLES SUR LA PÉRIODE -->
+    <dialog class="m7-editor-dialog" id="prg-beds-modal" aria-labelledby="prg-modal-title" style="width:min(860px, calc(100vw - 2rem));">
+        <section class="m7-builder-section">
+            <header class="m7-modal-header" style="justify-content:space-between; flex-wrap:nowrap; align-items:flex-start; gap:.85rem;">
+                <div class="m7-modal-title-group" style="flex:1; min-width:0;">
+                    <span class="m7-modal-icon" aria-hidden="true"><i class="fa-solid fa-calendar-check"></i></span>
+                    <div>
+                        <h2 id="prg-modal-title">Lits disponibles sur la période</h2>
+                        <p id="prg-modal-subtitle"></p>
+                    </div>
+                </div>
+                <button type="button" class="m7-modal-close-btn" id="prg-close-modal" aria-label="Fermer" style="flex-shrink:0;">✕</button>
+            </header>
+
+            <div class="m7-modal-body">
+                <div id="prg-available-grid" class="m7-compat-grid"></div>
+                <div id="prg-unavailable-box" class="m7-unavail-list" hidden></div>
+
+                <div id="prg-modal-footer" style="margin-top:1.2rem; padding-top:.95rem; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.65rem;" hidden>
+                    <span id="prg-selected-summary" style="font-size:.85rem; color:#334155; font-weight:650;"></span>
+                    <button type="button" id="prg-confirm-btn" class="m7-btn m7-btn-primary" style="padding:.7rem 1.35rem;">
+                        Confirmer l'affectation programmée
+                    </button>
+                </div>
+            </div>
+        </section>
+    </dialog>
+
+    <!-- LISTE DES AFFECTATIONS PROGRAMMÉES -->
+    <section class="m7-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem;">
+            <h2>Affectations programmées enregistrées ({{ reservations|length }})</h2>
+            <a href="{{ url_for('m7.page_calendrier_hopital_m7') }}" class="m7-btn m7-btn-outline" style="font-size:.82rem;">Ouvrir le calendrier annuel →</a>
+        </div>
+        {% if reservations %}
+        <div class="m7-table-wrap">
+            <table class="m7-table">
+                <thead>
+                    <tr>
+                        <th>Patient</th>
+                        <th>Âge / Sexe</th>
+                        <th>Service</th>
+                        <th>Lit & Chambre</th>
+                        <th>Entrée</th>
+                        <th>Sortie prévue</th>
+                        <th>Nettoyage</th>
+                        <th style="text-align:right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reservations %}
+                    <tr>
+                        <td><strong>{{ r.nom }}</strong> <span style="color:#64748b; font-size:.76rem;">({{ r.patient_id }})</span></td>
+                        <td>{% if r.age is not none and r.age != '' %}{{ r.age }} ans{% else %}—{% endif %} · {{ 'Femme' if r.sexe == 'F' else ('Homme' if r.sexe == 'M' else '—') }}</td>
+                        <td>{{ r.service|capitalize }}</td>
+                        <td><strong>{{ r.lit_id }}</strong> · Ch. {{ r.chambre }}</td>
+                        <td>{{ r.date_debut }}</td>
+                        <td><strong>{{ r.date_fin }}</strong> ({{ r.duree_jours }} j)</td>
+                        <td>
+                            {% if r.jours_nettoyage and r.jours_nettoyage > 0 %}
+                                <span class="m7-clean-tag">+{{ r.jours_nettoyage }} j (Isolement)</span>
+                            {% else %}
+                                <span style="color:#64748b;">Aucun</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            <form method="post" action="{{ url_for('m7.annuler_affectation_programmee_m7') }}" style="display:inline;">
+                                <input type="hidden" name="res_id" value="{{ r.id }}">
+                                <input type="hidden" name="next" value="programmee">
+                                <button type="submit" style="border:0; background:#fee2e2; color:#991b1b; padding:.32rem .65rem; border-radius:6px; font-size:.76rem; font-weight:700; cursor:pointer;">Annuler</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p style="color:#64748b; margin-top:.4rem;">Aucune affectation programmée enregistrée pour le moment.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const startInp = document.getElementById("prg-start-date");
+        const durInp = document.getElementById("prg-duration");
+        const isoSel = document.getElementById("prg-isolation");
+        const previewEl = document.getElementById("prg-period-preview");
+        const form = document.getElementById("prg-form");
+        const modal = document.getElementById("prg-beds-modal");
+        const availGrid = document.getElementById("prg-available-grid");
+        const unavailBox = document.getElementById("prg-unavailable-box");
+        const modalSub = document.getElementById("prg-modal-subtitle");
+        const modalFooter = document.getElementById("prg-modal-footer");
+        const selSummary = document.getElementById("prg-selected-summary");
+        const bedIdInput = document.getElementById("prg-bed-id-input");
+
+        function updatePeriodPreview() {
+            const raw = startInp?.value;
+            const days = Math.max(1, parseInt(durInp?.value || "1", 10) || 1);
+            if (!raw || !previewEl) return;
+            const start = new Date(raw + "T00:00:00");
+            const end = new Date(start.getTime() + days * 86400000);
+            const fmt = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+            const isoExtra = isoSel?.value === "true" ? " · +1 jour de nettoyage automatique (lit d'isolement)" : "";
+            previewEl.textContent = `Période demandée : du ${fmt(start)} au ${fmt(end)} (${days} jour${days > 1 ? "s" : ""})${isoExtra}`;
+        }
+        startInp?.addEventListener("change", updatePeriodPreview);
+        durInp?.addEventListener("input", updatePeriodPreview);
+        isoSel?.addEventListener("change", updatePeriodPreview);
+        updatePeriodPreview();
+
+        document.querySelectorAll("[data-prg-eq]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const inp = document.getElementById("prg-equipment");
+                if (!inp) return;
+                const val = btn.dataset.prgEq;
+                const list = inp.value.split(",").map((s) => s.trim()).filter(Boolean);
+                const idx = list.indexOf(val);
+                if (idx === -1) list.push(val); else list.splice(idx, 1);
+                inp.value = list.join(", ");
+            });
+        });
+
+        document.getElementById("prg-close-modal")?.addEventListener("click", () => modal?.close());
+        modal?.addEventListener("click", (e) => { if (e.target === modal) modal.close(); });
+
+        document.getElementById("prg-search-beds-btn")?.addEventListener("click", async () => {
+            if (!form.reportValidity()) return;
+
+            const payload = {
+                service: document.getElementById("prg-service").value,
+                care_level: document.getElementById("prg-care").value,
+                isolation_required: document.getElementById("prg-isolation").value === "true",
+                required_equipment: document.getElementById("prg-equipment").value,
+                gender: document.getElementById("prg-gender").value,
+                date_debut: startInp.value,
+                duree_jours: durInp.value,
+            };
+
+            const resp = await fetch("{{ url_for('m7.api_lits_disponibles_periode') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            if (!data.ok) {
+                alert(data.error || "Erreur lors de la vérification.");
+                return;
+            }
+
+            const avail = data.available || [];
+            const unavail = data.unavailable || [];
+            bedIdInput.value = "";
+            availGrid.innerHTML = "";
+
+            modalSub.textContent = `${avail.length} lit(s) disponible(s) en ${payload.service} du ${data.periode.date_debut} au ${data.periode.date_fin} (${data.periode.duree_jours} j).`;
+
+            if (avail.length > 0) {
+                avail.forEach((b, idx) => {
+                    const card = document.createElement("div");
+                    card.className = "m7-bed-choice-card" + (idx === 0 ? " selected" : "");
+                    card.dataset.bedId = b.id;
+                    const badgeHtml = idx === 0
+                        ? `<span class="m7-bed-badge-rec">Recommandé</span>`
+                        : `<span class="m7-bed-badge-avail">Disponible</span>`;
+                    const cleanBadge = b.cleaning_days > 0
+                        ? `<div style="margin-top:.35rem;"><span class="m7-clean-tag">Nettoyage +${b.cleaning_days} j (libéré le ${b.date_fin_nettoyage})</span></div>`
+                        : "";
+                    card.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
+                            <strong style="color:#0f172a; font-size:.95rem;">Lit ${b.id}</strong>
+                            ${badgeHtml}
+                        </div>
+                        <div style="font-size:.8rem; color:#475569; margin-top:.3rem;">
+                            Ch. ${b.room_id} · Soins niv. ${b.care_level}${b.isolation ? " · Isolement" : ""}
+                        </div>
+                        <div style="font-size:.76rem; color:#64748b; margin-top:.2rem;">
+                            ${b.bloc || ""}${b.equipment.length ? " · " + b.equipment.join(", ") : ""}
+                        </div>
+                        ${cleanBadge}
+                    `;
+                    card.addEventListener("click", () => {
+                        availGrid.querySelectorAll(".m7-bed-choice-card").forEach((c) => c.classList.remove("selected"));
+                        card.classList.add("selected");
+                        bedIdInput.value = b.id;
+                        selSummary.textContent = `Lit sélectionné : ${b.id} (Ch. ${b.room_id}) · du ${data.periode.date_debut} au ${data.periode.date_fin}`;
+                    });
+                    availGrid.appendChild(card);
+                });
+                bedIdInput.value = avail[0].id;
+                selSummary.textContent = `Lit sélectionné : ${avail[0].id} (Ch. ${avail[0].room_id}) · du ${data.periode.date_debut} au ${data.periode.date_fin}`;
+                modalFooter.hidden = false;
+            } else {
+                availGrid.innerHTML = `<div style="padding:1rem; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:.88rem; grid-column:1/-1;">
+                    <strong>Aucun lit disponible sur cette période</strong> dans le service ${payload.service}. Consultez les indisponibilités ci-dessous ou choisissez une autre date.
+                </div>`;
+                modalFooter.hidden = true;
+            }
+
+            if (unavail.length > 0) {
+                unavailBox.hidden = false;
+                unavailBox.innerHTML = `<strong style="font-size:.84rem; color:#334155;">Lits indisponibles ou incompatibles sur cette période (${unavail.length})</strong>`
+                    + unavail.map((u) => `
+                        <div class="m7-unavail-item">
+                            <span><strong>${u.id}</strong> (Ch. ${u.room_id}${u.isolation ? " · ISO" : ""})</span>
+                            <span style="color:#9f1239; font-weight:600;">${u.reason}</span>
+                        </div>
+                    `).join("");
+            } else {
+                unavailBox.hidden = true;
+                unavailBox.innerHTML = "";
+            }
+
+            modal.showModal();
+        });
+
+        document.getElementById("prg-confirm-btn")?.addEventListener("click", () => {
+            if (!bedIdInput.value) return;
+            form.submit();
+        });
+    })();
+</script>
+{% endblock %}

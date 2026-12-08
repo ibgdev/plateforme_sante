@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+
+{% block title %}{% if assigned %}Confirmation d'Affectation{% else %}Mise en Liste d'Attente{% endif %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hospital-map.css') }}">
+<style>
+    .m7-confirm-wrap {
+        max-width: 780px;
+        margin: 1.5rem auto 2.5rem;
+    }
+    .m7-confirm-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+    }
+    .m7-confirm-banner {
+        padding: 1.5rem 1.75rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .m7-confirm-banner.is-success {
+        background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+        border-bottom-color: #a7f3d0;
+    }
+    .m7-confirm-banner.is-waiting {
+        background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+        border-bottom-color: #fde68a;
+    }
+    .m7-confirm-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.45rem;
+        flex-shrink: 0;
+    }
+    .m7-confirm-banner.is-success .m7-confirm-icon {
+        background: #10b981;
+        color: #ffffff;
+        box-shadow: 0 6px 14px rgba(16, 185, 129, 0.28);
+    }
+    .m7-confirm-banner.is-waiting .m7-confirm-icon {
+        background: #f59e0b;
+        color: #ffffff;
+        box-shadow: 0 6px 14px rgba(245, 158, 11, 0.28);
+    }
+    .m7-confirm-banner h2 {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+    .m7-confirm-banner p {
+        margin: 0.22rem 0 0;
+        font-size: 0.88rem;
+        color: #475569;
+    }
+    .m7-confirm-body {
+        padding: 1.5rem 1.75rem;
+    }
+    .m7-confirm-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+    }
+    @media (max-width: 620px) {
+        .m7-confirm-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .m7-detail-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 0.85rem 1rem;
+    }
+    .m7-detail-box.is-highlight {
+        background: #f0fdfa;
+        border-color: #99f6e4;
+    }
+    .m7-detail-label {
+        display: block;
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        margin-bottom: 0.25rem;
+    }
+    .m7-detail-value {
+        display: block;
+        font-size: 1.05rem;
+        font-weight: 780;
+        color: #0f172a;
+    }
+    .m7-detail-sub {
+        display: block;
+        font-size: 0.78rem;
+        color: #475569;
+        margin-top: 0.15rem;
+    }
+    .m7-waiting-reason-box {
+        margin-top: 1rem;
+        padding: 0.95rem 1.1rem;
+        border-radius: 10px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        font-size: 0.86rem;
+        line-height: 1.45;
+    }
+    .m7-confirm-footer {
+        padding: 1.1rem 1.75rem 1.4rem;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+    .m7-confirm-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+    }
+    @media print {
+        .navbar, .m7-confirm-footer, .m7-page-hero, .m7-confirm-icon { display: none !important; }
+        .m7-confirm-wrap { margin: 0; max-width: none; }
+        .m7-confirm-card { box-shadow: none; border: 1px solid #cbd5e1; }
+        .m7-confirm-banner,
+        .m7-confirm-banner.is-success,
+        .m7-confirm-banner.is-waiting {
+            background: #ffffff !important;
+            border-bottom: 1px solid #cbd5e1 !important;
+        }
+        .m7-detail-box,
+        .m7-detail-box.is-highlight {
+            background: #ffffff !important;
+            border-color: #cbd5e1 !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="m7-cc-shell">
+    <header class="m7-page-hero">
+        <div class="m7-page-hero-inner">
+            <div>
+                <h1>{% if assigned %}Fiche d'Affectation Patient{% else %}Enregistrement en Liste d'Attente{% endif %}</h1>
+                <p>{{ hospital_name or "Établissement hospitalier" }} · Synchronisé sur le plan de l'hôpital</p>
+            </div>
+            <div class="m7-quick-actions">
+                <a class="m7-btn m7-btn-outline" href="{{ url_for('m7.page_m7') }}">Tableau de Bord</a>
+                <a class="m7-btn m7-btn-outline" href="{{ url_for('m7.page_patients_m7') }}">Liste des Patients</a>
+                <a class="m7-btn m7-btn-navy" href="{{ url_for('m7.page_hopital_plan_m7') }}">Visualiser l'Hôpital</a>
+                <a class="m7-btn m7-btn-primary" href="{{ url_for('m7.page_affectation_m7') }}">Nouvelle Affectation</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="m7-confirm-wrap">
+        <article class="m7-confirm-card">
+            {% if assigned %}
+            <div class="m7-confirm-banner is-success" role="status">
+                <span class="m7-confirm-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </span>
+                <div>
+                    <h2>Affectation effectuée avec succès</h2>
+                    <p>Le patient a été installé dans son lit et le plan de l'hôpital a été mis à jour automatiquement.</p>
+                </div>
+            </div>
+            {% else %}
+            <div class="m7-confirm-banner is-waiting" role="status">
+                <span class="m7-confirm-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                </span>
+                <div>
+                    <h2>Patient placé en liste d'attente</h2>
+                    <p>Aucun lit compatible disponible immédiatement. Le dossier a été enregistré dans la file d'attente de l'hôpital.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="m7-confirm-body">
+                <div class="m7-confirm-grid">
+                    <div class="m7-detail-box">
+                        <span class="m7-detail-label">Nom & Prénom</span>
+                        <span class="m7-detail-value">{{ details.nom_complet or details.nom }}</span>
+                        <span class="m7-detail-sub">Dossier : {{ details.patient_id }}</span>
+                    </div>
+
+                    <div class="m7-detail-box">
+                        <span class="m7-detail-label">Âge & Sexe</span>
+                        <span class="m7-detail-value">
+                            {% if details.age is not none and details.age != '' %}{{ details.age }} ans{% else %}Âge non précisé{% endif %} · {{ details.sexe_label or 'Non précisé' }}
+                        </span>
+                        <span class="m7-detail-sub">Service : {{ details.service|capitalize }}{% if details.bloc %} · {{ details.bloc }}{% endif %}</span>
+                    </div>
+
+                    {% if assigned %}
+                    <div class="m7-detail-box is-highlight">
+                        <span class="m7-detail-label">Chambre</span>
+                        <span class="m7-detail-value">Chambre {{ details.chambre }}</span>
+                        {% if details.isolement %}
+                        <span class="m7-detail-sub">Chambre d'isolement</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="m7-detail-box is-highlight">
+                        <span class="m7-detail-label">Lit attribué</span>
+                        <span class="m7-detail-value">{{ details.lit_id }}</span>
+                        <span class="m7-detail-sub">Statut : Occupé</span>
+                    </div>
+                    {% endif %}
+
+                    <div class="m7-detail-box">
+                        <span class="m7-detail-label">Date d'affectation (entrée)</span>
+                        <span class="m7-detail-value">{{ details.date_entree }}</span>
+                    </div>
+
+                    <div class="m7-detail-box">
+                        <span class="m7-detail-label">Durée du séjour</span>
+                        <span class="m7-detail-value">
+                            {% if details.duree_jours %}
+                                {{ details.duree_jours }} jour{% if details.duree_jours > 1 %}s{% endif %}
+                            {% else %}
+                                Non précisée
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    {% if details.date_sortie_estimee %}
+                    <div class="m7-detail-box" style="grid-column: 1 / -1;">
+                        <span class="m7-detail-label">Date de sortie estimée</span>
+                        <span class="m7-detail-value">{{ details.date_sortie_estimee }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if not assigned and details.motif_attente %}
+                <div class="m7-waiting-reason-box">
+                    <strong>Motif :</strong> {{ details.motif_attente }}
+                </div>
+                {% endif %}
+            </div>
+
+            <footer class="m7-confirm-footer">
+                <button type="button" class="m7-btn m7-btn-outline" onclick="window.print()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    Imprimer la fiche
+                </button>
+                <div class="m7-confirm-actions">
+                    {% if assigned %}
+                    <a class="m7-btn m7-btn-navy" href="{{ url_for('m7.page_hopital_plan_m7') }}">
+                        Voir le lit sur le plan de l'hôpital →
+                    </a>
+                    {% else %}
+                    <a class="m7-btn m7-btn-navy" href="{{ url_for('m7.page_hopital_plan_m7', tab='attente') }}">
+                        Voir la liste d'attente →
+                    </a>
+                    {% endif %}
+                    <a class="m7-btn m7-btn-primary" href="{{ url_for('m7.page_affectation_m7') }}">
+                        Nouvelle affectation
+                    </a>
+                </div>
+            </footer>
+        </article>
+    </div>
+</div>
+{% endblock %}
