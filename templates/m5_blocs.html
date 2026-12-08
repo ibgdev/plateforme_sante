@@ -1,173 +1,3633 @@
 {% extends "base.html" %}
 
-{% block title %}M5 — Planning des blocs opératoires{% endblock %}
+{% block title %}M5 — Cockpit Planning des Blocs Opératoires{% endblock %}
 
 {% block extra_css %}
 <style>
+    /* =====================================================================
+       Design « Cockpit Bloc Opératoire » — 100 % isolé à M5 (hors ligne)
+       ===================================================================== */
+    body {
+        background-color: #edf5f9;
+        background-image:
+            linear-gradient(rgba(14, 116, 144, 0.045) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(14, 116, 144, 0.045) 1px, transparent 1px);
+        background-size: 28px 28px;
+        color: #0f172a;
+    }
+    .container {
+        width: min(96vw, 1560px);
+        max-width: 1560px;
+        margin: 1.25rem auto 3rem;
+        padding: 0 1rem;
+    }
+
+    /* En-tête Hero « Moniteur de bloc opératoire » */
+    .m5-hero {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(135deg, #072a3b 0%, #0e4f66 52%, #0284c7 100%);
+        color: #ffffff;
+        border-radius: 18px;
+        padding: 1.7rem 2rem;
+        margin-bottom: 1.35rem;
+        box-shadow: 0 14px 34px rgba(7, 42, 59, 0.22);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.2rem;
+    }
+    .m5-hero-ecg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0.28;
+    }
+    .m5-hero-content {
+        position: relative;
+        z-index: 1;
+        max-width: 720px;
+    }
+    .m5-hero-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 0.55rem;
+    }
+    .m5-hero-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.24rem 0.72rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .m5-status-live {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.42rem;
+        padding: 0.24rem 0.72rem;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.18);
+        border: 1px solid rgba(110, 231, 183, 0.35);
+        color: #d1fae5;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    .m5-pulse-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #34d399;
+        animation: m5Pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes m5Pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.88); }
+    }
+    .m5-hero h1 {
+        font-size: 1.75rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin-bottom: 0.3rem;
+        line-height: 1.2;
+    }
+    .m5-hero p {
+        color: rgba(240, 249, 255, 0.88);
+        font-size: 0.94rem;
+    }
+    .m5-page-credit {
+        display: flex;
+        justify-content: flex-end;
+        margin: -0.5rem 0.25rem 0.35rem;
+    }
+    .m5-hero-author {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.34rem;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #475569;
+    }
+    body.m5-dark .m5-hero-author {
+        color: #94b8cc;
+    }
+    .m5-hero-stats {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+    }
+    .m5-hero-pill {
+        background: rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        border-radius: 12px;
+        padding: 0.6rem 0.95rem;
+        text-align: center;
+        min-width: 102px;
+    }
+    .m5-hero-pill span {
+        display: block;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: rgba(224, 242, 254, 0.85);
+    }
+    .m5-hero-pill strong {
+        font-size: 1.18rem;
+        font-weight: 800;
+        color: #ffffff;
+    }
+
+    /* Cartes principales */
+    .m5-card {
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid #dbe7ef;
+        border-radius: 16px;
+        padding: 1.4rem 1.55rem;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    }
+    .m5-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    .m5-step-title {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+    }
+    .m5-step-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #e0f2fe, #cffafe);
+        color: #0e7490;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .m5-step-title h2 {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    /* Jauge de charge pré-résolution en temps réel */
+    .m5-load-widget {
+        background: #f8fbfd;
+        border: 1px solid #d7e6f0;
+        border-radius: 12px;
+        padding: 0.8rem 1rem;
+        margin-bottom: 1.1rem;
+    }
+    .m5-load-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.45rem;
+        font-size: 0.85rem;
+    }
+    .m5-load-title {
+        font-weight: 700;
+        color: #1e293b;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .m5-load-track {
+        width: 100%;
+        height: 9px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .m5-load-fill {
+        height: 100%;
+        width: 58%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #10b981, #0ea5e9);
+        transition: width 0.25s ease, background 0.25s ease;
+    }
+    .m5-load-fill.charge-tendue {
+        background: linear-gradient(90deg, #f59e0b, #ea580c);
+    }
+    .m5-load-fill.charge-saturee {
+        background: linear-gradient(90deg, #ef4444, #be123c);
+    }
+
+    /* Stepper interactif libre (3 onglets cliquables) */
+    .m5-stepper-nav {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.65rem;
+        margin-bottom: 1.15rem;
+        padding: 0.4rem;
+        background: #f1f5f9;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+    }
+    @media (max-width: 720px) {
+        .m5-stepper-nav {
+            grid-template-columns: 1fr;
+        }
+    }
+    .m5-step-tab {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #475569;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.16s ease;
+    }
+    .m5-step-tab:hover {
+        background: rgba(255, 255, 255, 0.75);
+        color: #0f172a;
+    }
+    .m5-step-tab.actif {
+        background: #ffffff;
+        color: #0f172a;
+        border-color: #bae6fd;
+        box-shadow: 0 3px 10px rgba(2, 132, 199, 0.1);
+    }
+    .m5-step-num {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: #e2e8f0;
+        color: #475569;
+        font-weight: 800;
+        font-size: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: all 0.16s ease;
+    }
+    .m5-step-tab.actif .m5-step-num {
+        background: linear-gradient(135deg, #0e7490, #0284c7);
+        color: #ffffff;
+    }
+    .m5-step-tab.a-erreur {
+        border-color: #fca5a5 !important;
+    }
+    .m5-step-tab.a-erreur .m5-step-num {
+        background: #dc2626 !important;
+        color: #ffffff !important;
+    }
+    .m5-step-meta {
+        min-width: 0;
+        flex: 1;
+    }
+    .m5-step-meta strong {
+        display: block;
+        font-size: 0.9rem;
+        line-height: 1.2;
+    }
+    .m5-step-meta span {
+        display: block;
+        font-size: 0.77rem;
+        color: #64748b;
+        margin-top: 0.1rem;
+    }
+    .m5-step-panel {
+        display: none;
+        animation: m5FadeIn 0.18s ease;
+    }
+    .m5-step-panel.actif {
+        display: block;
+    }
+    @keyframes m5FadeIn {
+        from { opacity: 0; transform: translateY(3px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .m5-step-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-top: 1.1rem;
+        padding-top: 0.9rem;
+        border-top: 1px solid #eef2f6;
+    }
+
+    /* Cartes d'hôpitaux visuelles */
+    .m5-hopitaux-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.7rem;
+        margin-bottom: 1.15rem;
+    }
+    .m5-hopital-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.75rem 0.95rem;
+        border-radius: 11px;
+        border: 1.5px solid #dbe7ef;
+        background: #f8fbfd;
+        color: #0f172a;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.16s ease;
+    }
+    .m5-hopital-card:hover {
+        border-color: #38bdf8;
+        background: #f0f9ff;
+    }
+    .m5-hopital-card.actif {
+        border-color: #0e7490;
+        background: linear-gradient(135deg, #ecfeff, #e0f2fe);
+        box-shadow: 0 3px 10px rgba(14, 116, 144, 0.12);
+    }
+    .m5-hopital-card strong {
+        display: block;
+        font-size: 0.92rem;
+    }
+    .m5-hopital-card small {
+        color: #64748b;
+        font-size: 0.78rem;
+    }
+    .m5-hopital-salles {
+        padding: 0.25rem 0.6rem;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        font-weight: 700;
+        font-size: 0.8rem;
+        color: #0e7490;
+        white-space: nowrap;
+    }
+    .m5-hopital-card.actif .m5-hopital-salles {
+        background: #0e7490;
+        border-color: #0e7490;
+        color: #ffffff;
+    }
+
+    .m5-section-label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        margin-bottom: 0.55rem;
+    }
+
     .m5-form-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 1rem;
-        margin-top: 0.75rem;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.95rem 1.15rem;
+    }
+    @media (max-width: 960px) {
+        .m5-form-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 580px) {
+        .m5-form-grid {
+            grid-template-columns: 1fr;
+        }
     }
     .m5-field label {
         display: block;
         font-weight: 600;
-        margin-bottom: 0.25rem;
-        font-size: 0.9rem;
+        margin-bottom: 0.3rem;
+        font-size: 0.84rem;
+        color: #334155;
     }
-    .m5-field input {
+    .m5-field input,
+    .m5-field select {
         width: 100%;
-        padding: 0.45rem 0.6rem;
+        padding: 0.52rem 0.68rem;
         border: 1px solid #cbd5e1;
-        border-radius: 6px;
-    }
-    .m5-btn {
-        margin-top: 0.75rem;
-        padding: 0.6rem 1.25rem;
-        background-color: #155e75;
-        color: #ffffff;
-        border: none;
-        border-radius: 6px;
-        font-weight: 600;
-        cursor: pointer;
-    }
-    .m5-btn:hover {
-        background-color: #0e7490;
-    }
-    .m5-kpis {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-        gap: 0.75rem;
-        margin: 0.75rem 0 1rem;
-    }
-    .m5-kpi {
-        padding: 0.75rem;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 6px;
-    }
-    .m5-kpi strong {
-        display: block;
-        font-size: 1.1rem;
+        border-radius: 8px;
+        background: #ffffff;
+        font-size: 0.92rem;
         color: #0f172a;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .m5-field input:focus,
+    .m5-field select:focus {
+        outline: none;
+        border-color: #0284c7;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+    }
+
+    /* Barre d'actions toujours accessible */
+    .m5-action-dock {
+        margin-top: 1.2rem;
+        padding: 0.95rem 1.15rem;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f0f9ff 100%);
+        border: 1px solid #bae6fd;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.85rem;
+    }
+    .m5-action-dock-info {
+        font-size: 0.85rem;
+        color: #334155;
+    }
+    .m5-action-dock-info strong {
+        color: #0f172a;
+    }
+    .m5-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+    }
+
+    /* Indicateur de chargement au submit */
+    .m5-loading-bar {
+        display: none;
+        align-items: center;
+        gap: 0.65rem;
+        margin-top: 0.85rem;
+        padding: 0.7rem 1rem;
+        border-radius: 9px;
+        background: #ecfeff;
+        border: 1px solid #a5f3fc;
+        color: #0e7490;
+        font-weight: 600;
+        font-size: 0.88rem;
+    }
+    .m5-loading-bar.visible {
+        display: flex;
+    }
+    .m5-spinner {
+        width: 16px;
+        height: 16px;
+        border: 2.5px solid #bae6fd;
+        border-top-color: #0e7490;
+        border-radius: 50%;
+        animation: m5Spin 0.75s linear infinite;
+    }
+    @keyframes m5Spin {
+        to { transform: rotate(360deg); }
+    }
+
+    /* Gestion de l'équipe chirurgicale en direct dans l'étape 3 */
+    .m5-chir-box {
+        padding: 0.9rem 1rem;
+        margin-bottom: 1.15rem;
+        border-radius: 11px;
+        background: #f8fbfd;
+        border: 1px solid #dbe7ef;
+    }
+    .m5-chir-add-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .m5-chir-add-bar input {
+        width: 155px;
+        padding: 0.42rem 0.65rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-transform: uppercase;
+        background: #ffffff;
+        color: #0f172a;
+    }
+    .m5-chir-add-bar input:focus {
+        outline: none;
+        border-color: #0e7490;
+        box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.14);
+    }
+    .m5-chir-feedback {
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 0.45rem;
+        min-height: 0;
+    }
+    .m5-chir-feedback.err {
+        color: #b91c1c;
+    }
+    .m5-chir-feedback.ok {
+        color: #047857;
+    }
+    .m5-chir-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+        margin-top: 0.55rem;
+    }
+    .m5-chir-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.4rem 0.72rem;
+        border-radius: 9px;
+        background: #ffffff;
+        border: 1px solid #dbe7ef;
+        font-size: 0.82rem;
+        color: #334155;
+    }
+    .m5-chir-pill strong {
+        color: #0e7490;
+    }
+    .m5-chir-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+        font-size: 0.85rem;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0;
+    }
+    .m5-chir-remove:hover:not(:disabled) {
+        background: #fee2e2;
+    }
+    .m5-chir-remove:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        border-color: #cbd5e1;
+        background: #f1f5f9;
+        color: #64748b;
+    }
+    .m5-input-readonly {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border-color: #dbe7ef !important;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        cursor: default;
+    }
+    .m5-input-readonly:focus {
+        outline: none;
+        box-shadow: none;
+    }
+
+    /* Accordéon CSV */
+    .m5-accordion {
+        margin-top: 1rem;
+        border: 1px solid #dbe7ef;
+        border-radius: 10px;
+        background: #f8fbfd;
+        overflow: hidden;
+    }
+    .m5-accordion summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 0.7rem 0.95rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        user-select: none;
+    }
+    .m5-accordion summary::-webkit-details-marker {
+        display: none;
+    }
+    .m5-accordion summary:hover {
+        background: #f0f9ff;
+    }
+    .m5-accordion-body {
+        padding: 0.85rem 1rem 1rem;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+    }
+    .m5-count-badge {
+        display: inline-block;
+        padding: 0.14rem 0.52rem;
+        border-radius: 999px;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-size: 0.76rem;
+        font-weight: 700;
+    }
+
+    .m5-sous-bloc-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.6rem;
+    }
+    .m5-sous-bloc-head h3 {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .m5-hint {
+        font-size: 0.85rem;
+        color: #64748b;
+        margin-bottom: 0.55rem;
+    }
+    .m5-csv-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 0.4rem;
+    }
+
+    .m5-table-scroll {
+        max-height: 360px;
+        overflow-y: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
     }
     .m5-table {
         width: 100%;
         border-collapse: collapse;
-        margin-top: 0.75rem;
+        font-size: 0.9rem;
     }
-    .m5-table th, .m5-table td {
+    .m5-table th,
+    .m5-table td {
         text-align: left;
-        padding: 0.5rem 0.75rem;
-        border-bottom: 1px solid #e2e8f0;
+        padding: 0.55rem 0.7rem;
+        border-bottom: 1px solid #f1f5f9;
     }
     .m5-table th {
-        background: #f1f5f9;
+        background: #f8fafc;
+        font-weight: 600;
+        color: #475569;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        position: sticky;
+        top: 0;
+        z-index: 1;
     }
+    .m5-table tbody tr:hover {
+        background: #f8fafc;
+    }
+    .m5-table input,
+    .m5-table select {
+        width: 100%;
+        padding: 0.38rem 0.5rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 0.88rem;
+    }
+
+    /* Boutons */
+    .m5-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.6rem 1.2rem;
+        background: linear-gradient(135deg, #0e7490, #0284c7);
+        color: #ffffff;
+        border: none;
+        border-radius: 9px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        cursor: pointer;
+        text-decoration: none;
+        box-shadow: 0 3px 10px rgba(14, 116, 144, 0.22);
+        transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .m5-btn:hover {
+        filter: brightness(1.06);
+    }
+    .m5-btn:active {
+        transform: translateY(1px);
+    }
+    .m5-btn-secondaire {
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+        box-shadow: none;
+    }
+    .m5-btn-secondaire:hover {
+        background: #f1f5f9;
+        filter: none;
+    }
+    .m5-btn-accent {
+        background: #fff7ed;
+        color: #c2410c;
+        border: 1px solid #fed7aa;
+        box-shadow: none;
+    }
+    .m5-btn-accent:hover {
+        background: #ffedd5;
+        filter: none;
+    }
+    .m5-btn-urg {
+        background: linear-gradient(135deg, #e11d48, #be123c);
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(190, 18, 60, 0.25);
+    }
+    .m5-btn-danger {
+        padding: 0.3rem 0.6rem;
+        background: #fef2f2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .m5-btn-danger:hover:not(:disabled) {
+        background: #fee2e2;
+    }
+    .m5-btn-danger:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+        background: #f1f5f9;
+        color: #64748b;
+        border-color: #cbd5e1;
+    }
+
+    /* KPIs résultats */
+    .m5-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 0.85rem;
+        margin-bottom: 1.25rem;
+    }
+    .m5-kpi {
+        padding: 0.95rem 1rem;
+        background: #f8fbfd;
+        border: 1px solid #dbe7ef;
+        border-top: 3px solid #0e7490;
+        border-radius: 11px;
+    }
+    .m5-kpi.kpi-ok { border-top-color: #10b981; }
+    .m5-kpi.kpi-warn { border-top-color: #f59e0b; }
+    .m5-kpi.kpi-err { border-top-color: #ef4444; }
+    .m5-kpi span {
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+    .m5-kpi strong {
+        display: block;
+        font-size: 1.28rem;
+        color: #0f172a;
+        margin-top: 0.22rem;
+    }
+
+    .m5-gantt {
+        margin: 1rem 0 1.4rem;
+        border: 1px solid #dbe7ef;
+        border-radius: 13px;
+        padding: 0.85rem;
+        background: #ffffff;
+        overflow-x: hidden;
+        contain: layout style;
+    }
+    .js-plotly-plot,
+    .js-plotly-plot .nsewdrag {
+        touch-action: pan-y !important;
+        cursor: default !important;
+    }
+    body.m5-scrolling .js-plotly-plot {
+        pointer-events: none !important;
+    }
+    .m5-gantt-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        margin-bottom: 0.65rem;
+        padding-bottom: 0.6rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .m5-indisp-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.8rem;
+        color: #475569;
+    }
+    .m5-indisp-chip {
+        padding: 0.16rem 0.55rem;
+        border-radius: 999px;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: #334155;
+        font-weight: 600;
+        font-size: 0.76rem;
+    }
+    .m5-segmented {
+        display: inline-flex;
+        padding: 0.2rem;
+        background: #f1f5f9;
+        border: 1px solid #dbe7ef;
+        border-radius: 9px;
+        gap: 0.2rem;
+    }
+    .m5-seg-btn {
+        padding: 0.34rem 0.72rem;
+        border: none;
+        border-radius: 7px;
+        background: transparent;
+        color: #475569;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .m5-seg-btn.actif {
+        background: #ffffff;
+        color: #0e7490;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.09);
+    }
+    .m5-comp-chart {
+        margin-top: 0.85rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid #eef2f6;
+    }
+    .m5-filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.55rem;
+    }
+    .m5-filter-bar select {
+        padding: 0.35rem 0.6rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        font-size: 0.84rem;
+        background: #ffffff;
+        color: #0f172a;
+    }
+    .m5-obj-help {
+        display: block;
+        margin-top: 0.35rem;
+        font-size: 0.78rem;
+        color: #0e7490;
+        line-height: 1.35;
+    }
+    .m5-equilibre-box {
+        margin-top: 0.85rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 10px;
+        background: #f8fbfd;
+        border: 1px solid #dbe7ef;
+    }
+    .m5-equilibre-title {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+        margin-bottom: 0.45rem;
+    }
+    .m5-equilibre-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+        gap: 0.5rem;
+    }
+    .m5-equilibre-stat {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.4rem 0.55rem;
+        text-align: center;
+    }
+    .m5-equilibre-stat span {
+        display: block;
+        font-size: 0.72rem;
+        color: #64748b;
+    }
+    .m5-equilibre-stat strong {
+        font-size: 0.92rem;
+        color: #0f172a;
+    }
+
+    .m5-grid-2 {
+        display: grid;
+        grid-template-columns: minmax(320px, 1fr) minmax(440px, 1.45fr);
+        gap: 1.15rem;
+        margin-bottom: 1.25rem;
+    }
+    @media (max-width: 1020px) {
+        .m5-grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+    .m5-nowrap {
+        white-space: nowrap;
+    }
+    .m5-btn-sm {
+        padding: 0.36rem 0.8rem;
+        font-size: 0.81rem;
+    }
+    #res-kpis,
+    #res-gantt,
+    #res-urgence,
+    #res-comparaison,
+    #res-planning,
+    #res-historique {
+        scroll-margin-top: 4.5rem;
+    }
+    .m5-subcard {
+        border: 1px solid #dbe7ef;
+        border-radius: 12px;
+        padding: 1rem;
+        background: #ffffff;
+    }
+    .m5-subcard h3 {
+        font-size: 0.98rem;
+        font-weight: 700;
+        margin-bottom: 0.65rem;
+        color: #0f172a;
+    }
+
+    .m5-bar-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+    .m5-bar-track {
+        flex: 1;
+        height: 8px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        overflow: hidden;
+        min-width: 70px;
+    }
+    .m5-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #0284c7, #0e7490);
+        border-radius: 999px;
+    }
+
+    /* Badges sémantiques */
+    .m5-badge {
+        display: inline-block;
+        padding: 0.16rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.77rem;
+        font-weight: 700;
+    }
+    .m5-badge-p1 { background: #ffe4e6; color: #be123c; }
+    .m5-badge-urg { background: #be123c; color: #ffffff; }
+    .m5-badge-figee { background: #e2e8f0; color: #334155; }
+    .m5-badge-deplacee { background: #dbeafe; color: #1d4ed8; }
+    .m5-badge-p2 { background: #fef3c7; color: #b45309; }
+    .m5-badge-p3 { background: #e0f2fe; color: #0369a1; }
+    .m5-badge-ok { background: #d1fae5; color: #065f46; }
+    .m5-badge-warn { background: #fef3c7; color: #92400e; }
+    .m5-badge-sup { background: #fee2e2; color: #991b1b; }
+    .m5-badge-salle { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .m5-mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.86rem;
+    }
+
+    /* Panneau Urgence & Impact */
+    .m5-urgence-box {
+        margin: 1rem 0 1.25rem;
+        padding: 1.1rem 1.25rem;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%);
+        border: 1px solid #fecdd3;
+    }
+    .m5-urgence-box h3 {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #9f1239;
+        margin-bottom: 0.25rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    .m5-urgence-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+        gap: 0.8rem;
+        align-items: end;
+        margin-top: 0.65rem;
+    }
+    .m5-impact-card {
+        margin: 1rem 0 1.25rem;
+        padding: 1.1rem 1.25rem;
+        border-radius: 13px;
+        background: #f8fafc;
+        border: 1px solid #bfdbfe;
+        border-left: 4px solid #2563eb;
+    }
+    .m5-impact-card h3 {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #1e3a8a;
+        margin-bottom: 0.65rem;
+    }
+    .m5-impact-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+    .m5-impact-pill {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.85rem;
+    }
+    .m5-impact-pill strong { color: #0f172a; }
+
     .m5-alerte {
-        margin-top: 0.75rem;
-        padding: 0.75rem;
+        margin-top: 0.85rem;
+        padding: 0.8rem 1rem;
         background: #fef2f2;
         color: #991b1b;
         border: 1px solid #fecaca;
-        border-radius: 6px;
+        border-left: 4px solid #dc2626;
+        border-radius: 9px;
+        font-size: 0.92rem;
+    }
+    .m5-info {
+        margin-top: 0.85rem;
+        padding: 0.8rem 1rem;
+        background: #f0f9ff;
+        color: #075985;
+        border: 1px solid #bae6fd;
+        border-left: 4px solid #0284c7;
+        border-radius: 9px;
+        font-size: 0.92rem;
+    }
+    .m5-empty-state {
+        text-align: center;
+        padding: 2.2rem 1.25rem;
+        color: #64748b;
+        background: #f8fbfd;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+    }
+
+    /* Validation instantanée, raccourci clavier, surlignage KPIs et correction rapide */
+    .m5-input-invalid {
+        border-color: #dc2626 !important;
+        background-color: #fef2f2 !important;
+        box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16) !important;
+    }
+    .m5-row-invalid {
+        background-color: #fff5f5 !important;
+    }
+    .m5-validation-banner {
+        display: none;
+        margin-top: 0.85rem;
+        padding: 0.75rem 1rem;
+        border-radius: 9px;
+        background: #fef2f2;
+        color: #991b1b;
+        border: 1px solid #fecaca;
+        border-left: 4px solid #dc2626;
+        font-size: 0.88rem;
+    }
+    .m5-validation-banner.visible {
+        display: block;
+    }
+    .m5-validation-banner ul {
+        margin: 0.35rem 0 0 1.2rem;
+    }
+    .m5-kbd {
+        display: inline-block;
+        padding: 0.1rem 0.38rem;
+        font-size: 0.74rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: #ffffff;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+        border-bottom-width: 2px;
+        border-radius: 5px;
+    }
+    .m5-quickfix-box {
+        margin-top: 0.85rem;
+        padding: 0.9rem 1rem;
+        border-radius: 10px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #78350f;
+    }
+    .m5-quickfix-box p {
+        font-size: 0.88rem;
+        font-weight: 600;
+        margin-bottom: 0.55rem;
+    }
+    @keyframes m5KpiFlash {
+        0% { opacity: 0.55; transform: translateY(3px); }
+        100% { opacity: 1; transform: translateY(0); }
+    }
+    .m5-kpis-flash {
+        animation: m5KpiFlash 0.35s ease-out;
+    }
+
+    /* Barre de navigation collante dans les résultats (B1), contexte KPI (B4) et historique (B3) */
+    .m5-results-nav {
+        position: sticky;
+        top: 0.5rem;
+        z-index: 10;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.6rem;
+        margin-bottom: 1rem;
+        background: rgba(248, 251, 253, 0.96);
+        border: 1px solid #cbd5e1;
+        border-radius: 11px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+    .m5-res-link {
+        padding: 0.32rem 0.72rem;
+        border-radius: 7px;
+        font-size: 0.81rem;
+        font-weight: 600;
+        color: #475569;
+        text-decoration: none;
+        transition: background 0.14s ease, color 0.14s ease;
+    }
+    .m5-res-link:hover {
+        background: #e0f2fe;
+        color: #0369a1;
+    }
+    .m5-res-link.actif {
+        background: #0e7490;
+        color: #ffffff;
+    }
+    .m5-kpi-sub {
+        display: block;
+        margin-top: 0.3rem;
+        font-size: 0.75rem;
+        color: #64748b;
+        line-height: 1.3;
+    }
+    .m5-delta-mieux {
+        color: #059669;
+        font-weight: 700;
+    }
+    .m5-delta-pire {
+        color: #dc2626;
+        font-weight: 700;
+    }
+    .m5-delta-egal {
+        color: #64748b;
+    }
+
+    /* =====================================================================
+       Bloc C : Mode « Moniteur de bloc » (C1), Glossaire (C2), Accessibilité (C3),
+       Responsive mobile (C4) et Impression (C5)
+       ===================================================================== */
+
+    /* C1 — Bouton thème sombre très visible en haut à droite du Hero */
+    .m5-hero-right {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.7rem;
+    }
+    .m5-theme-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.48rem;
+        padding: 0.44rem 0.95rem;
+        border-radius: 999px;
+        border: 1.5px solid rgba(255, 255, 255, 0.85);
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(7, 42, 59, 0.25);
+        transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .m5-theme-btn:hover {
+        background: #e0f2fe;
+        transform: translateY(-1px);
+    }
+    body.m5-dark .m5-theme-btn {
+        background: #0c2233;
+        color: #fde68a;
+        border-color: #38bdf8;
+    }
+    body.m5-dark .m5-theme-btn:hover {
+        background: #13344d;
+    }
+
+    /* C1 — Thème sombre « Moniteur de bloc opératoire » */
+    body.m5-dark {
+        background-color: #06131d;
+        background-image:
+            linear-gradient(rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+        color: #e2f1f8;
+    }
+    body.m5-dark .m5-card,
+    body.m5-dark .m5-subcard,
+    body.m5-dark .m5-gantt,
+    body.m5-dark .m5-accordion-body {
+        background: #0c1f2e;
+        border-color: #1e3a4c;
+        color: #e2f1f8;
+    }
+    body.m5-dark .m5-step-title h2,
+    body.m5-dark .m5-subcard h3,
+    body.m5-dark .m5-sous-bloc-head h3,
+    body.m5-dark .m5-kpi strong,
+    body.m5-dark .m5-equilibre-stat strong,
+    body.m5-dark .m5-action-dock-info strong,
+    body.m5-dark .m5-impact-pill strong,
+    body.m5-dark .m5-load-title,
+    body.m5-dark .m5-accordion summary {
+        color: #f0f9ff;
+    }
+    body.m5-dark .m5-hint,
+    body.m5-dark .m5-kpi span,
+    body.m5-dark .m5-kpi-sub,
+    body.m5-dark .m5-section-label,
+    body.m5-dark .m5-step-meta span,
+    body.m5-dark .m5-equilibre-title,
+    body.m5-dark .m5-equilibre-stat span,
+    body.m5-dark .m5-action-dock-info,
+    body.m5-dark .m5-indisp-strip {
+        color: #94b8cc;
+    }
+    body.m5-dark .m5-load-widget,
+    body.m5-dark .m5-kpi,
+    body.m5-dark .m5-equilibre-box,
+    body.m5-dark .m5-equilibre-stat,
+    body.m5-dark .m5-accordion,
+    body.m5-dark .m5-chir-box,
+    body.m5-dark .m5-chir-pill,
+    body.m5-dark .m5-hopital-card,
+    body.m5-dark .m5-empty-state,
+    body.m5-dark .m5-impact-card,
+    body.m5-dark .m5-impact-pill {
+        background: #091824;
+        border-color: #1e3a4c;
+        color: #e2f1f8;
+    }
+    body.m5-dark .m5-hopital-card.actif {
+        background: linear-gradient(135deg, #0d3247, #0e4663);
+        border-color: #38bdf8;
+    }
+    body.m5-dark .m5-hopital-card small {
+        color: #94b8cc;
+    }
+    body.m5-dark .m5-stepper-nav,
+    body.m5-dark .m5-segmented {
+        background: #07141f;
+        border-color: #1e3a4c;
+    }
+    body.m5-dark .m5-step-tab,
+    body.m5-dark .m5-seg-btn {
+        color: #94b8cc;
+    }
+    body.m5-dark .m5-step-tab.actif,
+    body.m5-dark .m5-seg-btn.actif {
+        background: #102a3d;
+        color: #f0f9ff;
+        border-color: #38bdf8;
+    }
+    body.m5-dark .m5-step-num {
+        background: #173447;
+        color: #cbd5e1;
+    }
+    body.m5-dark .m5-field label {
+        color: #cbd5e1;
+    }
+    body.m5-dark .m5-field input,
+    body.m5-dark .m5-field select,
+    body.m5-dark .m5-table input,
+    body.m5-dark .m5-table select,
+    body.m5-dark .m5-filter-bar select,
+    body.m5-dark .m5-chir-add-bar input {
+        background: #07141f;
+        border-color: #26495f;
+        color: #f0f9ff;
+    }
+    body.m5-dark .m5-input-readonly {
+        background: #0b2030 !important;
+        color: #bae6fd !important;
+        border-color: #1e3a4c !important;
+    }
+    body.m5-dark .m5-chir-pill strong {
+        color: #38bdf8;
+    }
+    body.m5-dark .m5-chir-remove {
+        background: #2b1218;
+        border-color: #7f1d1d;
+        color: #fca5a5;
+    }
+    body.m5-dark .m5-chir-remove:disabled {
+        background: #0e2436;
+        border-color: #1e3a4c;
+        color: #64748b;
+    }
+    body.m5-dark .m5-table-scroll {
+        border-color: #1e3a4c;
+    }
+    body.m5-dark .m5-table th {
+        background: #081723;
+        color: #94b8cc;
+        border-bottom-color: #1e3a4c;
+    }
+    body.m5-dark .m5-table td {
+        border-bottom-color: #132a3b;
+        color: #e2f1f8;
+    }
+    body.m5-dark .m5-table tbody tr:hover {
+        background: #102638;
+    }
+    body.m5-dark .m5-action-dock {
+        background: linear-gradient(135deg, #091a28, #0d2b3e);
+        border-color: #1f4b66;
+    }
+    body.m5-dark .m5-btn-secondaire {
+        background: #10283a;
+        color: #e2f1f8;
+        border-color: #26495f;
+    }
+    body.m5-dark .m5-btn-secondaire:hover {
+        background: #16364d;
+    }
+    body.m5-dark .m5-results-nav {
+        background: rgba(9, 24, 36, 0.96);
+        border-color: #1e3a4c;
+    }
+    body.m5-dark .m5-res-link {
+        color: #94b8cc;
+    }
+    body.m5-dark .m5-res-link:hover {
+        background: #102a3d;
+        color: #38bdf8;
+    }
+    body.m5-dark .m5-badge-salle,
+    body.m5-dark .m5-indisp-chip,
+    body.m5-dark .m5-kbd {
+        background: #10283a;
+        color: #cbd5e1;
+        border-color: #26495f;
+    }
+    body.m5-dark .m5-urgence-box {
+        background: linear-gradient(135deg, #27101b, #231712);
+        border-color: #6e233b;
+    }
+    body.m5-dark .m5-urgence-box h3 {
+        color: #fda4af;
+    }
+    body.m5-dark .m5-impact-card h3 {
+        color: #93c5fd;
+    }
+    body.m5-dark .m5-obj-help {
+        color: #38bdf8;
+    }
+    body.m5-dark .m5-info {
+        background: #0b2638;
+        color: #bae6fd;
+        border-color: #0369a1;
+    }
+    body.m5-dark .m5-alerte,
+    body.m5-dark .m5-validation-banner {
+        background: #2b1218;
+        color: #fecaca;
+        border-color: #991b1b;
+    }
+    body.m5-dark .m5-quickfix-box {
+        background: #291f0d;
+        color: #fde68a;
+        border-color: #854d0e;
+    }
+
+    /* C2 — Infobulles de glossaire accessibles (survol + focus clavier) */
+    .m5-glossaire {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 17px;
+        height: 17px;
+        margin-left: 0.25rem;
+        border-radius: 50%;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-size: 0.72rem;
+        font-weight: 800;
+        font-style: normal;
+        cursor: help;
+        vertical-align: middle;
+    }
+    body.m5-dark .m5-glossaire {
+        background: #163a52;
+        color: #7dd3fc;
+    }
+    .m5-glossaire::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        bottom: calc(100% + 7px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 240px;
+        padding: 0.45rem 0.65rem;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.76rem;
+        font-weight: 500;
+        line-height: 1.35;
+        text-transform: none;
+        letter-spacing: normal;
+        white-space: normal;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 40;
+        transition: opacity 0.14s ease;
+    }
+    .m5-glossaire:hover::after,
+    .m5-glossaire:focus::after {
+        opacity: 1;
+    }
+
+    /* C3 — Accessibilité : contour de focus net + prefers-reduced-motion */
+    .m5-card button:focus-visible,
+    .m5-card a:focus-visible,
+    .m5-card summary:focus-visible,
+    .m5-hero button:focus-visible,
+    .m5-glossaire:focus-visible {
+        outline: 2.5px solid #0284c7;
+        outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .m5-pulse-dot,
+        .m5-step-panel,
+        .m5-spinner,
+        .m5-kpis-flash,
+        .m5-load-fill,
+        .m5-btn,
+        .m5-step-tab,
+        .m5-res-link,
+        .m5-glossaire::after {
+            animation: none !important;
+            transition: none !important;
+        }
+    }
+
+    /* C4 — Responsive mobile : tableaux en cartes empilées + barre d'actions collante */
+    @media (max-width: 760px) {
+        .m5-hero {
+            padding: 1.2rem 1.15rem;
+        }
+        .m5-card {
+            padding: 1rem 0.95rem;
+        }
+        .m5-grid-2 {
+            grid-template-columns: 1fr;
+        }
+        .m5-action-dock {
+            position: sticky;
+            bottom: 0.4rem;
+            z-index: 20;
+            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.14);
+        }
+        .m5-table-responsive thead {
+            display: none;
+        }
+        .m5-table-responsive,
+        .m5-table-responsive tbody,
+        .m5-table-responsive tr,
+        .m5-table-responsive td {
+            display: block;
+            width: 100%;
+        }
+        .m5-table-responsive tr {
+            margin-bottom: 0.7rem;
+            padding: 0.55rem 0.65rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            background: #f8fbfd;
+        }
+        body.m5-dark .m5-table-responsive tr {
+            background: #091824;
+            border-color: #1e3a4c;
+        }
+        .m5-table-responsive td {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding: 0.35rem 0;
+            border-bottom: 1px solid #eef2f6;
+        }
+        .m5-table-responsive td:last-child {
+            border-bottom: none;
+            justify-content: flex-end;
+        }
+        .m5-table-responsive td::before {
+            content: attr(data-label);
+            font-weight: 700;
+            font-size: 0.78rem;
+            color: #64748b;
+            flex-shrink: 0;
+        }
+        .m5-table-responsive td input,
+        .m5-table-responsive td select {
+            max-width: 62%;
+        }
+    }
+
+    /* C5 — Feuille d'impression propre (A4 sans page blanche ni graphiques coupés) */
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+    @media print {
+        body,
+        body.m5-dark {
+            background: #ffffff !important;
+            background-image: none !important;
+            color: #0f172a !important;
+            font-size: 11px !important;
+        }
+        .navbar,
+        #m5-main-form,
+        .m5-results-nav,
+        .m5-urgence-box,
+        .m5-theme-btn,
+        .m5-gantt-toolbar .m5-segmented,
+        .m5-filter-bar,
+        .m5-glossaire,
+        .modebar,
+        .m5-print-hide {
+            display: none !important;
+        }
+        .container {
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .m5-hero {
+            box-shadow: none !important;
+            padding: 0.9rem 1.1rem !important;
+            margin-bottom: 0.75rem !important;
+            border-radius: 10px !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .m5-hero h1 {
+            font-size: 1.35rem !important;
+        }
+        .m5-card {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0.25rem 0 !important;
+            margin-bottom: 0.5rem !important;
+            break-inside: auto !important;
+        }
+        .m5-kpis {
+            grid-template-columns: repeat(3, 1fr) !important;
+            gap: 0.5rem !important;
+            margin-bottom: 0.75rem !important;
+            break-inside: avoid;
+        }
+        .m5-kpi {
+            padding: 0.55rem 0.7rem !important;
+            background: #f8fafc !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .m5-grid-2 {
+            grid-template-columns: 1fr !important;
+            gap: 0.75rem !important;
+        }
+        .m5-subcard,
+        .m5-gantt,
+        .m5-impact-card {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            box-shadow: none !important;
+            border-color: #cbd5e1 !important;
+            padding: 0.75rem !important;
+            margin-bottom: 0.75rem !important;
+            break-inside: avoid;
+        }
+        .m5-bar-track,
+        .m5-bar-fill,
+        .m5-badge {
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .m5-table-scroll {
+            max-height: none !important;
+            overflow: visible !important;
+        }
+        .js-plotly-plot,
+        .plot-container,
+        .svg-container {
+            width: 100% !important;
+            max-width: 100% !important;
+        }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<h1>M5 — Planning des blocs opératoires</h1>
+<div class="m5-page-credit">
+    <span class="m5-hero-author">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <span>Baha Eddine Manai</span>
+    </span>
+</div>
+<header class="m5-hero">
+    <!-- Tracé ECG subtil en filigrane (100 % SVG hors ligne) -->
+    <svg class="m5-hero-ecg" viewBox="0 0 1200 180" preserveAspectRatio="none" aria-hidden="true">
+        <polyline
+            fill="none"
+            stroke="#7dd3fc"
+            stroke-width="2.2"
+            points="0,115 160,115 190,115 205,98 220,126 238,48 256,148 272,102 290,115 470,115 500,115 515,96 530,126 548,42 566,146 582,104 600,115 820,115 850,115 865,98 880,124 898,50 916,145 932,104 950,115 1200,115"
+        />
+    </svg>
 
-<form method="post" action="{{ url_for('m5.page_m5') }}">
-    <section class="module-zone">
-        <h2>1. Entrées</h2>
-        <div class="m5-form-grid">
-            <div class="m5-field">
-                <label for="nb_salles">Nombre de salles</label>
-                <input id="nb_salles" name="nb_salles" type="number" min="1" max="20" value="{{ parametres.nb_salles }}" required>
+    <div class="m5-hero-content">
+        <div class="m5-hero-top">
+            <span class="m5-hero-tag">Module M5 · Cockpit Bloc Opératoire</span>
+            <span class="m5-status-live">
+                <span class="m5-pulse-dot"></span>
+                Gurobi PLNE &amp; OR-Tools CP-SAT prêts
+            </span>
+        </div>
+        <h1>Ordonnancement des blocs opératoires</h1>
+        <p>Planification optimale salle × créneau, maîtrise des heures supplémentaires et ré-optimisation dynamique en cas d'urgence.</p>
+    </div>
+
+    <div class="m5-hero-right">
+        <button type="button" id="m5-theme-toggle" class="m5-theme-btn" onclick="basculerThemeSombre()" aria-pressed="false">
+            <svg id="m5-theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <span id="m5-theme-label">Mode sombre</span>
+        </button>
+        <div class="m5-hero-stats">
+            <div class="m5-hero-pill">
+                <span>Opérations</span>
+                <strong id="hero-nb-ops">{{ operations | length }}</strong>
             </div>
-            <div class="m5-field">
-                <label for="heure_debut">Heure d'ouverture (h)</label>
-                <input id="heure_debut" name="heure_debut" type="number" min="0" max="23" value="{{ parametres.heure_debut }}" required>
+            <div class="m5-hero-pill">
+                <span>Salles</span>
+                <strong id="hero-nb-salles">{{ parametres.nb_salles }}</strong>
             </div>
-            <div class="m5-field">
-                <label for="heure_fin">Heure de fermeture (h)</label>
-                <input id="heure_fin" name="heure_fin" type="number" min="1" max="24" value="{{ parametres.heure_fin }}" required>
+            <div class="m5-hero-pill">
+                <span>Chirurgiens</span>
+                <strong id="hero-nb-chirurgiens">{{ chirurgiens_disponibles | length }}</strong>
             </div>
-            <div class="m5-field">
-                <label for="duree_creneau">Durée d'un créneau (min)</label>
-                <input id="duree_creneau" name="duree_creneau" type="number" min="10" max="120" step="5" value="{{ parametres.duree_creneau }}" required>
+            <div class="m5-hero-pill">
+                <span>Charge est.</span>
+                <strong id="hero-charge-pct">-- %</strong>
             </div>
         </div>
-    </section>
+    </div>
+</header>
 
-    <section class="module-zone">
-        <h2>2. Résolution</h2>
-        <p>Modèle initial d'ordonnancement résolu via Gurobi (jeu d'opérations de démonstration en attendant les CSV communs).</p>
-        <button class="m5-btn" type="submit">Résoudre le planning</button>
+<form id="m5-main-form" method="post" action="{{ url_for('m5.page_m5') }}" enctype="multipart/form-data">
+    <input type="hidden" name="indisponibilites_presentes" value="1">
+    <input type="hidden" id="etape_active" name="etape_active" value="{{ etape_active | default(1) }}">
+    <input type="hidden" id="coloration_gantt" name="coloration_gantt" value="{{ parametres.coloration_gantt | default('priorite') }}">
+    <div id="m5-chirurgiens-hidden" hidden>
+        {% for chir in chirurgiens_disponibles %}
+        <input type="hidden" name="chirurgiens_actifs[]" value="{{ chir }}">
+        {% endfor %}
+    </div>
+
+    <datalist id="liste-chirurgiens">
+        {% for chir in chirurgiens_disponibles %}
+        <option value="{{ chir }}"></option>
+        {% endfor %}
+    </datalist>
+
+    <section class="m5-card">
+        <div class="m5-card-header">
+            <div class="m5-step-title">
+                <span class="m5-step-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                </span>
+                <h2>Configuration de la journée opératoire</h2>
+            </div>
+        </div>
+
+        <!-- Jauge de charge pré-résolution en temps réel -->
+        <div class="m5-load-widget">
+            <div class="m5-load-top">
+                <span class="m5-load-title">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0e7490" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    Charge estimée du bloc avant résolution
+                </span>
+                <span id="m5-load-resume" class="m5-mono">Calcul...</span>
+            </div>
+            <div class="m5-load-track">
+                <div id="m5-load-fill" class="m5-load-fill"></div>
+            </div>
+        </div>
+
+        <!-- Stepper interactif libre (3 onglets cliquables dans n'importe quel ordre) -->
+        {% set etape_courante = etape_active | default(1) %}
+        <div class="m5-stepper-nav" role="tablist" aria-label="Étapes de configuration du bloc">
+            <button type="button" id="step-tab-1" class="m5-step-tab {% if etape_courante == 1 %}actif{% endif %}" data-step="1" onclick="allerEtape(1)" role="tab" aria-controls="step-panel-1" aria-selected="{{ 'true' if etape_courante == 1 else 'false' }}">
+                <span class="m5-step-num">1</span>
+                <span class="m5-step-meta">
+                    <strong>Bloc &amp; Objectif</strong>
+                    <span>Hôpital, horaires et stratégie</span>
+                </span>
+            </button>
+            <button type="button" id="step-tab-2" class="m5-step-tab {% if etape_courante == 2 %}actif{% endif %}" data-step="2" onclick="allerEtape(2)" role="tab" aria-controls="step-panel-2" aria-selected="{{ 'true' if etape_courante == 2 else 'false' }}">
+                <span class="m5-step-num">2</span>
+                <span class="m5-step-meta">
+                    <strong>Interventions &amp; CSV</strong>
+                    <span id="tab-nb-ops">{{ operations | length }} opérations programmées</span>
+                </span>
+            </button>
+            <button type="button" id="step-tab-3" class="m5-step-tab {% if etape_courante == 3 %}actif{% endif %}" data-step="3" onclick="allerEtape(3)" role="tab" aria-controls="step-panel-3" aria-selected="{{ 'true' if etape_courante == 3 else 'false' }}">
+                <span class="m5-step-num">3</span>
+                <span class="m5-step-meta">
+                    <strong>Chirurgiens &amp; Indispos</strong>
+                    <span id="tab-nb-indispos">{{ indisponibilites | length }} plages bloquées</span>
+                </span>
+            </button>
+        </div>
+
+        <!-- ÉTAPE 1 : Bloc & Paramètres -->
+        <div class="m5-step-panel {% if etape_courante == 1 %}actif{% endif %}" id="step-panel-1" role="tabpanel" aria-labelledby="step-tab-1">
+            {% if hopitaux %}
+            <p class="m5-section-label">Établissement hospitalier</p>
+            <div class="m5-hopitaux-grid">
+                {% for h in hopitaux %}
+                <button
+                    type="button"
+                    class="m5-hopital-card {% if parametres.nb_salles == h.nb_salles_operation %}actif{% endif %}"
+                    data-salles="{{ h.nb_salles_operation }}"
+                    onclick="selectionnerHopital(this, {{ h.nb_salles_operation }})"
+                >
+                    <div>
+                        <strong>{{ h.nom }}</strong>
+                        <small>{{ h.nb_lits }} lits · {{ h.id }}</small>
+                    </div>
+                    <span class="m5-hopital-salles">{{ h.nb_salles_operation }} salles</span>
+                </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <p class="m5-section-label">Paramètres du bloc et du solveur</p>
+            <div class="m5-form-grid">
+                <div class="m5-field">
+                    <label for="nb_salles">Nombre de salles</label>
+                    <input id="nb_salles" name="nb_salles" type="number" min="1" max="20" value="{{ parametres.nb_salles }}" oninput="mettreAJourIndicateurs()" required>
+                </div>
+                <div class="m5-field">
+                    <label for="heure_debut">Heure d'ouverture (h)</label>
+                    <input id="heure_debut" name="heure_debut" type="number" min="0" max="23" value="{{ parametres.heure_debut }}" oninput="mettreAJourIndicateurs()" required>
+                </div>
+                <div class="m5-field">
+                    <label for="heure_fin">Heure de fermeture (h)</label>
+                    <input id="heure_fin" name="heure_fin" type="number" min="1" max="24" value="{{ parametres.heure_fin }}" oninput="mettreAJourIndicateurs()" required>
+                </div>
+                <div class="m5-field">
+                    <label for="duree_creneau">Durée d'un créneau (min)</label>
+                    <input id="duree_creneau" name="duree_creneau" type="number" min="10" max="120" step="5" value="{{ parametres.duree_creneau }}" oninput="mettreAJourIndicateurs()" required>
+                </div>
+                <div class="m5-field">
+                    <label for="max_heures_sup">
+                        Heures sup max / salle (h)
+                        <span class="m5-glossaire" tabindex="0" data-tooltip="Dépassement toléré au-delà de l'heure de fermeture officielle, fortement pénalisé dans la fonction objectif." aria-label="Définition des heures supplémentaires">i</span>
+                    </label>
+                    <input id="max_heures_sup" name="max_heures_sup" type="number" min="0" max="6" step="0.5" value="{{ parametres.max_heures_sup }}" oninput="mettreAJourIndicateurs()" required>
+                </div>
+                <div class="m5-field">
+                    <label for="mode_objectif">
+                        Fonction objectif
+                        <span class="m5-glossaire" tabindex="0" data-tooltip="Fin de journée (makespan) : termine la dernière opération le plus tôt possible. Priorités : place les urgences (priorité 1) en premier. Dans les deux cas, les heures sup sont pénalisées." aria-label="Définition du makespan et des objectifs">i</span>
+                    </label>
+                    <select id="mode_objectif" name="mode_objectif">
+                        <option value="makespan" {% if parametres.mode_objectif == 'makespan' %}selected{% endif %}>
+                            Fin de journée + heures sup
+                        </option>
+                        <option value="priorite" {% if parametres.mode_objectif == 'priorite' %}selected{% endif %}>
+                            Priorités pondérées + heures sup
+                        </option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="m5-step-footer">
+                <span class="m5-hint" style="margin: 0;">Astuce : vous pouvez lancer la résolution directement ou ajuster les opérations à l'étape 2.</span>
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="allerEtape(2)">
+                    Étape suivante : Interventions →
+                </button>
+            </div>
+        </div>
+
+        <!-- ÉTAPE 2 : Interventions & Import CSV -->
+        <div class="m5-step-panel {% if etape_courante == 2 %}actif{% endif %}" id="step-panel-2" role="tabpanel" aria-labelledby="step-tab-2">
+            <div class="m5-sous-bloc-head">
+                <h3>Opérations à planifier <span class="m5-count-badge" id="badge-nb-ops">{{ operations | length }}</span></h3>
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="ajouterOperation()">
+                    + Ajouter une opération
+                </button>
+            </div>
+            <div class="m5-table-scroll">
+                <table class="m5-table m5-table-responsive" id="table-operations">
+                    <thead>
+                        <tr>
+                            <th>ID Opération</th>
+                            <th>Durée (min)</th>
+                            <th>Chirurgien</th>
+                            <th>Priorité</th>
+                            <th style="width: 110px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-operations">
+                        {% for op in operations %}
+                        <tr>
+                            <td data-label="ID Opération"><input type="text" name="op_id[]" class="m5-input-readonly" value="{{ op.id }}" readonly tabindex="-1" aria-label="Identifiant opération (automatique)" required></td>
+                            <td data-label="Durée (min)"><input type="number" name="op_duree[]" min="15" max="480" step="15" value="{{ op.duree }}" oninput="mettreAJourIndicateurs()" required></td>
+                            <td data-label="Chirurgien">
+                                <select name="op_chirurgien[]" onchange="mettreAJourIndicateurs()" required>
+                                    {% for chir in chirurgiens_disponibles %}
+                                    <option value="{{ chir }}" {% if op.chirurgien == chir %}selected{% endif %}>{{ chir }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td data-label="Priorité">
+                                <select name="op_priorite[]">
+                                    <option value="1" {% if op.priorite == 1 %}selected{% endif %}>1 — Urgente</option>
+                                    <option value="2" {% if op.priorite == 2 %}selected{% endif %}>2 — Moyenne</option>
+                                    <option value="3" {% if op.priorite == 3 %}selected{% endif %}>3 — Normale</option>
+                                </select>
+                            </td>
+                            <td data-label="Action"><button type="button" class="m5-btn-danger" onclick="supprimerLigne(this)">Supprimer</button></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <details class="m5-accordion">
+                <summary>
+                    <span>Importer un autre fichier CSV d'opérations (optionnel)</span>
+                    <span class="m5-count-badge">CSV</span>
+                </summary>
+                <div class="m5-accordion-body">
+                    <p class="m5-hint">
+                        Pour tester un autre programme opératoire, importez un fichier CSV contenant les colonnes <code>id,duree,chirurgien,priorite</code>.
+                        <a href="{{ url_for('m5.telecharger_exemple_csv') }}">Télécharger un CSV d'exemple</a>
+                    </p>
+                    <div class="m5-csv-bar">
+                        <input type="file" id="fichier_csv" name="fichier_csv" accept=".csv">
+                        <button class="m5-btn m5-btn-secondaire" type="submit" name="action" value="importer_csv" formnovalidate>
+                            Importer le CSV et résoudre
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <div class="m5-step-footer">
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="allerEtape(1)">
+                    ← Retour : Bloc &amp; Objectif
+                </button>
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="allerEtape(3)">
+                    Étape suivante : Chirurgiens &amp; Indispos →
+                </button>
+            </div>
+        </div>
+
+        <!-- ÉTAPE 3 : Chirurgiens & Indisponibilités -->
+        <div class="m5-step-panel {% if etape_courante == 3 %}actif{% endif %}" id="step-panel-3" role="tabpanel" aria-labelledby="step-tab-3">
+            <div class="m5-chir-box">
+                <div class="m5-sous-bloc-head" style="margin-bottom: 0.4rem;">
+                    <h3>Équipe chirurgicale <span class="m5-count-badge" id="badge-nb-chirs">{{ chirurgiens_disponibles | length }}</span></h3>
+                    <div class="m5-chir-add-bar">
+                        <input
+                            type="text"
+                            id="nouveau-chirurgien-id"
+                            placeholder="ex. CHIR-5"
+                            maxlength="24"
+                            aria-label="Identifiant du nouveau chirurgien"
+                            onkeydown="if (event.key === 'Enter') { event.preventDefault(); ajouterChirurgien(); }"
+                        >
+                        <button type="button" class="m5-btn m5-btn-secondaire m5-btn-sm" onclick="ajouterChirurgien()">
+                            + Ajouter un chirurgien
+                        </button>
+                    </div>
+                </div>
+                <p class="m5-hint" style="margin-bottom: 0.35rem;">
+                    Ajoutez un chirurgien ici pour le rendre disponible dans les listes de choix des opérations et des indisponibilités. La suppression (×) est autorisée uniquement s'il n'est utilisé nulle part.
+                </p>
+                <div id="m5-chir-feedback" class="m5-chir-feedback" aria-live="polite"></div>
+                <div class="m5-chir-summary" id="m5-chir-summary"></div>
+            </div>
+
+            <div class="m5-sous-bloc-head">
+                <h3>Plages d'indisponibilité des chirurgiens <span class="m5-count-badge" id="badge-nb-indispos">{{ indisponibilites | length }} plages</span></h3>
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="ajouterIndisponibilite()">
+                    + Ajouter une indisponibilité
+                </button>
+            </div>
+            <p class="m5-hint">Sélectionnez le chirurgien ainsi que les horaires de début et de fin pour chaque indisponibilité.</p>
+            <div class="m5-table-scroll">
+                <table class="m5-table m5-table-responsive" id="table-indispos">
+                    <thead>
+                        <tr>
+                            <th>Chirurgien</th>
+                            <th>Début</th>
+                            <th>Fin</th>
+                            <th style="width: 110px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-indispos">
+                        {% for ind in indisponibilites %}
+                        <tr>
+                            <td data-label="Chirurgien">
+                                <select name="indisp_chirurgien[]" onchange="mettreAJourIndicateurs()" required>
+                                    {% for chir in chirurgiens_disponibles %}
+                                    <option value="{{ chir }}" {% if ind.chirurgien == chir %}selected{% endif %}>{{ chir }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td data-label="Début"><input type="time" name="indisp_debut[]" step="900" value="{{ ind.debut }}" oninput="validerFormulaireEnDirect()" required></td>
+                            <td data-label="Fin"><input type="time" name="indisp_fin[]" step="900" value="{{ ind.fin }}" oninput="validerFormulaireEnDirect()" required></td>
+                            <td data-label="Action"><button type="button" class="m5-btn-danger" onclick="supprimerLigne(this)">Supprimer</button></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="m5-step-footer">
+                <button type="button" class="m5-btn m5-btn-secondaire" onclick="allerEtape(2)">
+                    ← Retour : Interventions
+                </button>
+                <span class="m5-hint" style="margin: 0;">Prêt ! Lancez la résolution ci-dessous.</span>
+            </div>
+        </div>
+
+        <div id="m5-validation-banner" class="m5-validation-banner" role="alert" aria-live="assertive"></div>
+
+        <!-- Barre d'actions toujours accessible en 1 clic -->
+        <div class="m5-action-dock">
+            <div class="m5-action-dock-info">
+                <strong>Solveur principal : Gurobi (PLNE<span class="m5-glossaire" tabindex="0" data-tooltip="Programmation Linéaire en Nombres Entiers : résolution exacte garantissant l'optimum mathématique." aria-label="Définition PLNE">i</span>)</strong>
+                · Vérifié par <strong>OR-Tools CP-SAT<span class="m5-glossaire" tabindex="0" data-tooltip="Solveur de programmation par contraintes par intervalles qui confirme l'optimalité indépendamment." aria-label="Définition CP-SAT">i</span></strong>
+                · Raccourci : <kbd class="m5-kbd">Ctrl</kbd>+<kbd class="m5-kbd">Entrée</kbd>
+            </div>
+            <div class="m5-actions">
+                <button id="m5-btn-resoudre-principal" class="m5-btn" type="submit" name="action" value="resoudre">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    Résoudre le planning (Gurobi)
+                </button>
+                <button class="m5-btn m5-btn-accent" type="submit" name="action" value="scenario_sature">
+                    Scénario saturé (heures sup)
+                </button>
+                <button class="m5-btn m5-btn-secondaire" type="submit" name="action" value="reinitialiser" formnovalidate>
+                    Réinitialiser
+                </button>
+            </div>
+        </div>
+
+        <div id="m5-loading-bar" class="m5-loading-bar" role="status" aria-live="polite">
+            <span class="m5-spinner"></span>
+            <span>Optimisation en cours avec Gurobi et OR-Tools CP-SAT...</span>
+        </div>
+
+        {% if info %}
+        <div class="m5-info">{{ info }}</div>
+        {% endif %}
         {% if erreur %}
         <div class="m5-alerte">{{ erreur }}</div>
         {% endif %}
     </section>
 </form>
 
-<section class="module-zone">
-    <h2>3. Résultats</h2>
+<section id="resultats" class="m5-card" data-scroll-resultats="{{ '1' if defilement_resultats else '0' }}">
+    <div class="m5-card-header">
+        <div class="m5-step-title">
+            <span class="m5-step-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+            </span>
+            <h2>Résultats et visualisation du bloc</h2>
+        </div>
+        {% if planning_json %}
+        <div class="m5-actions m5-print-hide" style="margin-top: 0;">
+            <form method="post" action="{{ url_for('m5.exporter_planning_csv') }}" style="margin: 0;">
+                <input type="hidden" name="planning_json" value="{{ planning_json }}">
+                <button type="submit" class="m5-btn m5-btn-secondaire">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Exporter CSV
+                </button>
+            </form>
+            {% if resultat_json %}
+            <form method="post" action="{{ url_for('m5.exporter_solution_json') }}" style="margin: 0;">
+                <input type="hidden" name="resultat_json" value="{{ resultat_json }}">
+                <button type="submit" class="m5-btn m5-btn-secondaire">
+                    Exporter JSON
+                </button>
+            </form>
+            {% endif %}
+            <button type="button" class="m5-btn m5-btn-secondaire" onclick="window.print()">
+                Imprimer / PDF
+            </button>
+        </div>
+        {% endif %}
+    </div>
+
     {% if resultat %}
-        <div class="m5-kpis">
-            <div class="m5-kpi">
+        <nav class="m5-results-nav" aria-label="Navigation rapide dans les résultats">
+            <a href="#res-kpis" class="m5-res-link actif" data-target="res-kpis">Synthèse</a>
+            {% if graph_html %}
+            <a href="#res-gantt" class="m5-res-link" data-target="res-gantt">Gantt</a>
+            {% endif %}
+            {% if planning_json %}
+            <a href="#res-urgence" class="m5-res-link" data-target="res-urgence">Urgence</a>
+            {% endif %}
+            {% if resultat.solution.planning %}
+            <a href="#res-comparaison" class="m5-res-link" data-target="res-comparaison">Salles &amp; Solveurs</a>
+            <a href="#res-planning" class="m5-res-link" data-target="res-planning">Planning détaillé</a>
+            {% endif %}
+            <a href="#res-historique" class="m5-res-link" data-target="res-historique">Historique</a>
+        </nav>
+
+        <div id="res-kpis" class="m5-kpis">
+            <div class="m5-kpi {% if resultat.statut == 'optimal' %}kpi-ok{% elif resultat.statut == 'faisable' %}kpi-warn{% else %}kpi-err{% endif %}">
                 <span>Statut</span>
-                <strong>{{ resultat.statut }}</strong>
+                <strong>{{ resultat.statut | capitalize }}</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.statut }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
-                <span>Durée journée (min)</span>
+                <span>Valeur objectif</span>
                 <strong>{{ resultat.objectif }}</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.objectif }}</small>{% endif %}
+            </div>
+            <div class="m5-kpi">
+                <span>Fin de journée</span>
+                <strong>{{ resultat.solution.fin_journee_heure }}</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.fin_journee }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
                 <span>Occupation globale</span>
                 <strong>{{ resultat.solution.taux_occupation.global }} %</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.occupation }}</small>{% endif %}
+            </div>
+            <div class="m5-kpi {% if resultat.solution.heures_sup > 0 %}kpi-warn{% else %}kpi-ok{% endif %}">
+                <span>Heures sup totales</span>
+                <strong>{{ resultat.solution.heures_sup }} h</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.heures_sup }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
-                <span>Temps de calcul</span>
+                <span>Temps Gurobi</span>
                 <strong>{{ resultat.temps }} s</strong>
+                {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.temps }}</small>{% endif %}
             </div>
         </div>
 
+        {% if resultat.solution.impact_urgence %}
+        {% set imp = resultat.solution.impact_urgence %}
+        <div class="m5-impact-card">
+            <h3>Impact de l'urgence {{ imp.urgence_id }} ({{ imp.chirurgien }} · {{ imp.duree_min }} min · arrivée {{ imp.heure_arrivee }})</h3>
+            <div class="m5-impact-pills">
+                <div class="m5-impact-pill">
+                    Créneau attribué : <strong>{{ imp.salle_urgence }} · {{ imp.horaire_urgence }}</strong>
+                    (attente {{ imp.attente_urgence_min }} min)
+                </div>
+                <div class="m5-impact-pill">Opérations figées (&lt; {{ imp.heure_arrivee }}) : <strong>{{ imp.nb_figees }}</strong></div>
+                <div class="m5-impact-pill">Déplacées : <strong>{{ imp.nb_deplacees }}</strong></div>
+                <div class="m5-impact-pill">Inchangées : <strong>{{ imp.nb_inchangees }}</strong></div>
+                <div class="m5-impact-pill">
+                    Heures sup : <strong>{{ imp.heures_sup_avant }} h → {{ imp.heures_sup_apres }} h</strong>
+                    ({{ "%+.2f" | format(imp.delta_heures_sup) }} h)
+                </div>
+            </div>
+            {% if imp.deplacements %}
+            <table class="m5-table">
+                <thead>
+                    <tr>
+                        <th>Opération déplacée</th>
+                        <th>Chirurgien</th>
+                        <th>Avant</th>
+                        <th>Après ré-optimisation</th>
+                        <th>Décalage</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dep in imp.deplacements %}
+                    <tr>
+                        <td><strong>{{ dep.id }}</strong></td>
+                        <td>{{ dep.chirurgien }}</td>
+                        <td class="m5-mono">{{ dep.avant_salle }} · {{ dep.avant_debut }} → {{ dep.avant_fin }}</td>
+                        <td class="m5-mono">{{ dep.apres_salle }} · {{ dep.apres_debut }} → {{ dep.apres_fin }}</td>
+                        <td><span class="m5-badge m5-badge-deplacee">{{ "%+d" | format(dep.decalage_min) }} min</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="m5-hint" style="margin-bottom: 0; color: #065f46;">
+                Aucune opération existante n'a dû être déplacée pour absorber cette urgence.
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if graph_html %}
+        <div id="res-gantt" class="m5-gantt">
+            <div class="m5-gantt-toolbar">
+                <div class="m5-indisp-strip">
+                    <span>Indisponibilités respectées :</span>
+                    {% if indisponibilites %}
+                        {% for ind in indisponibilites %}
+                        <span class="m5-indisp-chip">{{ ind.chirurgien }} · {{ ind.debut }}–{{ ind.fin }}</span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="m5-indisp-chip">Aucune</span>
+                    {% endif %}
+                </div>
+                {% if not resultat.solution.impact_urgence %}
+                <div class="m5-segmented" role="group" aria-label="Vue rapide du Gantt">
+                    <button
+                        type="button"
+                        class="m5-seg-btn {% if parametres.coloration_gantt == 'priorite' %}actif{% endif %}"
+                        onclick="basculerColorationGantt('priorite')"
+                    >
+                        Par priorité
+                    </button>
+                    <button
+                        type="button"
+                        class="m5-seg-btn {% if parametres.coloration_gantt == 'chirurgien' %}actif{% endif %}"
+                        onclick="basculerColorationGantt('chirurgien')"
+                    >
+                        Par chirurgien
+                    </button>
+                    <button
+                        type="button"
+                        class="m5-seg-btn {% if parametres.coloration_gantt == 'planning_chirurgiens' %}actif{% endif %}"
+                        onclick="basculerColorationGantt('planning_chirurgiens')"
+                    >
+                        Chirurgiens &amp; indispos
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+            {{ graph_html | safe }}
+        </div>
+        {% endif %}
+
+        {% if planning_json %}
+        <div id="res-urgence" class="m5-urgence-box">
+            <h3>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+                Simuler l'arrivée d'une urgence en cours de journée
+            </h3>
+            <p class="m5-hint" style="margin-bottom: 0;">
+                Les opérations déjà commencées avant l'heure d'arrivée sont figées ; le reste du planning et l'urgence sont ré-optimisés par Gurobi.
+            </p>
+            <form id="m5-urgence-form" method="post" action="{{ url_for('m5.page_m5') }}" class="m5-async-form">
+                <input type="hidden" name="action" value="inserer_urgence">
+                <input type="hidden" name="etape_active" value="{{ etape_courante }}">
+                <input type="hidden" name="planning_initial_json" value="{{ planning_json }}">
+                <input type="hidden" name="parametres_json" value="{{ parametres_json }}">
+                <input type="hidden" name="operations_json" value="{{ operations_json }}">
+                <input type="hidden" name="indisponibilites_json" value="{{ indisponibilites_json }}">
+                <input type="hidden" name="chirurgiens_json" value="{{ chirurgiens_json }}">
+                <div class="m5-urgence-grid">
+                    <div class="m5-field">
+                        <label for="urgence_heure">Heure d'arrivée</label>
+                        <input id="urgence_heure" name="urgence_heure" type="time" step="900" value="{{ urgence_form.heure }}" required>
+                    </div>
+                    <div class="m5-field">
+                        <label for="urgence_duree">Durée de l'urgence (min)</label>
+                        <input id="urgence_duree" name="urgence_duree" type="number" min="15" max="240" step="15" value="{{ urgence_form.duree }}" required>
+                    </div>
+                    <div class="m5-field">
+                        <label for="urgence_chirurgien">Chirurgien assigné</label>
+                        <select id="urgence_chirurgien" name="urgence_chirurgien">
+                            {% for chir in chirurgiens_disponibles %}
+                            <option value="{{ chir }}" {% if urgence_form.chirurgien == chir %}selected{% endif %}>{{ chir }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit" class="m5-btn m5-btn-urg" style="width: 100%; justify-content: center;">
+                            Insérer l'urgence
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
         {% if resultat.solution.planning %}
-        <table class="m5-table">
-            <thead>
-                <tr>
-                    <th>Salle</th>
-                    <th>Opération</th>
-                    <th>Chirurgien</th>
-                    <th>Priorité</th>
-                    <th>Début</th>
-                    <th>Fin</th>
-                    <th>Durée (min)</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for op in resultat.solution.planning %}
-                <tr>
-                    <td>{{ op.salle }}</td>
-                    <td>{{ op.id }}</td>
-                    <td>{{ op.chirurgien }}</td>
-                    <td>{{ op.priorite }}</td>
-                    <td>{{ op.debut }}</td>
-                    <td>{{ op.fin }}</td>
-                    <td>{{ op.duree_min }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div id="res-comparaison" class="m5-grid-2">
+            <div class="m5-subcard">
+                <h3>Synthèse par salle</h3>
+                <table class="m5-table">
+                    <thead>
+                        <tr>
+                            <th>Salle</th>
+                            <th>Occupation</th>
+                            <th>Heures sup</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for salle, taux in resultat.solution.taux_occupation.items() %}
+                            {% if salle != 'global' %}
+                            {% set h_sup = resultat.solution.heures_sup_par_salle.get(salle, 0.0) %}
+                            <tr>
+                                <td><span class="m5-badge m5-badge-salle">{{ salle }}</span></td>
+                                <td>
+                                    <div class="m5-bar-wrap">
+                                        <div class="m5-bar-track">
+                                            <div class="m5-bar-fill" style="width: {{ [taux, 100] | min }}%;"></div>
+                                        </div>
+                                        <span class="m5-mono">{{ taux }} %</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if h_sup > 0 %}
+                                        <span class="m5-badge m5-badge-sup">+{{ h_sup }} h</span>
+                                    {% else %}
+                                        <span class="m5-badge m5-badge-ok">0.0 h</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% if resultat.solution.equilibre_salles %}
+                {% set eq = resultat.solution.equilibre_salles %}
+                <div class="m5-equilibre-box">
+                    <div class="m5-equilibre-title">Équilibre de charge entre salles</div>
+                    <div class="m5-equilibre-grid">
+                        <div class="m5-equilibre-stat">
+                            <span>Min</span>
+                            <strong class="m5-mono">{{ eq.min_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Moyenne</span>
+                            <strong class="m5-mono">{{ eq.moyenne_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Max</span>
+                            <strong class="m5-mono">{{ eq.max_pct }} %</strong>
+                        </div>
+                        <div class="m5-equilibre-stat">
+                            <span>Écart-type</span>
+                            <strong class="m5-mono">{{ eq.ecart_type_pct }} %</strong>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if resultat.solution.comparaison %}
+            <div class="m5-subcard">
+                <h3>
+                    Comparaison des 3 méthodes
+                    <span class="m5-glossaire" tabindex="0" data-tooltip="Compare Gurobi (PLNE exact), OR-Tools CP-SAT (exact par contraintes) et une heuristique gloutonne rapide sans garantie d'optimalité." aria-label="Définition des méthodes comparées">i</span>
+                </h3>
+                <table class="m5-table">
+                    <thead>
+                        <tr>
+                            <th>Méthode</th>
+                            <th class="m5-nowrap">Statut</th>
+                            <th class="m5-nowrap">Objectif</th>
+                            <th class="m5-nowrap">Heures sup</th>
+                            <th class="m5-nowrap">Temps</th>
+                            <th class="m5-nowrap">Écart <span class="m5-glossaire" tabindex="0" data-tooltip="Écart en % par rapport à l'optimum Gurobi (0 % = même valeur optimale)." aria-label="Définition de l'écart">i</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in resultat.solution.comparaison.methodes %}
+                        <tr>
+                            <td><strong>{{ m.nom }}</strong></td>
+                            <td class="m5-nowrap">
+                                <span class="m5-badge {% if m.statut == 'optimal' %}m5-badge-ok{% elif m.statut == 'faisable' %}m5-badge-warn{% else %}m5-badge-sup{% endif %}">
+                                    {{ m.statut }}
+                                </span>
+                            </td>
+                            <td class="m5-mono m5-nowrap">{{ m.objectif }}</td>
+                            <td class="m5-mono m5-nowrap">{{ m.heures_sup }} h</td>
+                            <td class="m5-mono m5-nowrap">{{ m.temps }} s</td>
+                            <td class="m5-nowrap">
+                                {% if m.ecart_pct is not none %}
+                                    <span class="m5-badge {% if m.ecart_pct == 0 %}m5-badge-ok{% else %}m5-badge-warn{% endif %}">
+                                        {{ "%+.2f" | format(m.ecart_pct) }} %
+                                    </span>
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% if comp_graph_html %}
+                <div class="m5-comp-chart">
+                    {{ comp_graph_html | safe }}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div id="res-planning" class="m5-subcard">
+            <div class="m5-sous-bloc-head">
+                <h3>Planning détaillé par salle <span class="m5-count-badge" id="badge-planning-filtre">{{ resultat.solution.planning | length }} / {{ resultat.solution.planning | length }}</span></h3>
+                <div class="m5-filter-bar">
+                    <select id="filtre-salle" aria-label="Filtrer par salle" onchange="filtrerPlanningDetaille()">
+                        <option value="">Toutes les salles</option>
+                        {% for salle in resultat.solution.taux_occupation.keys() %}
+                            {% if salle != 'global' %}
+                            <option value="{{ salle }}">{{ salle }}</option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                    <select id="filtre-chirurgien" aria-label="Filtrer par chirurgien" onchange="filtrerPlanningDetaille()">
+                        <option value="">Tous les chirurgiens</option>
+                        {% for chir in chirurgiens_disponibles %}
+                        <option value="{{ chir }}">{{ chir }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="m5-table-scroll">
+                <table class="m5-table">
+                    <thead>
+                        <tr>
+                            <th>Salle</th>
+                            <th>Opération</th>
+                            <th>Chirurgien</th>
+                            <th>Priorité</th>
+                            <th>Horaire</th>
+                            <th>Durée</th>
+                            <th>Heures sup</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-planning-detaille">
+                        {% for op in resultat.solution.planning %}
+                        <tr data-salle="{{ op.salle }}" data-chirurgien="{{ op.chirurgien }}">
+                            <td><span class="m5-badge m5-badge-salle">{{ op.salle }}</span></td>
+                            <td>
+                                <strong>{{ op.id }}</strong>
+                                {% if op.est_urgence %}
+                                    <span class="m5-badge m5-badge-urg">Urgence</span>
+                                {% elif op.figee %}
+                                    <span class="m5-badge m5-badge-figee">Figée</span>
+                                {% elif op.deplacee %}
+                                    <span class="m5-badge m5-badge-deplacee">Déplacée</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ op.chirurgien }}</td>
+                            <td>
+                                {% if op.priorite == 0 %}
+                                    <span class="m5-badge m5-badge-urg">0 · Vitale</span>
+                                {% elif op.priorite == 1 %}
+                                    <span class="m5-badge m5-badge-p1">1 · Urgente</span>
+                                {% elif op.priorite == 2 %}
+                                    <span class="m5-badge m5-badge-p2">2 · Moyenne</span>
+                                {% else %}
+                                    <span class="m5-badge m5-badge-p3">3 · Normale</span>
+                                {% endif %}
+                            </td>
+                            <td class="m5-mono">{{ op.debut }} → {{ op.fin }}</td>
+                            <td class="m5-mono">{{ op.duree_min }} min</td>
+                            <td>
+                                {% if op.en_heures_sup %}
+                                    <span class="m5-badge m5-badge-sup">Oui</span>
+                                {% else %}
+                                    <span class="m5-badge m5-badge-ok">Non</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
         {% else %}
         <div class="m5-alerte">
             Aucun planning généré ({{ resultat.solution.message or "problème infaisable" }}).
         </div>
+        <div class="m5-quickfix-box">
+            <p>Pistes de correction rapide (applique la modification et relance Gurobi en 1 clic) :</p>
+            <div class="m5-actions" style="margin-top: 0;">
+                {% if parametres.nb_salles < 20 %}
+                <button type="submit" form="m5-main-form" name="action" value="corriger_plus_salle" class="m5-btn m5-btn-secondaire">
+                    +1 salle ({{ parametres.nb_salles + 1 }} salles)
+                </button>
+                {% endif %}
+                {% if parametres.max_heures_sup < 6 %}
+                <button type="submit" form="m5-main-form" name="action" value="corriger_plus_sup" class="m5-btn m5-btn-secondaire">
+                    +1 h d'heures sup ({{ "%.1f" | format([parametres.max_heures_sup + 1.0, 6.0] | min) }} h)
+                </button>
+                {% endif %}
+                {% if parametres.duree_creneau > 15 %}
+                <button type="submit" form="m5-main-form" name="action" value="corriger_creneau_15" class="m5-btn m5-btn-secondaire">
+                    Créneaux de 15 min
+                </button>
+                {% endif %}
+            </div>
+        </div>
         {% endif %}
     {% else %}
-        <p>Lancez la résolution ci-dessus pour calculer un premier planning des blocs opératoires (le diagramme de Gantt Plotly sera intégré dans la prochaine itération).</p>
+        <div class="m5-empty-state">
+            <p>Configurez le bloc dans les onglets ci-dessus puis cliquez sur <strong>Résoudre le planning (Gurobi)</strong> pour afficher le diagramme de Gantt, la synthèse par salle et la comparaison des 3 méthodes.</p>
+        </div>
+    {% endif %}
+
+    <!-- Historique comparatif local (5 derniers scénarios en localStorage — B3) -->
+    <div id="res-historique" class="m5-subcard" style="margin-top: 1.25rem; display: none;">
+        <div class="m5-sous-bloc-head">
+            <h3>Historique comparatif des 5 derniers scénarios</h3>
+            <button type="button" class="m5-btn m5-btn-secondaire m5-btn-sm m5-print-hide" onclick="viderHistoriqueScenarios()">
+                Vider l'historique
+            </button>
+        </div>
+        <div class="m5-table-scroll">
+            <table class="m5-table">
+                <thead>
+                    <tr>
+                        <th>Heure</th>
+                        <th>Scénario</th>
+                        <th>Statut</th>
+                        <th>Objectif</th>
+                        <th>Fin</th>
+                        <th>Heures sup</th>
+                        <th>Occupation</th>
+                        <th>Écart vs précédent</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-historique"></tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if scenario_snapshot_json %}
+    <script type="application/json" id="m5-scenario-courant">{{ scenario_snapshot_json | safe }}</script>
     {% endif %}
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function allerEtape(numero) {
+    document.querySelectorAll(".m5-step-tab").forEach((tab) => {
+        const estActif = Number(tab.dataset.step) === numero;
+        tab.classList.toggle("actif", estActif);
+        tab.setAttribute("aria-selected", estActif ? "true" : "false");
+    });
+    document.querySelectorAll(".m5-step-panel").forEach((panel) => {
+        panel.classList.toggle("actif", panel.id === "step-panel-" + numero);
+    });
+    const champEtape = document.getElementById("etape_active");
+    if (champEtape) {
+        champEtape.value = String(numero);
+    }
+}
+
+let equipeChirurgiens = [];
+
+function trierChirurgiens(liste) {
+    return Array.from(new Set(liste.map((n) => String(n || "").trim()).filter((n) => n && n !== "Non assigné")))
+        .sort((a, b) => a.localeCompare(b, "fr", { numeric: true, sensitivity: "base" }));
+}
+
+function prochainIdChirurgien() {
+    let maxNum = 0;
+    const existants = new Set(equipeChirurgiens.map((c) => c.toUpperCase()));
+    equipeChirurgiens.forEach((nom) => {
+        const m = /^CHIR-(\d+)$/i.exec(nom);
+        if (m) {
+            maxNum = Math.max(maxNum, Number(m[1]));
+        }
+    });
+    let candidat = maxNum + 1;
+    while (existants.has("CHIR-" + candidat)) {
+        candidat += 1;
+    }
+    return "CHIR-" + candidat;
+}
+
+function prochainIdOperation() {
+    let maxNum = 0;
+    const existants = new Set();
+    document.querySelectorAll('#tbody-operations input[name="op_id[]"]').forEach((el) => {
+        const val = (el.value || "").trim().toUpperCase();
+        if (val) {
+            existants.add(val);
+            const m = /^OP-(\d+)$/i.exec(val);
+            if (m) {
+                maxNum = Math.max(maxNum, Number(m[1]));
+            }
+        }
+    });
+    let num = maxNum + 1;
+    let idAuto = "OP-" + String(num).padStart(2, "0");
+    while (existants.has(idAuto)) {
+        num += 1;
+        idAuto = "OP-" + String(num).padStart(2, "0");
+    }
+    return idAuto;
+}
+
+function construireSelectChirurgien(nomChamp, valeurSelectionnee) {
+    const select = document.createElement("select");
+    select.name = nomChamp;
+    select.required = true;
+    select.addEventListener("change", () => mettreAJourIndicateurs());
+    const options = equipeChirurgiens.length > 0 ? equipeChirurgiens : ["CHIR-1"];
+    options.forEach((chir) => {
+        const opt = document.createElement("option");
+        opt.value = chir;
+        opt.textContent = chir;
+        if (chir === valeurSelectionnee) {
+            opt.selected = true;
+        }
+        select.appendChild(opt);
+    });
+    return select;
+}
+
+function mettreAJourDatalistChirurgiens(noms) {
+    const datalist = document.getElementById("liste-chirurgiens");
+    if (!datalist) {
+        return;
+    }
+    const uniques = trierChirurgiens(noms);
+    datalist.innerHTML = "";
+    uniques.forEach((nom) => {
+        const opt = document.createElement("option");
+        opt.value = nom;
+        datalist.appendChild(opt);
+    });
+}
+
+function synchroniserEquipeChirurgiens() {
+    equipeChirurgiens = trierChirurgiens(equipeChirurgiens);
+    if (equipeChirurgiens.length === 0) {
+        equipeChirurgiens = ["CHIR-1"];
+    }
+
+    // 1. Persistance via champs cachés chirurgiens_actifs[] et chirurgiens_json
+    const conteneurHidden = document.getElementById("m5-chirurgiens-hidden");
+    if (conteneurHidden) {
+        conteneurHidden.innerHTML = "";
+        equipeChirurgiens.forEach((chir) => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "chirurgiens_actifs[]";
+            input.value = chir;
+            conteneurHidden.appendChild(input);
+        });
+    }
+    const hiddenUrgChir = document.querySelector('#m5-urgence-form input[name="chirurgiens_json"]');
+    if (hiddenUrgChir) {
+        hiddenUrgChir.value = JSON.stringify(equipeChirurgiens);
+    }
+
+    // 2. Synchronisation de tous les <select> chirurgiens (opérations, indispos, urgence)
+    const selecteurs = document.querySelectorAll(
+        'select[name="op_chirurgien[]"], select[name="indisp_chirurgien[]"], #urgence_chirurgien'
+    );
+    selecteurs.forEach((select) => {
+        const courant = select.value;
+        select.innerHTML = "";
+        equipeChirurgiens.forEach((chir) => {
+            const opt = document.createElement("option");
+            opt.value = chir;
+            opt.textContent = chir;
+            select.appendChild(opt);
+        });
+        if (courant && equipeChirurgiens.includes(courant)) {
+            select.value = courant;
+        } else if (equipeChirurgiens.length > 0) {
+            select.value = equipeChirurgiens[0];
+        }
+    });
+
+    // 3. Synchronisation du datalist + badges + placeholder d'ajout
+    mettreAJourDatalistChirurgiens(equipeChirurgiens);
+    const heroChirs = document.getElementById("hero-nb-chirurgiens");
+    if (heroChirs) {
+        heroChirs.textContent = equipeChirurgiens.length;
+    }
+    const badgeChirs = document.getElementById("badge-nb-chirs");
+    if (badgeChirs) {
+        badgeChirs.textContent = equipeChirurgiens.length;
+    }
+    const champAjout = document.getElementById("nouveau-chirurgien-id");
+    if (champAjout) {
+        champAjout.placeholder = "ex. " + prochainIdChirurgien();
+    }
+}
+
+function initialiserEquipeChirurgiens() {
+    const noms = [];
+    document.querySelectorAll('#m5-chirurgiens-hidden input[name="chirurgiens_actifs[]"]').forEach((el) => {
+        if (el.value) {
+            noms.push(el.value);
+        }
+    });
+    document.querySelectorAll('[name="op_chirurgien[]"], [name="indisp_chirurgien[]"]').forEach((el) => {
+        if (el.value) {
+            noms.push(el.value);
+        }
+    });
+    equipeChirurgiens = trierChirurgiens(noms);
+    synchroniserEquipeChirurgiens();
+}
+
+function afficherFeedbackChirurgien(message, type) {
+    const fb = document.getElementById("m5-chir-feedback");
+    if (!fb) {
+        return;
+    }
+    fb.textContent = message;
+    fb.className = "m5-chir-feedback" + (type ? " " + type : "");
+}
+
+function ajouterChirurgien() {
+    const champ = document.getElementById("nouveau-chirurgien-id");
+    const brut = champ ? champ.value.trim() : "";
+    const nom = (brut || prochainIdChirurgien()).toUpperCase().replace(/\s+/g, "-");
+
+    if (!/^[A-Z0-9_-]{2,24}$/.test(nom)) {
+        afficherFeedbackChirurgien(
+            "Identifiant invalide (2 à 24 caractères : lettres, chiffres, - ou _).",
+            "err"
+        );
+        champ?.focus();
+        return;
+    }
+    if (equipeChirurgiens.some((c) => c.toUpperCase() === nom)) {
+        afficherFeedbackChirurgien(`Le chirurgien « ${nom} » existe déjà dans l'équipe.`, "err");
+        champ?.focus();
+        return;
+    }
+
+    equipeChirurgiens.push(nom);
+    if (champ) {
+        champ.value = "";
+    }
+    synchroniserEquipeChirurgiens();
+    mettreAJourIndicateurs();
+    afficherFeedbackChirurgien(`Chirurgien « ${nom} » ajouté aux listes de choix.`, "ok");
+}
+
+function supprimerChirurgien(nom) {
+    if (equipeChirurgiens.length <= 1) {
+        afficherFeedbackChirurgien("Au moins un chirurgien doit rester dans l'équipe.", "err");
+        return;
+    }
+    const utiliseOp = Array.from(document.querySelectorAll('[name="op_chirurgien[]"]')).some(
+        (el) => el.value === nom
+    );
+    const utiliseInd = Array.from(document.querySelectorAll('[name="indisp_chirurgien[]"]')).some(
+        (el) => el.value === nom
+    );
+    if (utiliseOp || utiliseInd) {
+        afficherFeedbackChirurgien(
+            `Impossible de retirer « ${nom} » : encore affecté à une opération ou une indisponibilité.`,
+            "err"
+        );
+        return;
+    }
+    equipeChirurgiens = equipeChirurgiens.filter((c) => c !== nom);
+    synchroniserEquipeChirurgiens();
+    mettreAJourIndicateurs();
+    afficherFeedbackChirurgien(`Chirurgien « ${nom} » retiré de l'équipe.`, "ok");
+}
+
+function validerFormulaireEnDirect() {
+    document.querySelectorAll(".m5-input-invalid").forEach((el) => el.classList.remove("m5-input-invalid"));
+    document.querySelectorAll(".m5-row-invalid").forEach((el) => el.classList.remove("m5-row-invalid"));
+
+    const erreurs = [];
+    const etapesEnErreur = new Set();
+    let premierChampFautif = null;
+
+    const signaler = (el, msg, etapeExplicite = null) => {
+        if (el) {
+            el.classList.add("m5-input-invalid");
+            const tr = el.closest("tr");
+            if (tr) {
+                tr.classList.add("m5-row-invalid");
+            }
+            if (!premierChampFautif) {
+                premierChampFautif = el;
+            }
+            const panel = el.closest(".m5-step-panel");
+            if (panel) {
+                const num = Number(panel.id.replace("step-panel-", ""));
+                if (num) {
+                    etapesEnErreur.add(num);
+                }
+            }
+        }
+        if (etapeExplicite) {
+            etapesEnErreur.add(etapeExplicite);
+        }
+        erreurs.push(msg);
+    };
+
+    // 1. Paramètres du bloc (Étape 1)
+    const nbSallesEl = document.getElementById("nb_salles");
+    const hDebEl = document.getElementById("heure_debut");
+    const hFinEl = document.getElementById("heure_fin");
+    const creneauEl = document.getElementById("duree_creneau");
+    const maxSupEl = document.getElementById("max_heures_sup");
+
+    const nbSallesVal = Number(nbSallesEl?.value);
+    if (!nbSallesEl?.value || !Number.isInteger(nbSallesVal) || nbSallesVal < 1 || nbSallesVal > 20) {
+        signaler(nbSallesEl, "Nombre de salles : entier attendu entre 1 et 20.", 1);
+    }
+
+    const hDebVal = Number(hDebEl?.value);
+    const hFinVal = Number(hFinEl?.value);
+    if (hDebEl?.value === "" || !Number.isInteger(hDebVal) || hDebVal < 0 || hDebVal > 23) {
+        signaler(hDebEl, "Heure d'ouverture : entier attendu entre 0 et 23.", 1);
+    }
+    if (hFinEl?.value === "" || !Number.isInteger(hFinVal) || hFinVal < 1 || hFinVal > 24) {
+        signaler(hFinEl, "Heure de fermeture : entier attendu entre 1 et 24.", 1);
+    } else if (Number.isInteger(hDebVal) && hFinVal <= hDebVal) {
+        signaler(hFinEl, "L'heure de fermeture doit être strictement supérieure à l'heure d'ouverture.", 1);
+        hDebEl?.classList.add("m5-input-invalid");
+    }
+
+    const creneauVal = Number(creneauEl?.value);
+    if (!creneauEl?.value || !Number.isInteger(creneauVal) || creneauVal < 10 || creneauVal > 120) {
+        signaler(creneauEl, "Durée d'un créneau : entier attendu entre 10 et 120 minutes.", 1);
+    }
+
+    const maxSupVal = Number(maxSupEl?.value);
+    if (maxSupEl?.value === "" || !Number.isFinite(maxSupVal) || maxSupVal < 0 || maxSupVal > 6) {
+        signaler(maxSupEl, "Heures sup max / salle : valeur attendue entre 0 et 6 h.", 1);
+    }
+
+    // 2. Opérations (Étape 2) : au moins 1 opération, ID unique, durées bornées, chirurgien requis
+    const lignesOps = document.querySelectorAll("#tbody-operations tr");
+    if (lignesOps.length === 0) {
+        signaler(null, "Ajoutez au moins une opération avant de lancer la résolution.", 2);
+    }
+
+    const vusParId = new Map();
+    lignesOps.forEach((tr, idx) => {
+        const idEl = tr.querySelector('input[name="op_id[]"]');
+        const durEl = tr.querySelector('input[name="op_duree[]"]');
+        const chirEl = tr.querySelector('[name="op_chirurgien[]"]');
+
+        const idVal = (idEl?.value || "").trim();
+        const idCle = idVal.toUpperCase();
+        const durVal = Number(durEl?.value || 0);
+        const chirVal = (chirEl?.value || "").trim();
+
+        if (!idVal) {
+            signaler(idEl, `Opération ligne ${idx + 1} : identifiant requis.`, 2);
+        } else if (vusParId.has(idCle)) {
+            const precedent = vusParId.get(idCle);
+            precedent.classList.add("m5-input-invalid");
+            precedent.closest("tr")?.classList.add("m5-row-invalid");
+            signaler(idEl, `Identifiant d'opération en doublon : « ${idVal} ».`, 2);
+        } else {
+            vusParId.set(idCle, idEl);
+        }
+
+        if (!Number.isInteger(durVal) || durVal < 15 || durVal > 480) {
+            signaler(durEl, `Opération « ${idVal || idx + 1} » : durée entière attendue entre 15 et 480 min.`, 2);
+        }
+        if (!chirVal) {
+            signaler(chirEl, `Opération « ${idVal || idx + 1} » : chirurgien requis.`, 2);
+        }
+    });
+
+    // 3. Indisponibilités (Étape 3) : fin > début et absence de doublon exact
+    const indisposVues = new Map();
+    document.querySelectorAll("#tbody-indispos tr").forEach((tr, idx) => {
+        const chirEl = tr.querySelector('[name="indisp_chirurgien[]"]');
+        const debEl = tr.querySelector('input[name="indisp_debut[]"]');
+        const finEl = tr.querySelector('input[name="indisp_fin[]"]');
+        const chirVal = (chirEl?.value || "").trim();
+        const debVal = (debEl?.value || "").trim();
+        const finVal = (finEl?.value || "").trim();
+
+        if (!chirVal && !debVal && !finVal) {
+            return;
+        }
+        if (!chirVal) {
+            signaler(chirEl, `Indisponibilité ligne ${idx + 1} : chirurgien requis.`, 3);
+        }
+        if (!debVal || !finVal) {
+            signaler(!debVal ? debEl : finEl, `Indisponibilité ligne ${idx + 1} : renseignez début et fin.`, 3);
+        } else if (finVal <= debVal) {
+            debEl.classList.add("m5-input-invalid");
+            signaler(finEl, `Indisponibilité (${chirVal || "ligne " + (idx + 1)}) : fin (${finVal}) doit être après début (${debVal}).`, 3);
+        } else if (chirVal) {
+            const cleInd = `${chirVal.toUpperCase()}|${debVal}|${finVal}`;
+            if (indisposVues.has(cleInd)) {
+                const prec = indisposVues.get(cleInd);
+                prec.classList.add("m5-row-invalid");
+                signaler(finEl, `Indisponibilité en doublon pour ${chirVal} (${debVal} → ${finVal}).`, 3);
+            } else {
+                indisposVues.set(cleInd, tr);
+            }
+        }
+    });
+
+    [1, 2, 3].forEach((num) => {
+        const tab = document.getElementById("step-tab-" + num);
+        if (tab) {
+            tab.classList.toggle("a-erreur", etapesEnErreur.has(num));
+        }
+    });
+
+    const banner = document.getElementById("m5-validation-banner");
+    if (banner) {
+        if (erreurs.length > 0) {
+            banner.innerHTML =
+                `<strong>Vérifiez la saisie avant de lancer la résolution :</strong><ul>` +
+                erreurs.map((e) => `<li>${e}</li>`).join("") +
+                `</ul>`;
+            banner.classList.add("visible");
+        } else {
+            banner.innerHTML = "";
+            banner.classList.remove("visible");
+        }
+    }
+
+    return { valide: erreurs.length === 0, premierChampFautif, etapesEnErreur };
+}
+
+function formaterDureeHeures(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h + "h" + String(m).padStart(2, "0");
+}
+
+function mettreAJourIndicateurs() {
+    const lignesOps = document.querySelectorAll("#tbody-operations tr");
+    const lignesInd = document.querySelectorAll("#tbody-indispos tr");
+    const nbOps = lignesOps.length;
+    const nbInd = lignesInd.length;
+    const nbSalles = Math.max(0, Number(document.getElementById("nb_salles").value || 0));
+    const hDeb = Number(document.getElementById("heure_debut").value || 8);
+    const hFin = Number(document.getElementById("heure_fin").value || 16);
+    const maxSup = Math.max(0, Number(document.getElementById("max_heures_sup").value || 0));
+
+    document.getElementById("hero-nb-ops").textContent = nbOps;
+    document.getElementById("badge-nb-ops").textContent = nbOps;
+    document.getElementById("tab-nb-ops").textContent = nbOps + (nbOps > 1 ? " opérations programmées" : " opération programmée");
+    document.getElementById("badge-nb-indispos").textContent = nbInd + (nbInd > 1 ? " plages" : " plage");
+    document.getElementById("tab-nb-indispos").textContent = nbInd + (nbInd > 1 ? " plages bloquées" : " plage bloquée");
+    document.getElementById("hero-nb-salles").textContent = nbSalles || "-";
+
+    document.querySelectorAll(".m5-hopital-card").forEach((card) => {
+        card.classList.toggle("actif", String(card.dataset.salles) === String(nbSalles));
+    });
+
+    // Calcul de la charge totale et par chirurgien en direct
+    let totalMin = 0;
+    const chargeChir = {};
+    const indisposChir = {};
+    equipeChirurgiens.forEach((chir) => {
+        chargeChir[chir] = { nb: 0, min: 0 };
+        indisposChir[chir] = 0;
+    });
+
+    lignesOps.forEach((tr) => {
+        const dInput = tr.querySelector('input[name="op_duree[]"]');
+        const cInput = tr.querySelector('[name="op_chirurgien[]"]');
+        const duree = Math.max(0, Number(dInput ? dInput.value : 0));
+        const chir = (cInput ? cInput.value : "").trim() || "Non assigné";
+        totalMin += duree;
+        if (!chargeChir[chir]) {
+            chargeChir[chir] = { nb: 0, min: 0 };
+        }
+        chargeChir[chir].nb += 1;
+        chargeChir[chir].min += duree;
+    });
+
+    lignesInd.forEach((tr) => {
+        const cInput = tr.querySelector('[name="indisp_chirurgien[]"]');
+        const chir = (cInput ? cInput.value : "").trim();
+        if (chir) {
+            indisposChir[chir] = (indisposChir[chir] || 0) + 1;
+        }
+    });
+
+    const heroChirs = document.getElementById("hero-nb-chirurgiens");
+    if (heroChirs) {
+        heroChirs.textContent = equipeChirurgiens.length;
+    }
+
+    const capNormaleMin = Math.max(0, nbSalles * Math.max(0, hFin - hDeb) * 60);
+    const capMaxMin = capNormaleMin + nbSalles * maxSup * 60;
+    const pct = capNormaleMin > 0 ? Math.round((100 * totalMin) / capNormaleMin) : 0;
+
+    const fill = document.getElementById("m5-load-fill");
+    const resume = document.getElementById("m5-load-resume");
+    const heroCharge = document.getElementById("hero-charge-pct");
+
+    fill.style.width = Math.min(pct, 100) + "%";
+    fill.classList.remove("charge-tendue", "charge-saturee");
+    let libelleEtat = "Confortable";
+    if (capNormaleMin === 0) {
+        libelleEtat = "Horaires invalides";
+        fill.classList.add("charge-saturee");
+    } else if (totalMin > capMaxMin) {
+        libelleEtat = "Capacité max dépassée";
+        fill.classList.add("charge-saturee");
+    } else if (pct > 100) {
+        libelleEtat = "Surcharge · Heures sup nécessaires";
+        fill.classList.add("charge-saturee");
+    } else if (pct >= 80) {
+        libelleEtat = "Charge tendue";
+        fill.classList.add("charge-tendue");
+    }
+
+    resume.textContent = `${formaterDureeHeures(totalMin)} / ${formaterDureeHeures(capNormaleMin)} (${pct} % — ${libelleEtat})`;
+    heroCharge.textContent = pct + " %";
+
+    // Mise à jour de l'équipe chirurgicale (Étape 3) avec charge et bouton de retrait sécurisé
+    const zoneChir = document.getElementById("m5-chir-summary");
+    if (zoneChir) {
+        zoneChir.innerHTML = "";
+        equipeChirurgiens.forEach((chir) => {
+            const info = chargeChir[chir] || { nb: 0, min: 0 };
+            const nbIndChir = indisposChir[chir] || 0;
+            const peutSupprimer = info.nb === 0 && nbIndChir === 0 && equipeChirurgiens.length > 1;
+
+            const pill = document.createElement("div");
+            pill.className = "m5-chir-pill";
+
+            const strong = document.createElement("strong");
+            strong.textContent = chir;
+            pill.appendChild(strong);
+
+            const txt = document.createElement("span");
+            txt.textContent = ` : ${info.nb} op. (${formaterDureeHeures(info.min)})`;
+            pill.appendChild(txt);
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "m5-chir-remove";
+            btn.textContent = "×";
+            btn.disabled = !peutSupprimer;
+            btn.setAttribute("aria-label", `Retirer ${chir}`);
+            btn.title = peutSupprimer
+                ? `Retirer ${chir} de l'équipe`
+                : equipeChirurgiens.length <= 1
+                ? "Au moins un chirurgien est requis"
+                : `${chir} est utilisé (${info.nb} op., ${nbIndChir} indispo.)`;
+            btn.addEventListener("click", () => supprimerChirurgien(chir));
+            pill.appendChild(btn);
+
+            zoneChir.appendChild(pill);
+        });
+    }
+
+    // Protection : désactive le bouton Supprimer s'il ne reste qu'une seule opération
+    document.querySelectorAll("#tbody-operations .m5-btn-danger").forEach((btn) => {
+        const bloque = nbOps <= 1;
+        btn.disabled = bloque;
+        btn.title = bloque ? "Au moins une opération est requise." : "";
+    });
+
+    validerFormulaireEnDirect();
+}
+
+function selectionnerHopital(bouton, nbSalles) {
+    document.getElementById("nb_salles").value = nbSalles;
+    mettreAJourIndicateurs();
+}
+
+function supprimerLigne(bouton) {
+    const ligne = bouton.closest("tr");
+    if (!ligne) {
+        return;
+    }
+    const tbody = ligne.closest("tbody");
+    if (tbody && tbody.id === "tbody-operations") {
+        if (tbody.querySelectorAll("tr").length <= 1) {
+            return;
+        }
+        const opId = ligne.querySelector('input[name="op_id[]"]')?.value || "cette opération";
+        const chir = ligne.querySelector('[name="op_chirurgien[]"]')?.value || "";
+        const duree = ligne.querySelector('input[name="op_duree[]"]')?.value || "";
+        if (!window.confirm(`Supprimer l'opération ${opId} (${chir}, ${duree} min) ?`)) {
+            return;
+        }
+    } else if (tbody && tbody.id === "tbody-indispos") {
+        const chir = ligne.querySelector('[name="indisp_chirurgien[]"]')?.value || "ce chirurgien";
+        const deb = ligne.querySelector('input[name="indisp_debut[]"]')?.value || "";
+        const fin = ligne.querySelector('input[name="indisp_fin[]"]')?.value || "";
+        if (!window.confirm(`Supprimer l'indisponibilité de ${chir} (${deb} → ${fin}) ?`)) {
+            return;
+        }
+    }
+    ligne.remove();
+    mettreAJourIndicateurs();
+}
+
+function ajouterOperation() {
+    const tbody = document.getElementById("tbody-operations");
+    const idAuto = prochainIdOperation();
+    const chirDefaut = equipeChirurgiens[0] || "CHIR-1";
+    const tr = document.createElement("tr");
+
+    const tdId = document.createElement("td");
+    tdId.dataset.label = "ID Opération";
+    const inId = document.createElement("input");
+    inId.type = "text";
+    inId.name = "op_id[]";
+    inId.className = "m5-input-readonly";
+    inId.value = idAuto;
+    inId.readOnly = true;
+    inId.tabIndex = -1;
+    inId.required = true;
+    tdId.appendChild(inId);
+
+    const tdDuree = document.createElement("td");
+    tdDuree.dataset.label = "Durée (min)";
+    const inDuree = document.createElement("input");
+    inDuree.type = "number";
+    inDuree.name = "op_duree[]";
+    inDuree.min = "15";
+    inDuree.max = "480";
+    inDuree.step = "15";
+    inDuree.value = "60";
+    inDuree.required = true;
+    inDuree.addEventListener("input", () => mettreAJourIndicateurs());
+    tdDuree.appendChild(inDuree);
+
+    const tdChir = document.createElement("td");
+    tdChir.dataset.label = "Chirurgien";
+    tdChir.appendChild(construireSelectChirurgien("op_chirurgien[]", chirDefaut));
+
+    const tdPrio = document.createElement("td");
+    tdPrio.dataset.label = "Priorité";
+    tdPrio.innerHTML = `
+        <select name="op_priorite[]">
+            <option value="1">1 — Urgente</option>
+            <option value="2" selected>2 — Moyenne</option>
+            <option value="3">3 — Normale</option>
+        </select>
+    `;
+
+    const tdAct = document.createElement("td");
+    tdAct.dataset.label = "Action";
+    const btnSup = document.createElement("button");
+    btnSup.type = "button";
+    btnSup.className = "m5-btn-danger";
+    btnSup.textContent = "Supprimer";
+    btnSup.addEventListener("click", () => supprimerLigne(btnSup));
+    tdAct.appendChild(btnSup);
+
+    tr.append(tdId, tdDuree, tdChir, tdPrio, tdAct);
+    tbody.appendChild(tr);
+    mettreAJourIndicateurs();
+
+    const scrollBox = tbody.closest(".m5-table-scroll");
+    if (scrollBox) {
+        scrollBox.scrollTop = scrollBox.scrollHeight;
+    }
+    inDuree.focus();
+    inDuree.select();
+}
+
+function ajouterIndisponibilite() {
+    const tbody = document.getElementById("tbody-indispos");
+    const chirDefaut = equipeChirurgiens[0] || "CHIR-1";
+    const tr = document.createElement("tr");
+
+    const tdChir = document.createElement("td");
+    tdChir.dataset.label = "Chirurgien";
+    tdChir.appendChild(construireSelectChirurgien("indisp_chirurgien[]", chirDefaut));
+
+    const tdDeb = document.createElement("td");
+    tdDeb.dataset.label = "Début";
+    const inDeb = document.createElement("input");
+    inDeb.type = "time";
+    inDeb.name = "indisp_debut[]";
+    inDeb.step = "900";
+    inDeb.value = "10:00";
+    inDeb.required = true;
+    inDeb.addEventListener("input", () => validerFormulaireEnDirect());
+    tdDeb.appendChild(inDeb);
+
+    const tdFin = document.createElement("td");
+    tdFin.dataset.label = "Fin";
+    const inFin = document.createElement("input");
+    inFin.type = "time";
+    inFin.name = "indisp_fin[]";
+    inFin.step = "900";
+    inFin.value = "11:00";
+    inFin.required = true;
+    inFin.addEventListener("input", () => validerFormulaireEnDirect());
+    tdFin.appendChild(inFin);
+
+    const tdAct = document.createElement("td");
+    tdAct.dataset.label = "Action";
+    const btnSup = document.createElement("button");
+    btnSup.type = "button";
+    btnSup.className = "m5-btn-danger";
+    btnSup.textContent = "Supprimer";
+    btnSup.addEventListener("click", () => supprimerLigne(btnSup));
+    tdAct.appendChild(btnSup);
+
+    tr.append(tdChir, tdDeb, tdFin, tdAct);
+    tbody.appendChild(tr);
+    mettreAJourIndicateurs();
+}
+
+function basculerColorationGantt(mode) {
+    const select = document.getElementById("coloration_gantt");
+    const form = document.getElementById("m5-main-form");
+    const btnResoudre = document.getElementById("m5-btn-resoudre-principal");
+    if (select && form) {
+        select.value = mode;
+        if (typeof form.requestSubmit === "function" && btnResoudre) {
+            form.requestSubmit(btnResoudre);
+        } else {
+            form.submit();
+        }
+    }
+}
+
+function filtrerPlanningDetaille() {
+    const salle = document.getElementById("filtre-salle")?.value || "";
+    const chir = document.getElementById("filtre-chirurgien")?.value || "";
+    const lignes = document.querySelectorAll("#tbody-planning-detaille tr");
+    let visibles = 0;
+
+    lignes.forEach((tr) => {
+        const okSalle = !salle || tr.dataset.salle === salle;
+        const okChir = !chir || tr.dataset.chirurgien === chir;
+        const afficher = okSalle && okChir;
+        tr.style.display = afficher ? "" : "none";
+        if (afficher) {
+            visibles += 1;
+        }
+    });
+
+    const badge = document.getElementById("badge-planning-filtre");
+    if (badge) {
+        badge.textContent = visibles + " / " + lignes.length;
+    }
+}
+
+const CLE_HISTORIQUE_M5 = "m5_historique_scenarios_v1";
+
+function chargerHistoriqueScenarios() {
+    try {
+        const brut = localStorage.getItem(CLE_HISTORIQUE_M5);
+        const liste = brut ? JSON.parse(brut) : [];
+        return Array.isArray(liste) ? liste : [];
+    } catch {
+        return [];
+    }
+}
+
+function enregistrerScenarioCourant() {
+    const scriptEl = document.getElementById("m5-scenario-courant");
+    if (!scriptEl) {
+        return;
+    }
+    try {
+        const snap = JSON.parse(scriptEl.textContent || "{}");
+        if (!snap || !snap.statut) {
+            return;
+        }
+        const maintenant = new Date();
+        snap.heure = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const liste = chargerHistoriqueScenarios();
+        const dernier = liste[0];
+        const estIdentique =
+            dernier &&
+            dernier.label === snap.label &&
+            dernier.statut === snap.statut &&
+            dernier.objectif === snap.objectif &&
+            dernier.heures_sup === snap.heures_sup &&
+            dernier.fin_journee_heure === snap.fin_journee_heure;
+        if (!estIdentique) {
+            liste.unshift(snap);
+            localStorage.setItem(CLE_HISTORIQUE_M5, JSON.stringify(liste.slice(0, 5)));
+        }
+    } catch {
+        // Ignore si localStorage est désactivé
+    }
+}
+
+function afficherHistoriqueScenarios() {
+    const carte = document.getElementById("res-historique");
+    const tbody = document.getElementById("tbody-historique");
+    if (!carte || !tbody) {
+        return;
+    }
+    const liste = chargerHistoriqueScenarios();
+    if (!liste.length) {
+        carte.style.display = "none";
+        return;
+    }
+    carte.style.display = "block";
+    tbody.innerHTML = "";
+
+    liste.forEach((item, idx) => {
+        const prec = liste[idx + 1];
+        let deltaHtml = '<span class="m5-delta-egal">—</span>';
+        if (prec && item.statut !== "infaisable" && prec.statut !== "infaisable") {
+            const diffObj = Number((item.objectif - prec.objectif).toFixed(1));
+            const diffSup = Number((item.heures_sup - prec.heures_sup).toFixed(2));
+            if (diffObj < 0) {
+                deltaHtml = `<span class="m5-delta-mieux">▼ ${diffObj}</span>`;
+            } else if (diffObj > 0) {
+                deltaHtml = `<span class="m5-delta-pire">▲ +${diffObj}</span>`;
+            } else {
+                deltaHtml = '<span class="m5-delta-egal">= 0</span>';
+            }
+            if (diffSup !== 0) {
+                const cls = diffSup < 0 ? "m5-delta-mieux" : "m5-delta-pire";
+                const signe = diffSup > 0 ? "+" : "";
+                deltaHtml += ` <span class="${cls}">(${signe}${diffSup} h sup)</span>`;
+            }
+        }
+
+        const badgeCls =
+            item.statut === "optimal" ? "m5-badge-ok" : item.statut === "faisable" ? "m5-badge-warn" : "m5-badge-sup";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="m5-mono">${item.heure || "-"}</td>
+            <td><strong>${item.label || "-"}</strong></td>
+            <td><span class="m5-badge ${badgeCls}">${item.statut}</span></td>
+            <td class="m5-mono">${item.objectif}</td>
+            <td class="m5-mono">${item.fin_journee_heure}</td>
+            <td class="m5-mono">${item.heures_sup} h</td>
+            <td class="m5-mono">${item.occupation_global} %</td>
+            <td class="m5-mono">${deltaHtml}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function viderHistoriqueScenarios() {
+    try {
+        localStorage.removeItem(CLE_HISTORIQUE_M5);
+    } catch {
+        // Ignore
+    }
+    afficherHistoriqueScenarios();
+}
+
+function initialiserNavigationResultats() {
+    const liens = Array.from(document.querySelectorAll(".m5-res-link"));
+    if (!liens.length || typeof IntersectionObserver === "undefined") {
+        return;
+    }
+    const observer = new IntersectionObserver(
+        (entries) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                    const id = entry.target.id;
+                    liens.forEach((a) => a.classList.toggle("actif", a.dataset.target === id));
+                }
+            });
+        },
+        { rootMargin: "-20% 0px -65% 0px", threshold: 0.01 }
+    );
+    liens.forEach((lien) => {
+        const cible = document.getElementById(lien.dataset.target);
+        if (cible) {
+            observer.observe(cible);
+        }
+    });
+}
+
+const CLE_THEME_M5 = "m5_theme_v1";
+
+function appliquerThemePlotly(estSombre) {
+    if (typeof window.Plotly === "undefined") {
+        return;
+    }
+    const relayout = estSombre
+        ? {
+              paper_bgcolor: "#0c1f2e",
+              plot_bgcolor: "#091824",
+              "font.color": "#e2f1f8",
+              "title.font.color": "#f0f9ff",
+              "xaxis.gridcolor": "#1e3a4c",
+              "yaxis.gridcolor": "#1e3a4c",
+              "xaxis2.gridcolor": "#1e3a4c",
+              "yaxis2.gridcolor": "#1e3a4c",
+              "legend.bgcolor": "rgba(12, 31, 46, 0.85)",
+              "hoverlabel.bgcolor": "#0f2738",
+              "hoverlabel.bordercolor": "#38bdf8",
+              "hoverlabel.font.color": "#f0f9ff",
+          }
+        : {
+              paper_bgcolor: "#ffffff",
+              plot_bgcolor: "#f8fafc",
+              "font.color": "#334155",
+              "title.font.color": "#0f172a",
+              "xaxis.gridcolor": "#e2e8f0",
+              "yaxis.gridcolor": "#e2e8f0",
+              "xaxis2.gridcolor": "#e2e8f0",
+              "yaxis2.gridcolor": "#e2e8f0",
+              "legend.bgcolor": "rgba(255, 255, 255, 0.85)",
+              "hoverlabel.bgcolor": "#ffffff",
+              "hoverlabel.bordercolor": "#cbd5e1",
+              "hoverlabel.font.color": "#0f172a",
+          };
+    document.querySelectorAll(".js-plotly-plot").forEach((el) => {
+        try {
+            window.Plotly.relayout(el, relayout);
+        } catch {
+            // Ignore si le graphe n'est pas encore initialisé
+        }
+    });
+}
+
+function appliquerTheme(estSombre, sauvegarder = true) {
+    document.body.classList.toggle("m5-dark", estSombre);
+    const btn = document.getElementById("m5-theme-toggle");
+    const label = document.getElementById("m5-theme-label");
+    if (btn) {
+        btn.setAttribute("aria-pressed", estSombre ? "true" : "false");
+    }
+    if (label) {
+        label.textContent = estSombre ? "Mode clair" : "Mode sombre";
+    }
+    const icone = document.getElementById("m5-theme-icon");
+    if (icone) {
+        icone.innerHTML = estSombre
+            ? '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
+            : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+    }
+    if (sauvegarder) {
+        try {
+            localStorage.setItem(CLE_THEME_M5, estSombre ? "dark" : "light");
+        } catch {
+            // Ignore
+        }
+    }
+    appliquerThemePlotly(estSombre);
+}
+
+function adapterPlotlyPourImpression(enImpression) {
+    if (typeof window.Plotly === "undefined") {
+        return;
+    }
+    const etaitSombre = document.body.classList.contains("m5-dark");
+    if (enImpression) {
+        if (etaitSombre) {
+            appliquerThemePlotly(false);
+        }
+        document.querySelectorAll(".js-plotly-plot").forEach((el) => {
+            try {
+                window.Plotly.relayout(el, { width: 690, autosize: false });
+            } catch {
+                // Ignore
+            }
+        });
+    } else {
+        document.querySelectorAll(".js-plotly-plot").forEach((el) => {
+            try {
+                window.Plotly.relayout(el, { width: null, autosize: true });
+                window.Plotly.Plots.resize(el);
+            } catch {
+                // Ignore
+            }
+        });
+        if (etaitSombre) {
+            appliquerThemePlotly(true);
+        }
+    }
+}
+
+window.addEventListener("beforeprint", () => adapterPlotlyPourImpression(true));
+window.addEventListener("afterprint", () => adapterPlotlyPourImpression(false));
+
+// Empêche Plotly de recalculer les infobulles SVG pendant un scroll actif (supprime la pause sur le Gantt)
+(function initialiserScrollFluidePlotly() {
+    let chronoScroll = null;
+    const activerModeScroll = () => {
+        if (!document.body.classList.contains("m5-scrolling")) {
+            document.body.classList.add("m5-scrolling");
+        }
+        clearTimeout(chronoScroll);
+        chronoScroll = setTimeout(() => {
+            document.body.classList.remove("m5-scrolling");
+        }, 160);
+    };
+    window.addEventListener("wheel", activerModeScroll, { passive: true });
+    window.addEventListener("scroll", activerModeScroll, { passive: true });
+})();
+
+function basculerThemeSombre() {
+    appliquerTheme(!document.body.classList.contains("m5-dark"), true);
+}
+
+function initialiserNavigationClavierStepper() {
+    const onglets = Array.from(document.querySelectorAll(".m5-step-tab"));
+    onglets.forEach((tab, idx) => {
+        tab.addEventListener("keydown", (event) => {
+            let cible = null;
+            if (event.key === "ArrowRight") {
+                cible = (idx + 1) % onglets.length;
+            } else if (event.key === "ArrowLeft") {
+                cible = (idx - 1 + onglets.length) % onglets.length;
+            } else if (event.key === "Home") {
+                cible = 0;
+            } else if (event.key === "End") {
+                cible = onglets.length - 1;
+            }
+            if (cible !== null) {
+                event.preventDefault();
+                allerEtape(cible + 1);
+                onglets[cible].focus();
+            }
+        });
+    });
+}
+
+// Initialisation au chargement : thème + jauge + aide objectif + historique + accessibilité
+document.addEventListener("DOMContentLoaded", () => {
+    try {
+        if (localStorage.getItem(CLE_THEME_M5) === "dark") {
+            appliquerTheme(true, false);
+        }
+    } catch {
+        // Ignore
+    }
+    initialiserEquipeChirurgiens();
+    mettreAJourIndicateurs();
+    enregistrerScenarioCourant();
+    afficherHistoriqueScenarios();
+    initialiserNavigationResultats();
+    initialiserNavigationClavierStepper();
+
+    const mainForm = document.getElementById("m5-main-form");
+    if (mainForm) {
+        mainForm.addEventListener("invalid", (event) => {
+            const panel = event.target.closest(".m5-step-panel");
+            if (panel && !panel.classList.contains("actif")) {
+                const num = Number(panel.id.replace("step-panel-", ""));
+                if (num) {
+                    allerEtape(num);
+                }
+            }
+        }, true);
+
+        mainForm.addEventListener("submit", (event) => {
+            const actionSoumise = event.submitter?.value || "resoudre";
+            if (actionSoumise === "importer_csv") {
+                const csvInput = document.getElementById("fichier_csv");
+                const fichier = csvInput?.files?.[0];
+                if (!fichier || !fichier.name.toLowerCase().endsWith(".csv")) {
+                    event.preventDefault();
+                    allerEtape(2);
+                    const acc = csvInput?.closest("details");
+                    if (acc) {
+                        acc.open = true;
+                    }
+                    csvInput?.classList.add("m5-input-invalid");
+                    const banner = document.getElementById("m5-validation-banner");
+                    if (banner) {
+                        banner.innerHTML =
+                            "<strong>Import CSV impossible :</strong><ul><li>Sélectionnez d'abord un fichier au format <code>.csv</code> avant d'importer.</li></ul>";
+                        banner.classList.add("visible");
+                    }
+                    csvInput?.focus();
+                    return;
+                }
+            }
+            const actionsSansValidation = new Set(["reinitialiser", "scenario_sature", "importer_csv"]);
+            if (!actionsSansValidation.has(actionSoumise)) {
+                const verif = validerFormulaireEnDirect();
+                if (!verif.valide) {
+                    event.preventDefault();
+                    if (verif.premierChampFautif) {
+                        const panel = verif.premierChampFautif.closest(".m5-step-panel");
+                        if (panel && !panel.classList.contains("actif")) {
+                            const num = Number(panel.id.replace("step-panel-", ""));
+                            if (num) {
+                                allerEtape(num);
+                            }
+                        }
+                        verif.premierChampFautif.focus();
+                    } else if (verif.etapesEnErreur && verif.etapesEnErreur.size > 0) {
+                        allerEtape(Array.from(verif.etapesEnErreur)[0]);
+                    }
+                    return;
+                }
+            }
+            const loader = document.getElementById("m5-loading-bar");
+            if (loader) {
+                loader.classList.add("visible");
+            }
+        });
+    }
+
+    // Raccourci clavier Ctrl + Entrée pour lancer la résolution
+    document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+            const cibleUrgence = event.target?.closest?.("#m5-urgence-form");
+            if (cibleUrgence) {
+                event.preventDefault();
+                cibleUrgence.requestSubmit?.() || cibleUrgence.submit();
+                return;
+            }
+            const btnResoudre = document.getElementById("m5-btn-resoudre-principal");
+            if (mainForm && btnResoudre) {
+                event.preventDefault();
+                if (typeof mainForm.requestSubmit === "function") {
+                    mainForm.requestSubmit(btnResoudre);
+                } else {
+                    mainForm.submit();
+                }
+            }
+        }
+    });
+
+    // Positionnement immédiat sur les résultats après résolution (sans smooth-scroll qui bloque la molette)
+    const sectionResultats = document.getElementById("resultats");
+    if (sectionResultats && sectionResultats.dataset.scrollResultats === "1") {
+        requestAnimationFrame(() => {
+            const top = sectionResultats.getBoundingClientRect().top + window.scrollY - 12;
+            window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+        });
+        const reduireMouvement = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        const kpis = sectionResultats.querySelector(".m5-kpis");
+        if (kpis && !reduireMouvement) {
+            kpis.classList.add("m5-kpis-flash");
+        }
+    }
+});
+</script>
 {% endblock %}

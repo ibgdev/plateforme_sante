@@ -1,22 +1,355 @@
 {% extends "base.html" %}
 
-{% block title %}M4 — Tournées d'infirmiers à domicile{% endblock %}
+{% block title %}M4 — Tournées d’infirmiers à domicile{% endblock %}
+
+{% block extra_css %}
+<style>
+    .m4 { --ink: #172b36; --muted: #526873; --teal: #08665d; --line: #dce7e7; color: var(--ink); }
+    .m4-hero { padding: clamp(1.4rem, 4vw, 3rem); border-radius: 1.45rem; background: radial-gradient(ellipse at 94% 4%, #226357, transparent 50%), #102c34; color: #fff; }
+    .m4-hero h1 { font-size: clamp(1.65rem, 5vw, 3.5rem); line-height: 1.05; letter-spacing: -.045em; }
+    .m4-hero p { margin-top: .85rem; color: #c3e3dc; }
+    .m4-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; }
+    .m4 .module-zone { border: 1px solid var(--line); border-radius: 1.2rem; padding: clamp(1rem, 3vw, 1.65rem); box-shadow: 0 8px 32px #172b3608; }
+    .m4 form, .m4 article { display: grid; gap: 1rem; }
+    .m4 h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+    .m4 label { display: grid; gap: .35rem; font-weight: 650; font-size: .9rem; }
+    .m4 input, .m4 button { font: inherit; padding: .6rem .75rem; border: 1px solid #a8bfbe; border-radius: .55rem; }
+    .m4 input { width: 100%; background: #f9fcfc; color: var(--ink); }
+    .m4-patients input { min-width: 5.2rem; }
+    .m4-patients td:first-child input { min-width: 9rem; }
+    .m4 button { color: #fff; background: var(--teal); cursor: pointer; font-weight: 700; }
+    .m4 button:hover { filter: brightness(.92); }
+    .m4 :focus-visible { outline: 3px solid #237e9c; outline-offset: 2px; }
+    .m4 button.m4-secondary { background: #e9f5f0; color: #09574e; border-color: #c4ded4; justify-self: start; }
+    .m4 button.m4-supprimer { background: transparent; color: #8e3935; border-color: #ead3d1; font-size: .83rem; }
+    .m4-section-head, .m4-actions, .m4-route-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+    .m4-actions { justify-content: end; }
+    .m4-error, .m4-notice { padding: .8rem 1rem; border-radius: .65rem; background: #eef6f6; }
+    .m4-error { color: #8e2622; background: #fff1ef; }
+    .m4-table { overflow-x: auto; border: 1px solid var(--line); border-radius: .75rem; }
+    .m4 table { width: 100%; border-collapse: collapse; text-align: left; }
+    .m4 td, .m4 th { padding: .65rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .m4 thead th { background: #edf5f4; color: #405e64; font-size: .82rem; }
+    .m4 tbody tr:last-child > * { border-bottom: 0; }
+    .m4 tbody tr:nth-child(even) { background: #f8fbfb; }
+    .m4-result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .75rem; margin-top: .9rem; }
+    .m4-result-grid div { background: #f0f7f6; border-radius: .7rem; padding: .75rem 1rem; }
+    .m4-result-grid dt, .m4-meta { color: var(--muted); font-size: .86rem; }
+    .m4-result-grid dd { font-size: 1.25rem; font-weight: 750; }
+    .m4 article { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: .85rem; }
+    .m4 meter { width: 100%; height: 1rem; accent-color: var(--teal); }
+    .m4-road-scroll { min-width: 0; max-width: 100%; overflow-x: auto; border-radius: 1rem; }
+    .m4-road-map {
+        position: relative;
+        isolation: isolate;
+        width: max-content;
+        min-width: 100%;
+        overflow: hidden;
+        border: 1px solid #cce4d5;
+        border-radius: 1rem;
+        background: radial-gradient(ellipse at 3% 5%, #c9e9a6 0 18%, transparent 19%),
+                    radial-gradient(ellipse at 98% 80%, #b3ddaf 0 19%, transparent 20%), #e1f2d5;
+    }
+    .m4-road-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+    .m4-route-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(8rem, 1fr); grid-template-rows: auto 3rem auto; list-style: none; padding: .85rem; }
+    .m4-route-steps li { display: grid; grid-template-columns: 1fr; grid-template-rows: subgrid; grid-row: span 3; justify-items: center; min-width: 8rem; }
+    .m4-road-pin { grid-column: 1; grid-row: 2; align-self: center; display: grid; place-items: center; width: 2.55rem; height: 2.55rem; border: 3px solid #fff; border-radius: 50%; background: #087469; color: #fff; box-shadow: 0 3px 8px #142e3b55; font-weight: 800; transform: translateY(-.3rem); }
+    .m4-route-steps li:nth-child(even) .m4-road-pin { transform: translateY(.3rem); }
+    .m4-route-steps li:first-child .m4-road-pin { background: #f3c451; color: #24323d; }
+    .m4-route-stop { grid-column: 1; grid-row: 3; align-self: start; display: grid; gap: .15rem; width: min(100% - 1rem, 10rem); padding: .45rem .6rem; border: 1px solid #c8e1d3; border-radius: .65rem; background: #fff; color: #15443e; text-align: center; overflow-wrap: anywhere; box-shadow: 0 3px 10px #233f3515; }
+    .m4-route-steps li:nth-child(even) .m4-route-stop { grid-row: 1; align-self: end; }
+    .m4-route-stop small { color: #405e64; }
+    .m4-route-stop time { display: block; font-weight: 750; font-variant-numeric: tabular-nums; }
+</style>
+{% endblock %}
+
+{% macro heure(minutes) -%}
+    {{ '%02d:%02d'|format(minutes // 60, minutes % 60) }}
+{%- endmacro %}
+
+{% macro ligne_patient(patient) %}
+<tr>
+    <td><input required name="patient_id" aria-label="Patient" value="{{ patient.id|default('') }}"></td>
+    <td><input required type="number" step="any" name="patient_x" aria-label="X en km" value="{{ patient.x|default('') }}"></td>
+    <td><input required type="number" step="any" name="patient_y" aria-label="Y en km" value="{{ patient.y|default('') }}"></td>
+    <td><input required type="number" min="1" max="1440" name="patient_duree_soin" aria-label="Durée du soin en minutes" value="{{ patient.duree_soin|default('') }}"></td>
+    <td><input required type="time" name="patient_fenetre_debut" aria-label="Disponible dès" value="{{ patient.fenetre_debut|default('') }}"></td>
+    <td><input required type="time" name="patient_fenetre_fin" aria-label="Disponible jusqu’à" value="{{ patient.fenetre_fin|default('') }}"></td>
+    <td><button class="m4-secondary m4-supprimer" type="button">Supprimer</button></td>
+</tr>
+{% endmacro %}
 
 {% block content %}
-<h1>M4 — Tournées d'infirmiers à domicile</h1>
+<div class="m4">
+    <header class="m4-hero">
+        <div>
+            <h1>Tournées d’infirmiers à&nbsp;domicile</h1>
+            <p>Prépare les visites du jour et vérifie les horaires de chaque tournée.</p>
+        </div>
+    </header>
+    <section class="module-zone" aria-labelledby="m4-params">
+        <form method="post">
+            <h2 id="m4-params">Paramètres de la tournée</h2>
+            {% if erreur %}<p class="m4-error" role="alert">{{ erreur }}</p>{% endif %}
+            <div class="m4-grid">
+                <label>Nombre d’infirmiers
+                    <input required type="number" name="nb_infirmiers" min="0" value="{{ formulaire.nb_infirmiers }}">
+                </label>
+                <label>Heure de départ
+                    <input required type="time" name="debut_journee" value="{{ formulaire.debut_journee }}">
+                </label>
+                <label>Heure limite de fin de travail
+                    <input required type="time" name="fin_travail" value="{{ formulaire.fin_travail }}">
+                </label>
+            </div>
+            <div class="m4-grid">
+                <label>Coordonnée X du cabinet (km)
+                    <input required type="number" name="cabinet_x" step="any" value="{{ formulaire.cabinet_x }}">
+                </label>
+                <label>Coordonnée Y du cabinet (km)
+                    <input required type="number" name="cabinet_y" step="any" value="{{ formulaire.cabinet_y }}">
+                </label>
+                <label>Vitesse moyenne (km/h)
+                    <input required type="number" name="vitesse" min="1" max="200" step="any" value="{{ formulaire.vitesse }}">
+                </label>
+            </div>
+            <div class="m4-section-head">
+                <h2>Patients du jour</h2>
+                <button class="m4-secondary" type="button" id="m4-ajouter">+ Ajouter un patient</button>
+            </div>
+            <div class="m4-table">
+                <table class="m4-patients" aria-label="Patients du jour">
+                    <thead>
+                        <tr>
+                            <th scope="col">Patient</th><th scope="col">X (km)</th><th scope="col">Y (km)</th>
+                            <th scope="col">Durée du soin (min)</th><th scope="col">Disponible dès</th>
+                            <th scope="col">Fin du soin au plus tard</th><th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="m4-patients">
+                        {% for patient in formulaire.patients %}
+                        {{ ligne_patient(patient) }}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <template id="m4-ligne">{{ ligne_patient({}) }}</template>
+            <div class="m4-actions">
+                <button type="submit">Calculer</button>
+            </div>
+            <div>
+                <h2>Exemples à charger</h2>
+                <div class="m4-section-head" id="m4-exemples">
+                    <button class="m4-secondary" type="button" data-effectif="1">Infaisable · 1 infirmier</button>
+                    <button class="m4-secondary" type="button" data-effectif="2">Optimal · Tous mobilisés</button>
+                    <button class="m4-secondary" type="button" data-effectif="3">Optimal · 1 reste disponible</button>
+                    <button class="m4-secondary" type="button" data-effectif="0">Sans infirmier</button>
+                    <button class="m4-secondary" type="button" data-effectif="2" data-sans-patients>Sans patient</button>
+                </div>
+                <p id="m4-exemple-charge" class="m4-meta" role="status"></p>
+            </div>
+        </form>
+    </section>
 
-<section class="module-zone">
-    <h2>1. Entrées</h2>
-    <p>TODO (Responsable M4) : nombre d'infirmiers, durée max, ajout/modification d'un patient et fenêtres de temps.</p>
-</section>
+    {% if resultat %}
+    <section class="module-zone" aria-labelledby="m4-resultats" aria-live="polite">
+        <h2 id="m4-resultats" tabindex="-1">Résultats</h2>
+        {% if not formulaire.patients %}
+        <p class="m4-notice">Aucun patient à visiter aujourd’hui.</p>
+        {% elif formulaire.nb_infirmiers|int == 0 %}
+        <p class="m4-notice">Aucun infirmier disponible pour les visites prévues.</p>
+        {% elif resultat.objectif is none %}
+        <p class="m4-notice">Aucune tournée trouvée pour ces paramètres.</p>
+        {% endif %}
 
-<section class="module-zone">
-    <h2>2. Résolution</h2>
-    <p>TODO (Responsable M4) : bouton Résoudre appelant <code>modules.m4_infirmiers.solve</code>.</p>
-</section>
+        <dl class="m4-result-grid">
+            <div><dt>Statut Gurobi</dt><dd>{{ {'optimal': 'Optimal', 'faisable': 'Faisable', 'infaisable': 'Infaisable', 'sans_solution': 'Aucune solution trouvée'}[resultat.statut] }}</dd></div>
+            <div><dt>Trajet total</dt><dd>{{ resultat.objectif ~ ' min' if resultat.objectif is not none else '—' }}</dd></div>
+            <div><dt>Tournées planifiées</dt><dd>{{ resultat.solution.tournees|length }}</dd></div>
+            <div><dt>Temps de calcul</dt><dd>{{ '%.3f'|format(resultat.temps) }} s</dd></div>
+        </dl>
 
-<section class="module-zone">
-    <h2>3. Résultats</h2>
-    <p>TODO (Responsable M4) : tournées, heures d'arrivée, retards éventuels, charge de travail, temps de calcul.</p>
-</section>
+        {% for tournee in resultat.solution.tournees %}
+        <article>
+            <div class="m4-route-head">
+                <h3>Infirmier {{ tournee.infirmier }}</h3>
+                <span class="m4-meta">{{ heure(tournee.depart) }}–{{ heure(tournee.fin) }} · {{ tournee.visites|length }} visite(s)</span>
+            </div>
+            <div class="m4-road-scroll" tabindex="0" role="region" aria-label="Carte horizontale de la tournée {{ tournee.infirmier }}">
+            <div class="m4-road-map">
+            <canvas aria-hidden="true"></canvas>
+            <ol class="m4-route-steps" aria-label="Parcours de l’infirmier {{ tournee.infirmier }}">
+                <li>
+                    <span class="m4-road-pin" aria-hidden="true">D</span>
+                    <div class="m4-route-stop">
+                        <strong>Cabinet</strong>
+                        <small>Départ · <time datetime="{{ heure(tournee.depart) }}">{{ heure(tournee.depart) }}</time></small>
+                    </div>
+                </li>
+                {% for visite in tournee.visites %}
+                <li>
+                    <span class="m4-road-pin" aria-hidden="true">{{ loop.index }}</span>
+                    <div class="m4-route-stop">
+                        <strong>{{ visite.patient }}</strong>
+                        <small>Début du soin · <time datetime="{{ heure(visite.debut_soin) }}">{{ heure(visite.debut_soin) }}</time></small>
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+            </div>
+            </div>
+            <label>Charge de travail · {{ tournee.duree_travail }} / {{ duree_travail_max }} min
+                <meter min="0" max="{{ duree_travail_max }}" value="{{ tournee.duree_travail }}">{{ tournee.duree_travail }}</meter>
+            </label>
+            <div class="m4-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Arrêt</th>
+                            <th scope="col">Durée du soin (min)</th>
+                            <th scope="col">Début du soin</th>
+                            <th scope="col">Fin du soin</th>
+                            <th scope="col" title="Heure à respecter pour conserver le planning affiché">Début de soin max</th>
+                            <th scope="col">Départ max</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <tr><th scope="row">Cabinet</th><td></td><td></td><td></td><td></td>
+                        <td>{{ heure(tournee.depart) }}</td></tr>
+                    {% for visite in tournee.visites %}
+                    <tr>
+                        <th scope="row">{{ visite.patient }}</th>
+                        <td>{{ visite.fin_soin - visite.debut_soin }}</td>
+                        <td>{{ heure(visite.debut_soin) }}</td>
+                        <td>{{ heure(visite.fin_soin) }}</td>
+                        <td>{{ heure(visite.debut_soin) }}</td>
+                        {% if visite.depart_au_plus_tard is not none %}
+                        <td>{{ heure(visite.depart_au_plus_tard) }}</td>
+                        {% else %}
+                        <td>Fin de tournée</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+        {% endfor %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const patientsM4 = document.querySelector("#m4-patients");
+    const ligneM4 = document.querySelector("#m4-ligne");
+    const ajouterM4 = document.querySelector("#m4-ajouter");
+
+    const formulaireM4 = ajouterM4.form;
+
+    document.querySelector("#m4-exemples").addEventListener("click", (event) => {
+        const bouton = event.target.closest("button[data-effectif]");
+        if (!bouton) return;
+
+        const champs = {
+            nb_infirmiers: bouton.dataset.effectif,
+            debut_journee: "08:00",
+            fin_travail: "09:35",
+            cabinet_x: "0",
+            cabinet_y: "0",
+            vitesse: "60",
+        };
+        const patients = bouton.hasAttribute("data-sans-patients") ? [] : [
+            { id: "Ahmed", x: "20", y: "0", duree_soin: "45", fenetre_debut: "08:20", fenetre_fin: "09:05" },
+            { id: "Sara", x: "35", y: "0", duree_soin: "20", fenetre_debut: "09:15", fenetre_fin: "09:45" },
+            { id: "Nour", x: "22", y: "0", duree_soin: "10", fenetre_debut: "09:10", fenetre_fin: "09:25" },
+            { id: "Mariem", x: "30", y: "0", duree_soin: "15", fenetre_debut: "08:35", fenetre_fin: "08:55" },
+        ];
+        const saisieEnCours = Array.from(formulaireM4.querySelectorAll("input"))
+            .some(champ => champ.value !== "");
+        if (saisieEnCours && !window.confirm("Remplacer la saisie actuelle par l’exemple ?")) return;
+
+        for (const [nom, valeur] of Object.entries(champs)) {
+            formulaireM4.elements.namedItem(nom).value = valeur;
+        }
+        patientsM4.replaceChildren();
+        for (const patient of patients) {
+            const ligne = ligneM4.content.cloneNode(true);
+            for (const [nom, valeur] of Object.entries(patient)) {
+                ligne.querySelector(`[name="patient_${nom}"]`).value = valeur;
+            }
+            patientsM4.append(ligne);
+        }
+        document.querySelector("#m4-exemple-charge").textContent =
+            `Exemple chargé : ${bouton.textContent.trim()}.`;
+        const ancienResultat = document.querySelector("#m4-resultats");
+        if (ancienResultat) ancienResultat.closest("section").hidden = true;
+        formulaireM4.querySelector('[type="submit"]').focus();
+    });
+
+    ajouterM4.addEventListener("click", () => {
+        patientsM4.append(ligneM4.content.cloneNode(true));
+        patientsM4.lastElementChild.querySelector("input").focus();
+    });
+
+    patientsM4.addEventListener("click", (event) => {
+        const bouton = event.target.closest(".m4-supprimer");
+        if (!bouton) return;
+        const ligne = bouton.closest("tr");
+        const voisine = ligne.nextElementSibling || ligne.previousElementSibling;
+        ligne.remove();
+        (voisine?.querySelector(".m4-supprimer") || ajouterM4).focus();
+    });
+
+    function dessinerRouteM4(carte) {
+        const zone = carte.getBoundingClientRect();
+        if (!zone.width || !zone.height) return;
+
+        const toile = carte.querySelector("canvas");
+        const surface = toile.getBoundingClientRect();
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        toile.width = Math.round(surface.width * ratio);
+        toile.height = Math.round(surface.height * ratio);
+
+        const dessin = toile.getContext("2d");
+        if (!dessin) return;
+        dessin.scale(ratio, ratio);
+
+        const points = Array.from(carte.querySelectorAll(".m4-road-pin"), repere => {
+            const position = repere.getBoundingClientRect();
+            return {
+                x: position.left - surface.left + position.width / 2,
+                y: position.top - surface.top + position.height / 2,
+            };
+        });
+        if (points.length < 2) return;
+        dessin.beginPath();
+        dessin.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) {
+            const depart = points[i - 1];
+            const arrivee = points[i];
+            const milieu = (depart.x + arrivee.x) / 2;
+            dessin.bezierCurveTo(milieu, depart.y, milieu, arrivee.y, arrivee.x, arrivee.y);
+        }
+        dessin.lineCap = "round";
+        dessin.strokeStyle = "#718d76";
+        dessin.lineWidth = 33;
+        dessin.stroke();
+        dessin.strokeStyle = "#263941";
+        dessin.lineWidth = 27;
+        dessin.stroke();
+        dessin.setLineDash([8, 8]);
+        dessin.strokeStyle = "#f5f2db";
+        dessin.lineWidth = 2;
+        dessin.stroke();
+    }
+
+    const observateurRouteM4 = new ResizeObserver(entrees => {
+        for (const entree of entrees) dessinerRouteM4(entree.target);
+    });
+    document.querySelectorAll(".m4-road-map").forEach(carte => observateurRouteM4.observe(carte));
+
+    document.querySelector("#m4-resultats")?.focus();
+</script>
 {% endblock %}
