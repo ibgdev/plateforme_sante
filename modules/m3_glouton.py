@@ -55,5 +55,5 @@ def solve_glouton(data: dict, params: dict) -> dict:
             if affecte:
                 break
 
-    solution = construire_solution(inst, [(e["depot"], e["seq"]) for e in etat])
+    solution = construire_solution(inst, [(e["depot"], e["seq"]) for e in etat], params)
     return resultat("faisable", solution["cout"]["total"], solution, t0)

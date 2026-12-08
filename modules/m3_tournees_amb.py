@@ -72,7 +72,7 @@ def solve(data: dict, params: dict) -> dict:
     cb = routing.RegisterTransitCallback(
         lambda i, j: matrice[manager.IndexToNode(i)][manager.IndexToNode(j)])
     routing.SetArcCostEvaluatorOfAllVehicles(cb)
-    routing.AddDimension(cb, 0, inst["duree_max"], not dyn, "Temps")    # en re-planification : départ à l'heure libre
+    routing.AddDimension(cb, inst["duree_max"], inst["duree_max"], not dyn, "Temps")    # le slack permet d'attendre un appel futur
     dim_temps = routing.GetDimensionOrDie("Temps")
     if dyn:
         for k, dep in enumerate(departs):
@@ -81,14 +81,15 @@ def solve(data: dict, params: dict) -> dict:
     # Délai cible d'arrivée chez le patient selon la gravité (50 / 10 / 2 par minute de retard), compté depuis l'appel
     for m in range(B, Sx):
         patient = noeuds[(m - B) // H]
-        dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(m), patient["appel"] + cible(patient["urgence"]),
-                                            penalite(patient["urgence"]))
+        dim_temps.CumulVar(manager.NodeToIndex(m)).SetMin(patient["appel"])
+        dim_temps.SetCumulVarSoftUpperBound(manager.NodeToIndex(m), patient["appel"] + cible(patient["urgence"], params),
+                                            penalite(patient["urgence"], params))
 
     # Au plus une mission (= un hôpital) par patient ; aucune -> patient non servi (pénalité d'autant plus forte
     # que le patient est grave : en cas de manque de lits ou de temps, on sacrifie d'abord les moins graves)
     for i in range(n):
         alternatives = [manager.NodeToIndex(B + i * H + h) for h in range(H)]
-        routing.AddDisjunction(alternatives, penalite_non_servi(noeuds[i]["urgence"]), 1)
+        routing.AddDisjunction(alternatives, penalite_non_servi(noeuds[i]["urgence"], params), 1)
 
     # Lits libres : nombre limité de patients par hôpital
     for h, hop in enumerate(hopitaux):
@@ -116,6 +117,6 @@ def solve(data: dict, params: dict) -> dict:
             idx = sol.Value(routing.NextVar(idx))
         routes_noeuds.append((depot, seq))
 
-    solution = construire_solution(inst, routes_noeuds)
+    solution = construire_solution(inst, routes_noeuds, params)
     # OR-Tools est une heuristique : "faisable" (l'optimalité est vérifiée avec Gurobi)
     return resultat("faisable", solution["cout"]["total"], solution, t0)

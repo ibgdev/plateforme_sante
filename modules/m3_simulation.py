@@ -90,6 +90,7 @@ function initSimulation() {
   var visibles = {}, marqueurs = {}, horloge = 0, enCours = false, dernier = 0;
   var bGo = document.getElementById("sim-go"), bPause = document.getElementById("sim-pause");
   var bReset = document.getElementById("sim-reset"), curseur = document.getElementById("sim-vitesse");
+  var curseurTemps = document.getElementById("sim-temps");
   var affVitesse = document.getElementById("sim-vit-val"), affHorloge = document.getElementById("sim-horloge");
 
   function groupe(a) { return window[a.groupe]; }
@@ -126,6 +127,7 @@ function initSimulation() {
     ligne.querySelector("input").addEventListener("change", function (e) { basculer(a, e.target.checked); });
     liste.appendChild(ligne);
   });
+  if (curseurTemps) { curseurTemps.max = Math.max.apply(Math, [1].concat(D.ambulances.map(function (a) { return a.duree; }))); }
 
   function creerMarqueur(a) {
     if (marqueurs[a.k]) { return; }
@@ -164,6 +166,7 @@ function initSimulation() {
       if (o.setStyle) { o.setStyle({opacity: op}); }
     });
     affHorloge.textContent = "t = " + Math.round(t) + " min";
+    if (curseurTemps && !enCours) { curseurTemps.value = Math.round(t); }
   }
 
   function boucle(ts) {
@@ -188,6 +191,11 @@ function initSimulation() {
     requestAnimationFrame(boucle);
   });
   bPause.addEventListener("click", function () { enCours = false; majBoutons(); });
+  if (curseurTemps) { curseurTemps.addEventListener("input", function () {
+    enCours = false; horloge = parseFloat(curseurTemps.value) || 0;
+    D.ambulances.forEach(function (a) { if (visibles[a.k]) { creerMarqueur(a); } });
+    rendre(horloge); majBoutons();
+  }); }
   bReset.addEventListener("click", function () {
     enCours = false; horloge = 0;
     D.ambulances.forEach(retirerMarqueur);
@@ -224,6 +232,7 @@ PANNEAU_HTML = """
   <div id="sim-liste"></div>
   <div style="margin-top:6px;">Vitesse : <input type="range" id="sim-vitesse" min="1" max="40" value="10" style="width:90px;vertical-align:middle;">
     <span id="sim-vit-val">10</span> min/s</div>
+  <label for="sim-temps">Temps : <input type="range" id="sim-temps" min="0" max="480" value="0" style="width:110px;vertical-align:middle;"></label>
   <label><input type="checkbox" id="sim-boucle"> Répéter en boucle</label><br>
   <button id="sim-go">&#9654; Simuler</button><button id="sim-pause">&#10073;&#10073;</button><button id="sim-reset">&#8635;</button>
   <div id="sim-horloge">t = 0 min</div>

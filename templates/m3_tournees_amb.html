@@ -41,6 +41,10 @@
     .m3-carte h4 { margin: 0 0 8px; color: #1a5f7a; }
     .m3-carte p { margin: 4px 0; }
     .m3-map { margin: 10px 0 24px; border-radius: 10px; overflow: hidden; border: 1px solid #dbe4e9; }
+    #m3-chargement { display:none; position:fixed; inset:0; z-index:100000; background:rgba(255,255,255,.78); align-items:center; justify-content:center; font-weight:700; color:#1a5f7a; }
+    #m3-chargement.actif { display:flex; }
+    #m3-chargement span { border:4px solid #dbe4e9; border-top-color:#1a5f7a; border-radius:50%; width:34px; height:34px; margin-right:12px; animation:m3-tour 0.8s linear infinite; }
+    @keyframes m3-tour { to { transform:rotate(360deg); } }
 </style>
 
 <h1>M3 — Tournées d'ambulances</h1>
@@ -95,6 +99,9 @@
                 <label for="limite_temps">Temps de calcul max (s)</label>
                 <input type="number" id="limite_temps" name="limite_temps" min="1" max="30" value="{{ form.limite_temps }}">
             </div>
+            {% for cle, lib, defaut in [('cible_critique','Délai cible critique (min)',30),('cible_urgent','Délai cible urgent (min)',60),('cible_normal','Délai cible normal (min)',120),('penalite_critique','Pénalité retard critique/min',50),('penalite_urgent','Pénalité retard urgent/min',10),('penalite_normal','Pénalité retard normal/min',2)] %}
+            <div class="m3-field"><label for="{{ cle }}">{{ lib }}</label><input type="number" id="{{ cle }}" name="{{ cle }}" min="1" value="{{ form.get(cle, defaut) }}"></div>
+            {% endfor %}
         </div>
     </section>
 
@@ -103,6 +110,7 @@
         <p>Le solveur (OR-Tools) construit les tournées à partir des paramètres ci-dessus.</p>
         <button type="submit" name="action" value="resoudre" class="m3-btn">Résoudre</button>
         <button type="submit" name="action" value="comparer" class="m3-btn secondaire">Comparer OR-Tools / Gurobi</button>
+        <button type="submit" name="action" value="sensibilite" class="m3-btn secondaire">Analyser la sensibilité</button>
     </section>
 
     <section class="module-zone">
@@ -351,5 +359,12 @@
     {% else %}
         <p class="m3-hint">Pour afficher les courbes de comparaison, lancez <code>python -m modules.m3_benchmark</code>.</p>
     {% endif %}
+    {% if sensibilite_html %}<details open><summary><b>Analyse de sensibilité</b></summary><p class="m3-hint">Le coût et l'attente critique sont recalculés en faisant varier un seul paramètre à la fois, sur les mêmes patients. L'heure d'appel est modifiée pour le premier cas critique.</p>{{ sensibilite_html | safe }}</details>{% endif %}
 </section>
+<div id="m3-chargement"><span></span>Calcul en cours, veuillez patienter…</div>
+<script>
+document.querySelectorAll('form').forEach(function(form){form.addEventListener('submit',function(){document.getElementById('m3-chargement').classList.add('actif');});});
+document.querySelectorAll('section.module-zone h2').forEach(function(h){if(!h.textContent.trim().match(/^[34]\./)){return;}var parent=h.parentNode;var d=document.createElement('details');d.open=false;parent.insertBefore(d,h);d.appendChild(h);while(d.nextElementSibling){d.appendChild(d.nextElementSibling);}});
+if(location.hash==='#resultats'||document.querySelector('.m3-alert, .m3-kpis, .m3-urgence')){var r=document.querySelector('.m3-kpis, .m3-alert, .m3-urgence');if(r){setTimeout(function(){r.scrollIntoView({behavior:'smooth',block:'start'});},150);}}
+</script>
 {% endblock %}

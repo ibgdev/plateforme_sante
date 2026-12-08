@@ -41,16 +41,19 @@ def urgence(valeur):
         return 3
 
 
-def cible(u):
-    return CIBLES.get(u, CIBLES[3])
+def cible(u, params=None):
+    valeurs = (params or {}).get("cibles") or CIBLES
+    return int(valeurs.get(u, valeurs.get(str(u), CIBLES.get(u, CIBLES[3]))))
 
 
-def penalite(u):
-    return PENALITES.get(u, PENALITES[3])
+def penalite(u, params=None):
+    valeurs = (params or {}).get("penalites_retard") or PENALITES
+    return int(valeurs.get(u, valeurs.get(str(u), PENALITES.get(u, PENALITES[3]))))
 
 
-def penalite_non_servi(u):
-    return PENALITES_NON_SERVI.get(u, PENALITES_NON_SERVI[3])
+def penalite_non_servi(u, params=None):
+    valeurs = (params or {}).get("penalites_non_servi") or PENALITES_NON_SERVI
+    return int(valeurs.get(u, valeurs.get(str(u), PENALITES_NON_SERVI.get(u, PENALITES_NON_SERVI[3]))))
 
 
 def resultat(statut, objectif, solution, t0):
@@ -212,7 +215,7 @@ def preparer_instance(data, params):
     }
 
 
-def construire_solution(inst, routes_noeuds):
+def construire_solution(inst, routes_noeuds, params=None):
     """Évalue des tournées et construit le dictionnaire `solution`.
 
     routes_noeuds : liste de (base, sequence) ; `base` = numéro de base (0..B-1) et `sequence` = liste de
@@ -225,6 +228,7 @@ def construire_solution(inst, routes_noeuds):
     disponible, et ses missions déjà engagées (« figées ») restent en tête de sa tournée.
     Le délai d'un patient se compte depuis son heure d'appel.
     """
+    params = params or {}
     temps, dist, noeuds, hopitaux = inst["temps"], inst["dist"], inst["noeuds"], inst["hopitaux"]
     s, s_h, B, Hd = inst["service"], inst["temps_hopital"], inst["nb_bases"], inst["debut_hop"]
     vehicules, departs = inst["vehicules"], inst.get("departs")
@@ -247,7 +251,7 @@ def construire_solution(inst, routes_noeuds):
         for nd, h in seq:
             info, hop = noeuds[nd - B], hopitaux[h]
             hi = Hd + h
-            arrivee = t_depart + temps[pos][nd]                 # arrivée chez le patient
+            arrivee = max(t_depart + temps[pos][nd], info["appel"])  # attendre si l'appel n'est pas encore reçu
             arrivee_hop = arrivee + s + temps[nd][hi]           # arrivée à l'hôpital
             t_depart = arrivee_hop + s_h                        # départ de l'hôpital
             km += dist[pos][nd] + dist[nd][hi]
@@ -268,7 +272,7 @@ def construire_solution(inst, routes_noeuds):
     penalites_retard, recus = 0, [0] * len(hopitaux)
     for r in routes:
         for a in r["arrets"]:
-            penalites_retard += max(0, a["attente_min"] - cible(a["urgence"])) * penalite(a["urgence"])
+            penalites_retard += max(0, a["attente_min"] - cible(a["urgence"], params)) * penalite(a["urgence"], params)
             recus[index_hop[str(a["hopital_id"])]] += 1
 
     non_servis, par_gravite = [], {}
@@ -277,7 +281,7 @@ def construire_solution(inst, routes_noeuds):
             non_servis.append(noeuds[i - B]["patient_id"])
             u = noeuds[i - B]["urgence"]
             par_gravite[u] = par_gravite.get(u, 0) + 1
-    cout_non_servis = sum(penalite_non_servi(u) * k for u, k in par_gravite.items())
+    cout_non_servis = sum(penalite_non_servi(u, params) * k for u, k in par_gravite.items())
     return {
         "bases": inst["bases"],
         "hopitaux": [{"id": h["id"], "nom": h["nom"], "x": h["x"], "y": h["y"],
@@ -296,12 +300,12 @@ def construire_solution(inst, routes_noeuds):
     }
 
 
-def indicateurs(solution):
+def indicateurs(solution, params=None):
     """Indicateurs de comparaison entre méthodes (mêmes définitions pour OR-Tools, Gurobi et le glouton)."""
     arrets = [a for r in solution.get("routes", []) for a in r["arrets"]]
     total = len(arrets) + len(solution.get("non_servis", []))
     critiques = [a["attente_min"] for a in arrets if a["urgence"] == 1]
-    dans = sum(1 for a in arrets if a["attente_min"] <= cible(a["urgence"]))
+    dans = sum(1 for a in arrets if a["attente_min"] <= cible(a["urgence"], params))
     return {"cout": solution["cout"]["total"], "temps_total": solution["temps_total_min"],
             "servis": len(arrets), "total": total,
             "attente_critique": round(sum(critiques) / len(critiques), 1) if critiques else None,

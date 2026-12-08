@@ -67,6 +67,12 @@ def _lire_formulaire(form):
         "urg_commune": form.get("urg_commune", ""),
         "urg_gravite": _entier(form.get("urg_gravite"), 1, 1, 3),
         "urg_heure": _entier(form.get("urg_heure"), 30, 1, 400),
+        "cible_critique": _entier(form.get("cible_critique"), 30, 1, 180),
+        "cible_urgent": _entier(form.get("cible_urgent"), 60, 1, 240),
+        "cible_normal": _entier(form.get("cible_normal"), 120, 1, 360),
+        "penalite_critique": _entier(form.get("penalite_critique"), 50, 1, 10000),
+        "penalite_urgent": _entier(form.get("penalite_urgent"), 10, 1, 10000),
+        "penalite_normal": _entier(form.get("penalite_normal"), 2, 1, 10000),
     }
 
 
@@ -78,6 +84,8 @@ def _params_solveur(form, nb_patients=None):
         "taux_lits_libres": form["taux_lits_libres"] / 100, "temps_hopital": form["temps_hopital"],
         "vitesse_kmh": form["vitesse_kmh"], "limite_temps": form["limite_temps"],
         "temps_service": TEMPS_SERVICE,
+        "cibles": {1: form["cible_critique"], 2: form["cible_urgent"], 3: form["cible_normal"]},
+        "penalites_retard": {1: form["penalite_critique"], 2: form["penalite_urgent"], 3: form["penalite_normal"]},
     }
 
 
@@ -282,7 +290,7 @@ def _gantt(solution, appel=None):
 # ---------------------------------------------------------------------------
 # Résultats
 # ---------------------------------------------------------------------------
-def _preparer_resultats(data, res, extras=None, appel=None):
+def _preparer_resultats(data, res, extras=None, appel=None, params=None):
     solution = res["solution"]
     routes = solution.get("routes", [])
     erreur = solution.get("erreur") if res["statut"] == "infaisable" else None
@@ -310,8 +318,9 @@ def _preparer_resultats(data, res, extras=None, appel=None):
         non = solution["non_servis_par_gravite"].get(u, 0)
         if not servis_u and not non:
             continue
-        ok = sum(1 for a in servis_u if a["attente_min"] <= CIBLES[u])
-        cibles.append({"gravite": LIBELLES_URG[u], "cible": CIBLES[u], "total": len(servis_u) + non,
+        valeur_cible = (params or {}).get("cibles", {}).get(u, CIBLES[u])
+        ok = sum(1 for a in servis_u if a["attente_min"] <= valeur_cible)
+        cibles.append({"gravite": LIBELLES_URG[u], "cible": valeur_cible, "total": len(servis_u) + non,
                        "servis": len(servis_u), "dans_cible": ok, "non_servis": non,
                        "pct": round(100 * ok / (len(servis_u) + non))})
         total_ok += ok
@@ -353,11 +362,11 @@ def _presenter_urgence(sim, data, form):
 # ---------------------------------------------------------------------------
 # Apport de l'optimisation : OR-Tools contre une règle de répartition simple (glouton)
 # ---------------------------------------------------------------------------
-def _gain_vs_glouton(res_ortools, res_glouton):
+def _gain_vs_glouton(res_ortools, res_glouton, params=None):
     """Tableau comparatif ligne par ligne ; None si l'une des deux solutions est inutilisable."""
     if "cout" not in res_ortools["solution"] or "cout" not in res_glouton["solution"]:
         return None
-    o, g = indicateurs(res_ortools["solution"]), indicateurs(res_glouton["solution"])
+    o, g = indicateurs(res_ortools["solution"], params), indicateurs(res_glouton["solution"], params)
     definitions = [  # (libellé, clé, plus petit = mieux, unité affichée, écart relatif ?)
         ("Coût total (objectif)", "cout", True, "", True),
         ("Temps total des tournées", "temps_total", True, " min", False),
@@ -444,6 +453,42 @@ def _graphique_benchmark():
         return ""
 
 
+def _sensibilite(data, form):
+    """Compare l'objectif et l'attente critique en faisant varier un levier à la fois."""
+    params_base = _params_solveur(form)
+    params_base["limite_temps"] = min(form["limite_temps"], 2)
+    patients = _df(data, "patients")
+    critiques = patients[patients["urgence"].astype(int) == 1] if not patients.empty and "urgence" in patients else patients
+    premier = str(critiques.iloc[0]["id"]) if not critiques.empty else None
+    scenarios = []
+    for axe, valeurs in (("Ambulances", [1, 2, 3]), ("Lits libres (%)", [max(1, form["taux_lits_libres"] * 0.5), form["taux_lits_libres"], min(100, form["taux_lits_libres"] * 2)]),
+                         ("Heure d'appel (min)", [0, 30, 60])):
+        for valeur in sorted(set(valeurs)):
+            p = dict(params_base)
+            if axe == "Ambulances":
+                p.pop("par_base", None)
+                p["nb_ambulances"] = valeur
+            elif axe == "Lits libres (%)":
+                p["taux_lits_libres"] = valeur / 100
+            elif premier:
+                p["appels"] = {premier: valeur}
+            res = solve(data, p)
+            arrets = [a for route in res["solution"].get("routes", []) for a in route["arrets"]]
+            crit = [a["attente_min"] for a in arrets if int(a["urgence"]) == 1]
+            scenarios.append((axe, valeur, res["objectif"], sum(crit) / len(crit) if crit else None))
+    fig = make_subplots(rows=1, cols=3, specs=[[{"secondary_y": True}] * 3],
+                        subplot_titles=("Coût et attente selon les ambulances", "Coût et attente selon les lits", "Coût et attente selon l'heure d'appel"))
+    for col, axe, titre, unite in ((1, "Ambulances", "Ambulances", "ambulances"), (2, "Lits libres (%)", "Lits libres", "%"), (3, "Heure d'appel (min)", "Heure d'appel", "min")):
+        pts = [s for s in scenarios if s[0] == axe]
+        fig.add_trace(go.Scatter(x=[s[1] for s in pts], y=[s[2] for s in pts], mode="lines+markers", name="Coût total", showlegend=(col == 1)), row=1, col=col, secondary_y=False)
+        fig.add_trace(go.Scatter(x=[s[1] for s in pts], y=[s[3] for s in pts], mode="lines+markers", name="Attente critique (min)", showlegend=(col == 1), line=dict(dash="dot")), row=1, col=col, secondary_y=True)
+        fig.update_xaxes(title_text="Appel du premier cas critique (min)" if col == 3 else unite, row=1, col=col)
+        fig.update_yaxes(title_text="Coût", row=1, col=col, secondary_y=False)
+        fig.update_yaxes(title_text="Attente critique (min)", row=1, col=col, secondary_y=True)
+    fig.update_layout(template="plotly_white", height=380, margin=dict(l=20, r=15, t=55, b=45))
+    return fig.to_html(full_html=False, include_plotlyjs="cdn")
+
+
 # ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
@@ -459,7 +504,7 @@ def page_m3():
     form["urg_commune"] = str(communes_liste[0]["id"]) if communes_liste else ""
     contexte = {"form": form, "bases": bases, "communes_liste": communes_liste, "urgence": None, "resultat": None, "solution": None, "erreur": None,
                 "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
-                "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(),
+                "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(), "sensibilite_html": "",
                 "max_patients_exact": MAX_PATIENTS_EXACT}
 
     if request.method == "POST":
@@ -472,17 +517,20 @@ def page_m3():
                 if sim["erreur"]:
                     contexte["erreur"] = sim["erreur"]
                 else:
-                    contexte.update(_preparer_resultats(sim["data"], sim["apres"], _extras_carte(sim), sim["appel"]))
+                    contexte.update(_preparer_resultats(sim["data"], sim["apres"], _extras_carte(sim), sim["appel"], _params_solveur(form)))
                     contexte["urgence"] = _presenter_urgence(sim, data, form)
                 return render_template("m3_tournees_amb.html", **contexte)
             if action == "comparer":
                 contexte["comparaison"] = _comparaison(data, form)
                 return render_template("m3_tournees_amb.html", **contexte)
+            if action == "sensibilite":
+                contexte["sensibilite_html"] = _sensibilite(data, form)
+                return render_template("m3_tournees_amb.html", **contexte)
             params = _params_solveur(form)
             res = solve(data, params)
-            contexte.update(_preparer_resultats(data, res))
+            contexte.update(_preparer_resultats(data, res, params=params))
             if contexte["kpis"]:
-                contexte["gain"] = _gain_vs_glouton(res, solve_glouton(data, params))
+                contexte["gain"] = _gain_vs_glouton(res, solve_glouton(data, params), params)
         except Exception as exc:  # affichage lisible plutôt qu'une page d'erreur
             contexte["erreur"] = f"Erreur pendant la résolution : {exc}"
 

@@ -85,15 +85,16 @@ def solve_exact(data: dict, params: dict) -> dict:
             gp.quicksum(T[b][j] * x[b, j] for b in D for j in P)
             + gp.quicksum(a[i, h] * z[i, h] for i in P for h in HH)
             + gp.quicksum(T[Hd + h][j] * u[i, j, h] for (i, j) in arcs_pat for h in HH)
-            + gp.quicksum(penalite(noeuds[i - B]["urgence"]) * r[i] for i in P)
-            + gp.quicksum(penalite_non_servi(noeuds[i - B]["urgence"]) * (1 - y[i]) for i in P),
+            + gp.quicksum(penalite(noeuds[i - B]["urgence"], params) * r[i] for i in P)
+            + gp.quicksum(penalite_non_servi(noeuds[i - B]["urgence"], params) * (1 - y[i]) for i in P),
             GRB.MINIMIZE)
 
         for i in P:
             m.addConstr(gp.quicksum(x[i, j] for j in range(n) if j != i) == y[i])            # (1)
             m.addConstr(gp.quicksum(x[j, i] for j in range(n) if j != i) == y[i])            # (2)
             m.addConstr(gp.quicksum(z[i, h] for h in HH) == y[i])                            # (4)
-            m.addConstr(r[i] >= t[i] - cible(noeuds[i - B]["urgence"]))                      # (10)
+            m.addConstr(t[i] >= noeuds[i - B]["appel"])                                      # arrivée après l'appel
+            m.addConstr(r[i] >= t[i] - cible(noeuds[i - B]["urgence"], params))              # (10)
             for b in D:
                 m.addConstr(t[i] >= T[b][i] * x[b, i])                                       # (7)
             for j in [jj for (ii, jj) in arcs_pat if ii == i]:
@@ -144,7 +145,7 @@ def solve_exact(data: dict, params: dict) -> dict:
             courant = suivant[courant]
         routes_noeuds.append((base, seq))
 
-    solution = construire_solution(inst, routes_noeuds)
+    solution = construire_solution(inst, routes_noeuds, params)
     solution["exact"] = {"ecart_pct": round(100 * m.MIPGap, 4), "borne": round(m.ObjBound, 2),
                          "noeuds_explores": int(m.NodeCount)}
     statut = "optimal" if m.Status == GRB.OPTIMAL else "faisable"
