@@ -664,8 +664,26 @@
     .m5-table-scroll {
         max-height: 360px;
         overflow-y: auto;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
         border: 1px solid #e2e8f0;
         border-radius: 10px;
+    }
+    .m5-table-xscroll {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .m5-card,
+    .m5-subcard,
+    .m5-gantt,
+    .m5-impact-card,
+    .m5-grid-2 > *,
+    .m5-kpis > * {
+        min-width: 0;
+        max-width: 100%;
     }
     .m5-table {
         width: 100%;
@@ -1507,22 +1525,108 @@
         }
     }
 
-    /* C4 — Responsive mobile : tableaux en cartes empilées + barre d'actions collante */
-    @media (max-width: 760px) {
+    /* C4 — Responsive mobile (zéro débordement horizontal dès 375 px) */
+    @media (max-width: 768px) {
+        .container {
+            width: 100%;
+            margin: 0.75rem auto 2rem;
+            padding: 0 0.65rem;
+        }
         .m5-hero {
-            padding: 1.2rem 1.15rem;
+            padding: 1.15rem 1rem;
+            gap: 0.9rem;
+        }
+        .m5-hero h1 {
+            font-size: 1.35rem;
+        }
+        .m5-hero-right {
+            width: 100%;
+            align-items: stretch;
+        }
+        .m5-theme-btn {
+            align-self: flex-end;
+        }
+        .m5-hero-stats {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.55rem;
+            width: 100%;
+        }
+        .m5-hero-pill {
+            min-width: 0;
+            padding: 0.5rem 0.6rem;
         }
         .m5-card {
-            padding: 1rem 0.95rem;
+            padding: 1rem 0.85rem;
+            border-radius: 13px;
         }
-        .m5-grid-2 {
+        .m5-card-header,
+        .m5-sous-bloc-head,
+        .m5-gantt-toolbar,
+        .m5-step-footer,
+        .m5-load-top {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .m5-grid-2,
+        .m5-form-grid,
+        .m5-hopitaux-grid,
+        .m5-urgence-grid {
             grid-template-columns: 1fr;
         }
+        .m5-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.6rem;
+        }
+        .m5-equilibre-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .m5-results-nav {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            gap: 0.25rem;
+        }
+        .m5-res-link {
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .m5-segmented {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .m5-seg-btn {
+            white-space: nowrap;
+            flex: 1 0 auto;
+        }
+        .m5-actions {
+            width: 100%;
+        }
+        .m5-actions .m5-btn {
+            flex: 1 1 100%;
+            justify-content: center;
+        }
+        .m5-chir-add-bar {
+            width: 100%;
+        }
+        .m5-chir-add-bar input {
+            flex: 1 1 140px;
+            width: auto;
+            min-width: 0;
+        }
+        .m5-filter-bar {
+            width: 100%;
+            flex-wrap: wrap;
+        }
+        .m5-filter-bar select {
+            flex: 1 1 140px;
+            min-width: 0;
+        }
         .m5-action-dock {
-            position: sticky;
-            bottom: 0.4rem;
-            z-index: 20;
-            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.14);
+            position: static;
+            flex-direction: column;
+            align-items: stretch;
         }
         .m5-table-responsive thead {
             display: none;
@@ -1567,6 +1671,11 @@
         .m5-table-responsive td input,
         .m5-table-responsive td select {
             max-width: 62%;
+        }
+    }
+    @media (max-width: 420px) {
+        .m5-kpis {
+            grid-template-columns: 1fr;
         }
     }
 
@@ -1731,6 +1840,7 @@
 </header>
 
 <form id="m5-main-form" method="post" action="{{ url_for('m5.page_m5') }}" enctype="multipart/form-data">
+    <input type="hidden" name="operations_presentes" value="1">
     <input type="hidden" name="indisponibilites_presentes" value="1">
     <input type="hidden" id="etape_active" name="etape_active" value="{{ etape_active | default(1) }}">
     <input type="hidden" id="coloration_gantt" name="coloration_gantt" value="{{ parametres.coloration_gantt | default('priorite') }}">
@@ -2113,6 +2223,7 @@
             <a href="#res-historique" class="m5-res-link" data-target="res-historique">Historique</a>
         </nav>
 
+        {% set est_infaisable = (resultat.statut == 'infaisable') %}
         <div id="res-kpis" class="m5-kpis">
             <div class="m5-kpi {% if resultat.statut == 'optimal' %}kpi-ok{% elif resultat.statut == 'faisable' %}kpi-warn{% else %}kpi-err{% endif %}">
                 <span>Statut</span>
@@ -2121,22 +2232,22 @@
             </div>
             <div class="m5-kpi">
                 <span>Valeur objectif</span>
-                <strong>{{ resultat.objectif }}</strong>
+                <strong>{{ "—" if est_infaisable else resultat.objectif }}</strong>
                 {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.objectif }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
                 <span>Fin de journée</span>
-                <strong>{{ resultat.solution.fin_journee_heure }}</strong>
+                <strong>{{ "—" if est_infaisable else resultat.solution.fin_journee_heure }}</strong>
                 {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.fin_journee }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
                 <span>Occupation globale</span>
-                <strong>{{ resultat.solution.taux_occupation.global }} %</strong>
+                <strong>{{ "—" if est_infaisable else (resultat.solution.taux_occupation.global ~ " %") }}</strong>
                 {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.occupation }}</small>{% endif %}
             </div>
-            <div class="m5-kpi {% if resultat.solution.heures_sup > 0 %}kpi-warn{% else %}kpi-ok{% endif %}">
+            <div class="m5-kpi {% if not est_infaisable %}{% if resultat.solution.heures_sup > 0 %}kpi-warn{% else %}kpi-ok{% endif %}{% endif %}">
                 <span>Heures sup totales</span>
-                <strong>{{ resultat.solution.heures_sup }} h</strong>
+                <strong>{{ "—" if est_infaisable else (resultat.solution.heures_sup ~ " h") }}</strong>
                 {% if kpis_contexte %}<small class="m5-kpi-sub">{{ kpis_contexte.heures_sup }}</small>{% endif %}
             </div>
             <div class="m5-kpi">
@@ -2164,6 +2275,7 @@
                 </div>
             </div>
             {% if imp.deplacements %}
+            <div class="m5-table-xscroll">
             <table class="m5-table">
                 <thead>
                     <tr>
@@ -2181,11 +2293,18 @@
                         <td>{{ dep.chirurgien }}</td>
                         <td class="m5-mono">{{ dep.avant_salle }} · {{ dep.avant_debut }} → {{ dep.avant_fin }}</td>
                         <td class="m5-mono">{{ dep.apres_salle }} · {{ dep.apres_debut }} → {{ dep.apres_fin }}</td>
-                        <td><span class="m5-badge m5-badge-deplacee">{{ "%+d" | format(dep.decalage_min) }} min</span></td>
+                        <td>
+                            {% if dep.decalage_min == 0 %}
+                            <span class="m5-badge m5-badge-deplacee">Changement de salle</span>
+                            {% else %}
+                            <span class="m5-badge m5-badge-deplacee">{{ "%+d" | format(dep.decalage_min) }} min</span>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
             {% else %}
             <p class="m5-hint" style="margin-bottom: 0; color: #065f46;">
                 Aucune opération existante n'a dû être déplacée pour absorber cette urgence.
@@ -2207,11 +2326,12 @@
                         <span class="m5-indisp-chip">Aucune</span>
                     {% endif %}
                 </div>
-                {% if not resultat.solution.impact_urgence %}
                 <div class="m5-segmented" role="group" aria-label="Vue rapide du Gantt">
                     <button
                         type="button"
                         class="m5-seg-btn {% if parametres.coloration_gantt == 'priorite' %}actif{% endif %}"
+                        data-mode="priorite"
+                        aria-pressed="{{ 'true' if parametres.coloration_gantt == 'priorite' else 'false' }}"
                         onclick="basculerColorationGantt('priorite')"
                     >
                         Par priorité
@@ -2219,6 +2339,8 @@
                     <button
                         type="button"
                         class="m5-seg-btn {% if parametres.coloration_gantt == 'chirurgien' %}actif{% endif %}"
+                        data-mode="chirurgien"
+                        aria-pressed="{{ 'true' if parametres.coloration_gantt == 'chirurgien' else 'false' }}"
                         onclick="basculerColorationGantt('chirurgien')"
                     >
                         Par chirurgien
@@ -2226,13 +2348,17 @@
                     <button
                         type="button"
                         class="m5-seg-btn {% if parametres.coloration_gantt == 'planning_chirurgiens' %}actif{% endif %}"
+                        data-mode="planning_chirurgiens"
+                        aria-pressed="{{ 'true' if parametres.coloration_gantt == 'planning_chirurgiens' else 'false' }}"
                         onclick="basculerColorationGantt('planning_chirurgiens')"
                     >
                         Chirurgiens &amp; indispos
                     </button>
                 </div>
-                {% endif %}
             </div>
+            {% if gantt_data_json %}
+            <script id="m5-gantt-data" type="application/json">{{ gantt_data_json | safe }}</script>
+            {% endif %}
             {{ graph_html | safe }}
         </div>
         {% endif %}
@@ -2246,7 +2372,7 @@
                 Simuler l'arrivée d'une urgence en cours de journée
             </h3>
             <p class="m5-hint" style="margin-bottom: 0;">
-                Les opérations déjà commencées avant l'heure d'arrivée sont figées ; le reste du planning et l'urgence sont ré-optimisés par Gurobi.
+                Les opérations déjà commencées avant l'heure d'arrivée sont figées ; le reste du planning et l'urgence sont ré-optimisés par Gurobi. Vous pouvez enchaîner plusieurs urgences successives (<code>URG-01</code>, <code>URG-02</code>…) sur le planning déjà ré-optimisé.
             </p>
             <form id="m5-urgence-form" method="post" action="{{ url_for('m5.page_m5') }}" class="m5-async-form">
                 <input type="hidden" name="action" value="inserer_urgence">
@@ -2287,6 +2413,7 @@
         <div id="res-comparaison" class="m5-grid-2">
             <div class="m5-subcard">
                 <h3>Synthèse par salle</h3>
+                <div class="m5-table-xscroll">
                 <table class="m5-table">
                     <thead>
                         <tr>
@@ -2321,6 +2448,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                </div>
                 {% if resultat.solution.equilibre_salles %}
                 {% set eq = resultat.solution.equilibre_salles %}
                 <div class="m5-equilibre-box">
@@ -2353,6 +2481,7 @@
                     Comparaison des 3 méthodes
                     <span class="m5-glossaire" tabindex="0" data-tooltip="Compare Gurobi (PLNE exact), OR-Tools CP-SAT (exact par contraintes) et une heuristique gloutonne rapide sans garantie d'optimalité." aria-label="Définition des méthodes comparées">i</span>
                 </h3>
+                <div class="m5-table-xscroll">
                 <table class="m5-table">
                     <thead>
                         <tr>
@@ -2389,6 +2518,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                </div>
                 {% if comp_graph_html %}
                 <div class="m5-comp-chart">
                     {{ comp_graph_html | safe }}
@@ -2474,14 +2604,24 @@
         </div>
         {% else %}
         <div class="m5-alerte">
-            Aucun planning généré ({{ resultat.solution.message or "problème infaisable" }}).
+            <strong>Aucun planning réalisable — Diagnostic :</strong>
+            {% if resultat.solution.diagnostic %}
+            <ul style="margin: 0.4rem 0 0 1.2rem;">
+                {% for cause in resultat.solution.diagnostic %}
+                <li>{{ cause }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {{ resultat.solution.message or "Problème infaisable avec les contraintes actuelles." }}
+            {% endif %}
         </div>
         <div class="m5-quickfix-box">
             <p>Pistes de correction rapide (applique la modification et relance Gurobi en 1 clic) :</p>
             <div class="m5-actions" style="margin-top: 0;">
                 {% if parametres.nb_salles < 20 %}
+                {% set prochain_nb = parametres.nb_salles + 1 %}
                 <button type="submit" form="m5-main-form" name="action" value="corriger_plus_salle" class="m5-btn m5-btn-secondaire">
-                    +1 salle ({{ parametres.nb_salles + 1 }} salles)
+                    +1 salle ({{ prochain_nb }} {{ "salle" if prochain_nb == 1 else "salles" }})
                 </button>
                 {% endif %}
                 {% if parametres.max_heures_sup < 6 %}
@@ -2538,6 +2678,28 @@
 
 {% block extra_js %}
 <script>
+function preferencesMouvementReduit() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function animerElementFluide(el, delaiMs = 0, dureeMs = 240, decalageY = 8) {
+    if (!el || preferencesMouvementReduit() || typeof el.animate !== "function") {
+        return;
+    }
+    el.animate(
+        [
+            { opacity: 0, transform: `translateY(${decalageY}px)` },
+            { opacity: 1, transform: "translateY(0)" },
+        ],
+        {
+            duration: dureeMs,
+            delay: delaiMs,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            fill: "both",
+        }
+    );
+}
+
 function allerEtape(numero) {
     document.querySelectorAll(".m5-step-tab").forEach((tab) => {
         const estActif = Number(tab.dataset.step) === numero;
@@ -2545,7 +2707,12 @@ function allerEtape(numero) {
         tab.setAttribute("aria-selected", estActif ? "true" : "false");
     });
     document.querySelectorAll(".m5-step-panel").forEach((panel) => {
-        panel.classList.toggle("actif", panel.id === "step-panel-" + numero);
+        const devientActif = panel.id === "step-panel-" + numero;
+        const etaitActif = panel.classList.contains("actif");
+        panel.classList.toggle("actif", devientActif);
+        if (devientActif && !etaitActif) {
+            animerElementFluide(panel, 0, 200, 6);
+        }
     });
     const champEtape = document.getElementById("etape_active");
     if (champEtape) {
@@ -3207,18 +3374,379 @@ function ajouterIndisponibilite() {
     mettreAJourIndicateurs();
 }
 
-function basculerColorationGantt(mode) {
-    const select = document.getElementById("coloration_gantt");
-    const form = document.getElementById("m5-main-form");
-    const btnResoudre = document.getElementById("m5-btn-resoudre-principal");
-    if (select && form) {
-        select.value = mode;
-        if (typeof form.requestSubmit === "function" && btnResoudre) {
-            form.requestSubmit(btnResoudre);
+const M5_COULEURS_PRIORITE = {
+    0: ["#be123c", "Urgence vitale"],
+    1: ["#e11d48", "Priorité 1 — Urgente"],
+    2: ["#d97706", "Priorité 2 — Moyenne"],
+    3: ["#0284c7", "Priorité 3 — Normale"],
+};
+
+const M5_PALETTE_CHIRURGIENS = [
+    "#0f766e",
+    "#2563eb",
+    "#7c3aed",
+    "#d97706",
+    "#db2777",
+    "#059669",
+    "#dc2626",
+    "#4f46e5",
+];
+
+function minutesDepuisHHMM(valeur) {
+    const txt = String(valeur || "").trim().toLowerCase().replace("h", ":");
+    if (!txt.includes(":")) {
+        return null;
+    }
+    const [hStr, mStr] = txt.split(":", 2);
+    const h = Number(hStr);
+    const m = Number(mStr || 0);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) {
+        return null;
+    }
+    return h * 60 + m;
+}
+
+function construireTraceGanttClient(nom, couleur, opsGroupe, axeY) {
+    const textes = [];
+    const couleursBord = [];
+    const epaisseursBord = [];
+    const opacites = [];
+    const customdata = [];
+
+    opsGroupe.forEach((op) => {
+        const etiquetteSecondaire = axeY === "chirurgien" ? op.salle : op.chirurgien;
+        let statutVisuel = "Planifiée";
+        if (op.est_urgence) {
+            textes.push(`URG · ${op.id} (${etiquetteSecondaire})`);
+            couleursBord.push("#881337");
+            epaisseursBord.push(3.0);
+            opacites.push(1.0);
+            statutVisuel = "Nouvelle urgence";
+        } else if (op.figee) {
+            textes.push(`${op.id} [Figée]`);
+            couleursBord.push("#cbd5e1");
+            epaisseursBord.push(1.5);
+            opacites.push(0.62);
+            statutVisuel = "Figée (en cours avant urgence)";
+        } else if (op.deplacee) {
+            textes.push(`${op.id} [Déplacée]`);
+            couleursBord.push("#1d4ed8");
+            epaisseursBord.push(3.0);
+            opacites.push(0.98);
+            statutVisuel = "Déplacée après ré-optimisation";
         } else {
-            form.submit();
+            textes.push(`${op.id} (${etiquetteSecondaire})`);
+            couleursBord.push(op.en_heures_sup ? "#b91c1c" : "#ffffff");
+            epaisseursBord.push(op.en_heures_sup ? 2.5 : 2.0);
+            opacites.push(0.95);
+        }
+        customdata.push([
+            op.id,
+            op.chirurgien,
+            op.debut,
+            op.fin,
+            op.duree_min,
+            op.est_urgence ? "Urgence vitale" : `Priorité ${op.priorite}`,
+            op.en_heures_sup ? "Oui" : "Non",
+            statutVisuel,
+            op.salle,
+        ]);
+    });
+
+    return {
+        type: "bar",
+        name: nom,
+        orientation: "h",
+        y: opsGroupe.map((op) => (axeY === "chirurgien" ? op.chirurgien : op.salle)),
+        x: opsGroupe.map((op) => (op.fin_min - op.debut_min) / 60.0),
+        base: opsGroupe.map((op) => op.debut_min / 60.0),
+        text: textes,
+        textposition: "inside",
+        insidetextanchor: "middle",
+        textfont: { color: "#ffffff", size: 12 },
+        width: 0.62,
+        marker: {
+            color: couleur,
+            opacity: opacites,
+            line: { color: couleursBord, width: epaisseursBord },
+            cornerradius: 6,
+        },
+        hovertemplate:
+            "<b>%{customdata[0]}</b> — %{customdata[8]}<br>" +
+            "Chirurgien : <b>%{customdata[1]}</b><br>" +
+            "Horaire : %{customdata[2]} → %{customdata[3]} (%{customdata[4]} min)<br>" +
+            "Priorité : %{customdata[5]}<br>" +
+            "Heures sup : %{customdata[6]}<br>" +
+            "Statut : %{customdata[7]}<extra></extra>",
+        customdata,
+    };
+}
+
+function basculerColorationGantt(mode) {
+    const champMode = document.getElementById("coloration_gantt");
+    if (champMode) {
+        champMode.value = mode;
+    }
+
+    document.querySelectorAll("#res-gantt .m5-seg-btn").forEach((btn) => {
+        const estActif = btn.dataset.mode === mode;
+        btn.classList.toggle("actif", estActif);
+        btn.setAttribute("aria-pressed", estActif ? "true" : "false");
+    });
+
+    const dataScript = document.getElementById("m5-gantt-data");
+    const plotDiv = document.querySelector("#res-gantt .js-plotly-plot");
+    if (!dataScript || !plotDiv || typeof window.Plotly === "undefined") {
+        return;
+    }
+
+    let payload;
+    try {
+        payload = JSON.parse(dataScript.textContent || "{}");
+    } catch {
+        return;
+    }
+
+    const planning = Array.isArray(payload.planning) ? payload.planning : [];
+    if (!planning.length) {
+        return;
+    }
+
+    const params = payload.parametres || {};
+    const nbSalles = Number(params.nb_salles || 4);
+    const heureDebut = Number(params.heure_debut ?? 8);
+    const heureFin = Number(params.heure_fin ?? 16);
+    const maxSup = Number(params.max_heures_sup ?? 2);
+    const indispos = Array.isArray(payload.indisponibilites) ? payload.indisponibilites : [];
+    const heureUrgMin = payload.heure_arrivee_urgence_min;
+
+    const traces = [];
+    let categoriesY = [];
+    let titreGantt = "Planning des blocs opératoires — Vue par priorité";
+
+    if (mode === "planning_chirurgiens") {
+        const setChirs = new Set();
+        planning.forEach((op) => setChirs.add(op.chirurgien));
+        indispos.forEach((ind) => {
+            if (ind.chirurgien) {
+                setChirs.add(ind.chirurgien);
+            }
+        });
+        categoriesY = Array.from(setChirs).sort();
+
+        const yInd = [];
+        const xInd = [];
+        const baseInd = [];
+        const customInd = [];
+        indispos.forEach((ind) => {
+            const debM = minutesDepuisHHMM(ind.debut);
+            const finM = minutesDepuisHHMM(ind.fin);
+            if (debM !== null && finM !== null && finM > debM) {
+                yInd.push(ind.chirurgien);
+                xInd.push((finM - debM) / 60.0);
+                baseInd.push(debM / 60.0);
+                customInd.push([ind.chirurgien, ind.debut, ind.fin]);
+            }
+        });
+        if (yInd.length > 0) {
+            traces.push({
+                type: "bar",
+                name: "Indisponible",
+                orientation: "h",
+                y: yInd,
+                x: xInd,
+                base: baseInd,
+                text: yInd.map(() => "Indisponible"),
+                textposition: "inside",
+                insidetextanchor: "middle",
+                textfont: { color: "#475569", size: 11 },
+                width: 0.62,
+                marker: {
+                    color: "rgba(148, 163, 184, 0.30)",
+                    pattern: { shape: "/", fgcolor: "#64748b", solidity: 0.35 },
+                    line: { color: "#64748b", width: 1.5 },
+                    cornerradius: 5,
+                },
+                hovertemplate:
+                    "<b>Indisponible</b> — %{customdata[0]}<br>" +
+                    "Plage bloquée : %{customdata[1]} → %{customdata[2]}<extra></extra>",
+                customdata: customInd,
+            });
+        }
+        [0, 1, 2, 3].forEach((niveau) => {
+            const [couleur, libelle] = M5_COULEURS_PRIORITE[niveau];
+            const opsNiv = planning.filter((op) => Number(op.priorite) === niveau);
+            if (opsNiv.length > 0) {
+                traces.push(construireTraceGanttClient(libelle, couleur, opsNiv, "chirurgien"));
+            }
+        });
+        titreGantt = "Planning par chirurgien & indisponibilités";
+    } else {
+        categoriesY = Array.from({ length: nbSalles }, (_, i) => `Salle ${i + 1}`);
+        if (mode === "chirurgien") {
+            const chirs = Array.from(new Set(planning.map((op) => op.chirurgien))).sort();
+            chirs.forEach((chir, idx) => {
+                const couleur = M5_PALETTE_CHIRURGIENS[idx % M5_PALETTE_CHIRURGIENS.length];
+                const opsChir = planning.filter((op) => op.chirurgien === chir);
+                if (opsChir.length > 0) {
+                    traces.push(construireTraceGanttClient(chir, couleur, opsChir, "salle"));
+                }
+            });
+            titreGantt = "Planning des blocs opératoires — Vue par chirurgien";
+        } else {
+            [0, 1, 2, 3].forEach((niveau) => {
+                const [couleur, libelle] = M5_COULEURS_PRIORITE[niveau];
+                const opsNiv = planning.filter((op) => Number(op.priorite) === niveau);
+                if (opsNiv.length > 0) {
+                    traces.push(construireTraceGanttClient(libelle, couleur, opsNiv, "salle"));
+                }
+            });
+            titreGantt = "Planning des blocs opératoires — Vue par priorité";
         }
     }
+
+    const finReelleH = Math.max(heureFin, ...planning.map((op) => op.fin_min / 60.0));
+    const finAxeH = Math.max(heureFin + (maxSup > 0 ? 0.5 : 0.0), finReelleH + 0.5);
+    const nbLignesY = Math.max(1, categoriesY.length);
+    const graduations = [];
+    for (let h = heureDebut; h <= Math.floor(finAxeH) + 1; h += 1) {
+        graduations.push(h);
+    }
+
+    const shapes = [];
+    const annotations = [];
+    if (finAxeH > heureFin) {
+        shapes.push({
+            type: "rect",
+            xref: "x",
+            yref: "paper",
+            x0: heureFin,
+            x1: finAxeH,
+            y0: 0,
+            y1: 1,
+            fillcolor: "#fee2e2",
+            opacity: 0.35,
+            layer: "below",
+            line: { width: 0 },
+        });
+    }
+    shapes.push({
+        type: "line",
+        xref: "x",
+        yref: "paper",
+        x0: heureFin,
+        x1: heureFin,
+        y0: 0,
+        y1: 1,
+        line: { width: 2, dash: "dash", color: "#dc2626" },
+    });
+    annotations.push({
+        x: heureFin,
+        y: 1,
+        xref: "x",
+        yref: "paper",
+        text: `Fermeture ${String(heureFin).padStart(2, "0")}:00`,
+        showarrow: false,
+        xanchor: "left",
+        yanchor: "top",
+        font: { color: "#b91c1c", size: 12 },
+    });
+
+    if (heureUrgMin !== null && heureUrgMin !== undefined) {
+        const hUrg = Number(heureUrgMin) / 60.0;
+        const hh = Math.floor(Number(heureUrgMin) / 60);
+        const mm = Number(heureUrgMin) % 60;
+        shapes.push({
+            type: "line",
+            xref: "x",
+            yref: "paper",
+            x0: hUrg,
+            x1: hUrg,
+            y0: 0,
+            y1: 1,
+            line: { width: 2, dash: "dot", color: "#2563eb" },
+        });
+        annotations.push({
+            x: hUrg,
+            y: 0,
+            xref: "x",
+            yref: "paper",
+            text: `Arrivée urgence ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+            showarrow: false,
+            xanchor: "left",
+            yanchor: "bottom",
+            font: { color: "#1d4ed8", size: 12 },
+        });
+    }
+
+    const estSombre = document.body.classList.contains("m5-dark");
+    const layout = {
+        title: {
+            text: titreGantt,
+            font: { size: 16, color: estSombre ? "#f0f9ff" : "#0f172a" },
+            x: 0.01,
+            y: 0.97,
+            yanchor: "top",
+        },
+        font: { family: "Inter, system-ui, -apple-system, sans-serif", color: estSombre ? "#cbd5e1" : "#334155" },
+        barmode: "overlay",
+        dragmode: false,
+        height: Math.max(360, 88 * nbLignesY + 160),
+        margin: { l: 95, r: 30, t: 96, b: 55 },
+        xaxis: {
+            title: "Horaire de la journée",
+            range: [heureDebut, finAxeH],
+            tickvals: graduations,
+            ticktext: graduations.map((h) => `${String(h).padStart(2, "0")}:00`),
+            showgrid: true,
+            gridcolor: estSombre ? "#1e3a4c" : "#e2e8f0",
+            zeroline: false,
+            fixedrange: true,
+        },
+        yaxis: {
+            title: "",
+            categoryorder: "array",
+            categoryarray: categoriesY,
+            autorange: "reversed",
+            showgrid: false,
+            fixedrange: true,
+        },
+        legend: {
+            orientation: "h",
+            yanchor: "bottom",
+            y: 1.03,
+            xanchor: "left",
+            x: 0,
+            bgcolor: estSombre ? "rgba(12, 31, 46, 0.85)" : "rgba(255,255,255,0.8)",
+        },
+        hoverlabel: estSombre
+            ? { bgcolor: "#0f2738", bordercolor: "#38bdf8", font: { color: "#f0f9ff" } }
+            : { bgcolor: "#ffffff", bordercolor: "#cbd5e1", font: { color: "#0f172a" } },
+        plot_bgcolor: estSombre ? "#091824" : "#f8fafc",
+        paper_bgcolor: estSombre ? "#0c1f2e" : "#ffffff",
+        shapes,
+        annotations,
+    };
+
+    const config = {
+        displayModeBar: true,
+        displaylogo: false,
+        responsive: true,
+        scrollZoom: false,
+        modeBarButtonsToRemove: [
+            "zoom2d",
+            "pan2d",
+            "select2d",
+            "lasso2d",
+            "zoomIn2d",
+            "zoomOut2d",
+            "autoScale2d",
+            "resetScale2d",
+        ],
+    };
+
+    window.Plotly.react(plotDiv, traces, layout, config);
+    animerElementFluide(plotDiv, 0, 180, 4);
 }
 
 function filtrerPlanningDetaille() {
@@ -3272,10 +3800,12 @@ function enregistrerScenarioCourant() {
         const estIdentique =
             dernier &&
             dernier.label === snap.label &&
+            dernier.mode_objectif === snap.mode_objectif &&
             dernier.statut === snap.statut &&
             dernier.objectif === snap.objectif &&
             dernier.heures_sup === snap.heures_sup &&
-            dernier.fin_journee_heure === snap.fin_journee_heure;
+            dernier.fin_journee_heure === snap.fin_journee_heure &&
+            dernier.occupation_global === snap.occupation_global;
         if (!estIdentique) {
             liste.unshift(snap);
             localStorage.setItem(CLE_HISTORIQUE_M5, JSON.stringify(liste.slice(0, 5)));
@@ -3301,35 +3831,42 @@ function afficherHistoriqueScenarios() {
 
     liste.forEach((item, idx) => {
         const prec = liste[idx + 1];
+        const estInf = item.statut === "infaisable";
         let deltaHtml = '<span class="m5-delta-egal">—</span>';
-        if (prec && item.statut !== "infaisable" && prec.statut !== "infaisable") {
-            const diffObj = Number((item.objectif - prec.objectif).toFixed(1));
-            const diffSup = Number((item.heures_sup - prec.heures_sup).toFixed(2));
-            if (diffObj < 0) {
-                deltaHtml = `<span class="m5-delta-mieux">▼ ${diffObj}</span>`;
-            } else if (diffObj > 0) {
-                deltaHtml = `<span class="m5-delta-pire">▲ +${diffObj}</span>`;
+        if (prec && !estInf && prec.statut !== "infaisable") {
+            const memeMode = (item.mode_objectif || "") === (prec.mode_objectif || "");
+            if (!memeMode) {
+                deltaHtml = '<span class="m5-badge m5-badge-salle">Mode différent</span>';
             } else {
-                deltaHtml = '<span class="m5-delta-egal">= 0</span>';
-            }
-            if (diffSup !== 0) {
-                const cls = diffSup < 0 ? "m5-delta-mieux" : "m5-delta-pire";
-                const signe = diffSup > 0 ? "+" : "";
-                deltaHtml += ` <span class="${cls}">(${signe}${diffSup} h sup)</span>`;
+                const diffObj = Number((item.objectif - prec.objectif).toFixed(1));
+                const diffSup = Number((item.heures_sup - prec.heures_sup).toFixed(2));
+                if (diffObj < 0) {
+                    deltaHtml = `<span class="m5-delta-mieux">▼ ${diffObj}</span>`;
+                } else if (diffObj > 0) {
+                    deltaHtml = `<span class="m5-delta-pire">▲ +${diffObj}</span>`;
+                } else {
+                    deltaHtml = '<span class="m5-delta-egal">= 0</span>';
+                }
+                if (diffSup !== 0) {
+                    const cls = diffSup < 0 ? "m5-delta-mieux" : "m5-delta-pire";
+                    const signe = diffSup > 0 ? "+" : "";
+                    deltaHtml += ` <span class="${cls}">(${signe}${diffSup} h sup)</span>`;
+                }
             }
         }
 
         const badgeCls =
             item.statut === "optimal" ? "m5-badge-ok" : item.statut === "faisable" ? "m5-badge-warn" : "m5-badge-sup";
+        const labelPropre = String(item.label || "-").replace(/\b1 salles\b/g, "1 salle");
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td class="m5-mono">${item.heure || "-"}</td>
-            <td><strong>${item.label || "-"}</strong></td>
+            <td><strong>${labelPropre}</strong></td>
             <td><span class="m5-badge ${badgeCls}">${item.statut}</span></td>
-            <td class="m5-mono">${item.objectif}</td>
-            <td class="m5-mono">${item.fin_journee_heure}</td>
-            <td class="m5-mono">${item.heures_sup} h</td>
-            <td class="m5-mono">${item.occupation_global} %</td>
+            <td class="m5-mono">${estInf ? "—" : item.objectif}</td>
+            <td class="m5-mono">${estInf ? "—" : item.fin_journee_heure}</td>
+            <td class="m5-mono">${estInf ? "—" : item.heures_sup + " h"}</td>
+            <td class="m5-mono">${estInf ? "—" : item.occupation_global + " %"}</td>
             <td class="m5-mono">${deltaHtml}</td>
         `;
         tbody.appendChild(tr);
@@ -3615,17 +4152,19 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // Positionnement immédiat sur les résultats après résolution (sans smooth-scroll qui bloque la molette)
+    // Positionnement immédiat sur les résultats + animations fluides 100 % hors ligne (Web Animations API)
     const sectionResultats = document.getElementById("resultats");
     if (sectionResultats && sectionResultats.dataset.scrollResultats === "1") {
         requestAnimationFrame(() => {
             const top = sectionResultats.getBoundingClientRect().top + window.scrollY - 12;
             window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
         });
-        const reduireMouvement = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-        const kpis = sectionResultats.querySelector(".m5-kpis");
-        if (kpis && !reduireMouvement) {
-            kpis.classList.add("m5-kpis-flash");
+        if (!preferencesMouvementReduit()) {
+            sectionResultats.querySelectorAll("#res-kpis .m5-kpi").forEach((carte, idx) => {
+                animerElementFluide(carte, idx * 40, 260, 10);
+            });
+            animerElementFluide(sectionResultats.querySelector(".m5-impact-card"), 120, 280, 8);
+            animerElementFluide(sectionResultats.querySelector("#res-gantt"), 160, 300, 8);
         }
     }
 });

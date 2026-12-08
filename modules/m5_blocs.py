@@ -195,6 +195,17 @@ def _formater_heure(minutes_depuis_minuit: int) -> str:
     return f"{heures:02d}:{minutes:02d}"
 
 
+def _formater_duree_hm(minutes: int) -> str:
+    """Convertit une durée en minutes au format lisible `XhYY` (ex. `18h30`)."""
+    heures, reste = divmod(max(0, int(minutes)), 60)
+    return f"{heures}h{reste:02d}"
+
+
+def _pluriel_salles(nb_salles: int) -> str:
+    """Retourne `1 salle` ou `N salles` avec accord correct en français."""
+    return f"{nb_salles} salle" if int(nb_salles) == 1 else f"{nb_salles} salles"
+
+
 def _indice_salle_depuis_nom(nom_salle: str) -> int:
     """Extrait l'indice 0-based depuis un libellé comme `'Salle 2'`."""
     morceaux = str(nom_salle).strip().split()
@@ -205,15 +216,18 @@ def _resultat_infaisable(
     debut_chrono: float,
     raison: str = "",
     comparaison: dict[str, Any] | None = None,
+    diagnostic: list[str] | None = None,
 ) -> dict[str, Any]:
     """Construit une réponse normalisée pour un problème infaisable."""
+    causes = list(diagnostic) if diagnostic else ([raison] if raison else [])
     solution: dict[str, Any] = {
         "planning": [],
         "taux_occupation": {"global": 0.0},
         "heures_sup": 0.0,
         "heures_sup_par_salle": {},
         "fin_journee_heure": "-",
-        "message": raison,
+        "message": raison or (causes[0] if causes else "Aucune solution réalisable."),
+        "diagnostic": causes,
     }
     if comparaison is not None:
         solution["comparaison"] = comparaison
@@ -223,6 +237,50 @@ def _resultat_infaisable(
         "solution": solution,
         "temps": round(time.perf_counter() - debut_chrono, 4),
     }
+
+
+def _diagnostiquer_infaisabilite(pb: dict[str, Any]) -> list[str]:
+    """Produit un diagnostic chiffré des causes probables d'une infaisabilité."""
+    causes: list[str] = []
+    duree_creneau = int(pb["duree_creneau"])
+    nb_salles = int(pb["nb_salles"])
+    nb_creneaux_total = int(pb["nb_creneaux_total"])
+    nb_creneaux_sup = int(pb["nb_creneaux_sup"])
+    operations = pb["operations"]
+    durees_creneaux = pb["durees_creneaux"]
+    bloques_chir = pb["bloques_chir"]
+
+    total_min = sum(d * duree_creneau for d in durees_creneaux)
+    cap_max_min = nb_salles * nb_creneaux_total * duree_creneau
+    max_sup_h = round(nb_creneaux_sup * duree_creneau / 60.0, 1)
+
+    if total_min > cap_max_min:
+        causes.append(
+            f"Charge totale ({_formater_duree_hm(total_min)}) supérieure à la capacité maximale "
+            f"({_formater_duree_hm(cap_max_min)} sur {_pluriel_salles(nb_salles)} avec {max_sup_h} h sup/salle)."
+        )
+
+    charge_par_chir: dict[str, int] = {}
+    for i, op in enumerate(operations):
+        chir = op["chirurgien"]
+        charge_par_chir[chir] = charge_par_chir.get(chir, 0) + durees_creneaux[i] * duree_creneau
+
+    for chir, charge_min in sorted(charge_par_chir.items()):
+        slots_libres = max(0, nb_creneaux_total - len(bloques_chir.get(chir, set())))
+        dispo_min = slots_libres * duree_creneau
+        if charge_min > dispo_min:
+            causes.append(
+                f"Chirurgien {chir} surchargé : {_formater_duree_hm(charge_min)} d'opérations "
+                f"pour {_formater_duree_hm(dispo_min)} disponibles hors indisponibilités."
+            )
+
+    if not causes:
+        causes.append(
+            f"Contraintes incompatibles sur {_pluriel_salles(nb_salles)} : impossible de placer "
+            f"{_formater_duree_hm(total_min)} dans {_formater_duree_hm(cap_max_min)} max en respectant "
+            f"les durées et indisponibilités simultanément."
+        )
+    return causes
 
 
 def _calculer_indicateurs(
@@ -342,6 +400,7 @@ def _preparer_probleme(data: dict, params: dict) -> tuple[dict[str, Any] | None,
     penalite_heures_sup = float(params.get("penalite_heures_sup", 10.0))
     mode_objectif = str(params.get("mode_objectif", "makespan")).strip().lower()
     temps_limite = float(params.get("temps_limite", 30.0))
+    temps_limite_cpsat = float(params.get("temps_limite_cpsat", min(5.0, temps_limite)))
 
     if mode_objectif not in MODES_OBJECTIF:
         return None, f"Mode d'objectif inconnu : {mode_objectif}."
@@ -406,6 +465,7 @@ def _preparer_probleme(data: dict, params: dict) -> tuple[dict[str, Any] | None,
         "mode_objectif": mode_objectif,
         "penalite_heures_sup": penalite_heures_sup,
         "temps_limite": temps_limite,
+        "temps_limite_cpsat": temps_limite_cpsat,
     }, ""
 
 
@@ -560,12 +620,27 @@ def _executer_cpsat(pb: dict[str, Any]) -> dict[str, Any]:
 
         modele.AddExactlyOne(presences_op)
 
-    # Non-chevauchement par salle et par chirurgien
+    # Non-chevauchement par salle, par chirurgien et contrainte cumulative globale
+    tous_intervalles = [
+        modele.NewIntervalVar(debut_vars[i], durees_creneaux[i], fin_vars[i], f"int_glob_{i}")
+        for i in range(len(operations))
+    ]
+    modele.AddCumulative(tous_intervalles, [1] * len(operations), nb_salles)
+
     for s in range(nb_salles):
         modele.AddNoOverlap(intervalles_par_salle[s])
     for intervalles in intervalles_par_chir.values():
         if len(intervalles) >= 2:
             modele.AddNoOverlap(intervalles)
+
+    # Cassure de symétrie entre salles identiques (préserve l'optimum exact)
+    if nb_salles >= 2:
+        charges_salles = [
+            sum(durees_creneaux[i] * present[i, s] for i in range(len(operations)))
+            for s in range(nb_salles)
+        ]
+        for s in range(nb_salles - 1):
+            modele.Add(charges_salles[s] >= charges_salles[s + 1])
 
     # Heures supplémentaires par salle
     sup_salle = [modele.NewIntVar(0, nb_creneaux_sup, f"sup_{s}") for s in range(nb_salles)]
@@ -590,7 +665,7 @@ def _executer_cpsat(pb: dict[str, Any]) -> dict[str, Any]:
         modele.Minimize(echelle * fin_journee + pen_sup * sum(sup_salle))
 
     solveur = cp_model.CpSolver()
-    solveur.parameters.max_time_in_seconds = float(pb["temps_limite"])
+    solveur.parameters.max_time_in_seconds = float(pb.get("temps_limite_cpsat", min(5.0, pb["temps_limite"])))
     solveur.parameters.num_search_workers = 4
     statut_cp = solveur.Solve(modele)
     temps_cp = round(time.perf_counter() - debut_chrono, 4)
@@ -904,6 +979,7 @@ def solve(data: dict, params: dict) -> dict:
             elif modele.Status == GRB.TIME_LIMIT and modele.SolCount > 0:
                 statut = "faisable"
             else:
+                causes = _diagnostiquer_infaisabilite(pb)
                 comparaison = None
                 if comparer:
                     res_cp = _executer_cpsat(pb)
@@ -913,8 +989,9 @@ def solve(data: dict, params: dict) -> dict:
                     )
                 return _resultat_infaisable(
                     debut_chrono,
-                    "Aucune solution réalisable trouvée par Gurobi avec les contraintes actuelles.",
+                    " ".join(causes),
                     comparaison=comparaison,
+                    diagnostic=causes,
                 )
 
             affectations: list[tuple[int, int, int]] = []
