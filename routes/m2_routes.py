@@ -4,6 +4,9 @@
 Étape 2 : panne de bases + comparaison situation normale / scénario.
 Étape 3 : carte Folium des zones couvertes.
 Étape 4 : scénarios de demande, tableaux modifiables et import CSV.
+Étape 5 : vérification des saisies avec des messages en français.
+Étape 6 : vitesse moyenne, moins de bases inutiles et courbe couverture selon K.
+Étape 7 : base la plus proche de chaque commune, export et animations.
 """
 
 import math
@@ -12,7 +15,7 @@ import folium
 import pandas as pd
 from flask import Blueprint, render_template, request
 
-from modules.m2_ambulances import glouton, solve
+from modules.m2_ambulances import courbe_couverture, detail_communes, glouton, solve
 
 bp = Blueprint("m2", __name__, url_prefix="/m2")
 
@@ -29,7 +32,7 @@ BASES_DEMO = [(1, 34, 34), (2, 34, 26), (3, 18, 36), (4, 12, 28), (5, 44, 56), (
 # ----- Scénarios de demande : % de hausse par commune -----
 SCENARIOS = {
     "normal": {"titre": "Normal", "hausses": {}},
-    "ete": {"titre": "Été (touristes)", "hausses": {"Kerkennah": 400, "Mahrès": 100}},
+    "ete": {"titre": "Été (touristes)", "hausses": {"Kerkennah": 500, "Mahrès": 100}},
     "foyer": {"titre": "Foyer épidémique (sud)", "hausses": {"Mahrès": 150, "Bir Ali Ben Khalifa": 100}},
 }
 
@@ -44,23 +47,65 @@ def donnees_demo():
     return communes, bases
 
 
+def lire_nombre(texte, debut_message, entier=False):
+    """Convertit un texte en nombre ; sinon lève une erreur avec un message en français."""
+    message = f"{debut_message} est vide ou n'est pas un nombre{' entier' if entier else ''}."
+    try:
+        valeur = int(texte) if entier else float(texte)
+    except (TypeError, ValueError):
+        raise ValueError(message) from None
+    if not math.isfinite(valeur):   # refuse aussi « nan » et « inf »
+        raise ValueError(message)
+    return valeur
+
+
 def lire_tableaux(formulaire):
-    """Lit les tableaux communes et bases envoyés par le formulaire (une liste par colonne)."""
+    """Lit les tableaux communes et bases TELS QUE l'utilisateur les a tapés (textes).
+
+    On garde les textes pour pouvoir les réafficher en cas d'erreur.
+    """
     communes = []
     for nom, x, y, pop, hausse in zip(formulaire.getlist("commune_nom"), formulaire.getlist("commune_x"),
                                       formulaire.getlist("commune_y"), formulaire.getlist("commune_population"),
                                       formulaire.getlist("commune_hausse")):
         if nom.strip():   # on ignore les lignes sans nom
-            communes.append({"nom": nom.strip(), "x": float(x), "y": float(y),
-                             "population": float(pop), "hausse": float(hausse or 0)})
+            communes.append({"nom": nom.strip(), "x": x, "y": y, "population": pop, "hausse": hausse})
 
     bases = []
     for id_base, x, y, panne in zip(formulaire.getlist("base_id"), formulaire.getlist("base_x"),
                                     formulaire.getlist("base_y"), formulaire.getlist("base_panne")):
         if id_base.strip():
-            id_base = id_base.strip()
-            bases.append({"id": int(id_base) if id_base.isdigit() else id_base,
-                          "x": float(x), "y": float(y), "en_panne": panne == "1"})
+            bases.append({"id": id_base.strip(), "x": x, "y": y, "en_panne": panne == "1"})
+    return communes, bases
+
+
+def convertir_tableaux(communes_texte, bases_texte):
+    """Transforme les textes des tableaux en nombres et vérifie les valeurs."""
+    communes = []
+    for c in communes_texte:
+        nom = c["nom"]
+        population = lire_nombre(c["population"], f"La population de {nom}")
+        hausse = lire_nombre(c["hausse"] or 0, f"La hausse de {nom}")   # case vide = 0 %
+        if population < 0:
+            raise ValueError(f"La population de {nom} ne peut pas être négative.")
+        if hausse < -100:
+            raise ValueError(f"La hausse de {nom} doit être au moins -100 % "
+                             "(une demande ne peut pas être négative).")
+        communes.append({"nom": nom, "x": lire_nombre(c["x"], f"La coordonnée x de {nom}"),
+                         "y": lire_nombre(c["y"], f"La coordonnée y de {nom}"),
+                         "population": population, "hausse": hausse})
+
+    bases = []
+    for b in bases_texte:
+        id_base = str(b["id"]).strip()
+        bases.append({"id": int(id_base) if id_base.isdigit() else id_base,
+                      "x": lire_nombre(b["x"], f"La coordonnée x de la base {id_base}"),
+                      "y": lire_nombre(b["y"], f"La coordonnée y de la base {id_base}"),
+                      "en_panne": b["en_panne"]})
+    # Si un identifiant n'est pas un nombre, on les garde tous en texte (pour pouvoir les trier)
+    if not all(isinstance(b["id"], int) for b in bases):
+        for b in bases:
+            b["id"] = str(b["id"])
     return communes, bases
 
 
@@ -70,9 +115,14 @@ def lire_csv(fichier, colonnes):
     tableau.columns = [c.strip().lower() for c in tableau.columns]
     manquantes = [c for c in colonnes if c not in tableau.columns]
     if manquantes:
-        raise ValueError(f"colonnes manquantes dans le CSV : {', '.join(manquantes)} "
+        raise ValueError(f"Colonnes manquantes dans le CSV : {', '.join(manquantes)} "
                          f"(colonnes attendues : {', '.join(colonnes)}).")
     return tableau.to_dict("records")
+
+
+def pluriel(n):
+    """Renvoie « s » si n vaut 2 ou plus (règle du français)."""
+    return "s" if n >= 2 else ""
 
 
 def vers_gps(x, y):
@@ -82,7 +132,7 @@ def vers_gps(x, y):
     return [lat, lng]
 
 
-def dessiner_carte(resultat, communes, bases, R):
+def dessiner_carte(resultat, communes, bases, rayon_km):
     """Carte : bases (vert = ouverte, gris = fermée, rouge = en panne) et communes couvertes ou non."""
     carte = folium.Map(location=[LAT_SFAX, LNG_SFAX], zoom_start=9)
     bases_ouvertes = resultat["solution"]["bases_ouvertes"]
@@ -95,8 +145,8 @@ def dessiner_carte(resultat, communes, bases, R):
             couleur, texte = "red", "en panne"
         elif b["id"] in bases_ouvertes:
             couleur, texte = "green", "ouverte"
-            # Cercle = zone atteinte en R minutes (vitesse 1 km/min, donc rayon = R km)
-            folium.Circle(position, radius=R * 1000, color="#155e75", fill=True, fill_opacity=0.1).add_to(carte)
+            # Cercle = zone atteinte en R minutes : rayon (km) = R × vitesse (km/min)
+            folium.Circle(position, radius=rayon_km * 1000, color="#155e75", fill=True, fill_opacity=0.1).add_to(carte)
         else:
             couleur, texte = "gray", "fermée"
         folium.Marker(position, tooltip=f"Base {b['id']} ({texte})",
@@ -122,74 +172,98 @@ def page_m2():
     """Lit les paramètres et les tableaux, appelle solve() et glouton(), puis affiche les résultats."""
     K = 3            # valeurs affichées à la première ouverture
     R = 10
+    vitesse = 60     # km/h
     scenario = "normal"
     communes, bases = donnees_demo()
-    erreur = None
+    erreur = avertissement = None
     resultat = resultat_glouton = reference = carte_html = None
+    courbe, details = [], {}
+    population_normale = demande_scenario = 0
 
     # On calcule seulement si le formulaire vient bien de cette page (bouton Résoudre)
     if request.method == "POST" and request.form.get("formulaire") == "m2":
+        # 1. On garde les textes tapés : en cas d'erreur, ils sont réaffichés tels quels
+        K = request.form.get("nb_ambulances", "")
+        R = request.form.get("rayon_minutes", "")
+        vitesse = request.form.get("vitesse", "60")
+        scenario = request.form.get("scenario", "normal")
+        communes, bases = lire_tableaux(request.form)
         try:
-            # 1. Lire les paramètres et les tableaux
-            K = int(request.form["nb_ambulances"])
-            R = float(request.form["rayon_minutes"])
-            scenario = request.form.get("scenario", "normal")
-            communes, bases = lire_tableaux(request.form)
-
             # 2. Import CSV : un fichier envoyé remplace le tableau correspondant
             fichier = request.files.get("csv_communes")
             if fichier and fichier.filename:
-                lignes = lire_csv(fichier, ["nom", "x", "y", "population"])
-                communes = [{"nom": str(l["nom"]), "x": float(l["x"]), "y": float(l["y"]),
-                             "population": float(l["population"]), "hausse": 0} for l in lignes]
+                communes = [{"nom": str(l["nom"]).strip(), "x": l["x"], "y": l["y"],
+                             "population": l["population"], "hausse": 0}
+                            for l in lire_csv(fichier, ["nom", "x", "y", "population"])]
             fichier = request.files.get("csv_bases")
             if fichier and fichier.filename:
-                lignes = lire_csv(fichier, ["id", "x", "y"])
-                bases = [{"id": l["id"], "x": float(l["x"]), "y": float(l["y"]), "en_panne": False} for l in lignes]
+                bases = [{"id": l["id"], "x": l["x"], "y": l["y"], "en_panne": False}
+                         for l in lire_csv(fichier, ["id", "x", "y"])]
 
-            # 3. Vérifications simples
-            if not communes or not bases:
-                raise ValueError("il faut au moins une commune et une base.")
-            noms = [c["nom"] for c in communes]
+            # 3. Convertir les textes en nombres et vérifier les valeurs
+            K = lire_nombre(K, "Le champ « Nombre d'ambulances K »", entier=True)
+            R = lire_nombre(R, "Le champ « Rayon R (minutes) »")
+            vitesse = lire_nombre(vitesse, "Le champ « Vitesse moyenne (km/h) »")
+            if K < 1:
+                raise ValueError("Le nombre d'ambulances K doit être au moins 1.")
+            if R <= 0:
+                raise ValueError("Le rayon R doit être strictement positif (en minutes).")
+            if vitesse <= 0:
+                raise ValueError("La vitesse moyenne doit être strictement positive (en km/h).")
+            communes_num, bases_num = convertir_tableaux(communes, bases)
+            if not communes_num or not bases_num:
+                raise ValueError("Il faut au moins une commune et une base.")
+            noms = [c["nom"] for c in communes_num]
             if len(set(noms)) != len(noms):
-                raise ValueError("deux communes ont le même nom.")
+                raise ValueError("Deux communes ont le même nom.")
 
             # 4. Préparer data et params comme dans les tests
             data = {
-                "communes": pd.DataFrame(communes),
-                "sites_candidats": pd.DataFrame([{**b, "type": "base_ambulance"} for b in bases]),
+                "communes": pd.DataFrame(communes_num),
+                "sites_candidats": pd.DataFrame([{**b, "type": "base_ambulance"} for b in bases_num]),
             }
-            bases_en_panne = [b["id"] for b in bases if b["en_panne"]]
-            hausse_demande = {c["nom"]: c["hausse"] for c in communes if c["hausse"] != 0}
-            params = {"nb_ambulances": K, "rayon_minutes": R,
+            bases_en_panne = [b["id"] for b in bases_num if b["en_panne"]]
+            hausse_demande = {c["nom"]: c["hausse"] for c in communes_num if c["hausse"] != 0}
+            vitesse_km_min = vitesse / 60   # le module travaille en km par minute
+            params = {"nb_ambulances": K, "rayon_minutes": R, "vitesse": vitesse_km_min,
                       "bases_en_panne": bases_en_panne, "hausse_demande": hausse_demande}
 
-            # 5. Résoudre avec les deux méthodes
+            # 5. K plus grand que le nombre de bases disponibles : on prévient sans bloquer
+            nb_dispo = len(bases_num) - len(bases_en_panne)
+            if nb_dispo == 0:
+                avertissement = f"K = {K} mais aucune base n'est disponible (toutes en panne) : aucune ambulance ne sera placée."
+            elif K > nb_dispo:
+                s = pluriel(nb_dispo)
+                avertissement = (f"K = {K} mais seulement {nb_dispo} base{s} disponible{s} : "
+                                 f"au plus {nb_dispo} ambulance{s} {'seront placées' if s else 'sera placée'}.")
+
+            # 6. Résoudre avec les deux méthodes
             resultat = solve(data, params)
             resultat_glouton = glouton(data, params)
 
-            # 6. S'il y a un scénario (panne ou hausse), on calcule aussi la situation normale
+            # 7. S'il y a un scénario (panne ou hausse), on calcule aussi la situation normale
             if bases_en_panne or hausse_demande:
-                reference = solve(data, {"nb_ambulances": K, "rayon_minutes": R})
+                reference = solve(data, {"nb_ambulances": K, "rayon_minutes": R, "vitesse": vitesse_km_min})
 
-            # 7. La carte
-            carte_html = dessiner_carte(resultat, communes, bases, R)
+            # 8. La carte et la courbe « couverture selon K » (jusqu'au nombre de bases disponibles)
+            carte_html = dessiner_carte(resultat, communes_num, bases_num, R * vitesse_km_min)
+            courbe = courbe_couverture(data, params, nb_dispo)
+            details = detail_communes(data, params, resultat["solution"]["bases_ouvertes"])
 
-        except (ValueError, KeyError) as exc:
-            if "could not convert" in str(exc):   # float("") : une case numérique est vide
-                erreur = "Données invalides : une case numérique est vide ou mal écrite."
-            else:
-                erreur = f"Données invalides : {exc}"
+            # 9. Tout s'est bien passé : on affiche les valeurs converties
+            communes, bases = communes_num, bases_num
+            population_normale = sum(c["population"] for c in communes)
+            demande_scenario = sum(c["population"] * (1 + c["hausse"] / 100) for c in communes)
 
-    # Demande totale normale et avec le scénario (pour le taux et les « sans ambulance »)
-    population_normale = sum(c["population"] for c in communes)
-    demande_scenario = sum(c["population"] * (1 + c["hausse"] / 100) for c in communes)
+        except ValueError as exc:   # nos messages sont déjà en français
+            erreur = str(exc)
+            resultat, courbe = None, []
 
     return render_template(
         "m2_ambulances.html",
-        K=K, R=R, scenario=scenario, scenarios=SCENARIOS,
-        communes=communes, bases=bases, erreur=erreur,
+        K=K, R=R, vitesse=vitesse, scenario=scenario, scenarios=SCENARIOS,
+        communes=communes, bases=bases, erreur=erreur, avertissement=avertissement,
         resultat=resultat, resultat_glouton=resultat_glouton,
-        reference=reference, carte_html=carte_html,
+        reference=reference, carte_html=carte_html, courbe=courbe, details=details,
         population_normale=population_normale, demande_scenario=demande_scenario,
     )
