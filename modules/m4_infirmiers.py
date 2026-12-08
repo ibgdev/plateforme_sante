@@ -108,6 +108,7 @@ def solve(data: dict, params: dict) -> dict:
                     tournees = []
                     for k, premier in enumerate(premiers, start=1):
                         visites = []
+                        ordre_visites = []
                         precedent, i = 0, premier
                         heure = debut_journee
                         while i != fin:
@@ -127,7 +128,22 @@ def solve(data: dict, params: dict) -> dict:
                                 "attente": debut_soin - arrivee,
                                 "depart_au_plus_tard": None,
                             })
+                            ordre_visites.append(i)
                             precedent, i = i, suivants[i]
+                        for position in range(len(visites) - 1, -1, -1):
+                            patient = ordre_visites[position]
+                            debut_max = fin_possible[patient]
+
+                            if position + 1 < len(visites):
+                                patient_suivant = ordre_visites[position + 1]
+                                debut_max = min(
+                                    debut_max,
+                                    visites[position + 1]["debut_soin_max"]
+                                    - trajets[patient][patient_suivant]
+                                    - soins[patient],
+                                )
+
+                            visites[position]["debut_soin_max"] = debut_max
                         tournees.append({
                             "infirmier": k,
                             "visites": visites,

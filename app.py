@@ -5,7 +5,7 @@ Point d'entrée de l'application web :
 - Blueprints `/m1` à `/m8` : un fichier par module dans `routes/` pour éviter les conflits Git.
 """
 
-from flask import Flask, render_template
+from flask import Flask, redirect, render_template, url_for
 
 from routes import register_blueprints
 
@@ -29,6 +29,10 @@ def create_app() -> Flask:
     def index():
         """Page d'accueil regroupant l'accès à l'ensemble des 8 modules."""
         return render_template("index.html", modules=MODULES_INFO)
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return redirect(url_for("static", filename="favicon.svg"))
 
     register_blueprints(app)
     return app

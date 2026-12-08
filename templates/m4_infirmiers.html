@@ -74,7 +74,7 @@
     <td><input required type="number" step="any" name="patient_y" aria-label="Y en km" value="{{ patient.y|default('') }}"></td>
     <td><input required type="number" min="1" max="1440" name="patient_duree_soin" aria-label="Durée du soin en minutes" value="{{ patient.duree_soin|default('') }}"></td>
     <td><input required type="time" name="patient_fenetre_debut" aria-label="Disponible dès" value="{{ patient.fenetre_debut|default('') }}"></td>
-    <td><input required type="time" name="patient_fenetre_fin" aria-label="Disponible jusqu’à" value="{{ patient.fenetre_fin|default('') }}"></td>
+    <td><input required type="time" name="patient_fenetre_fin" aria-label="Fin du soin au plus tard" value="{{ patient.fenetre_fin|default('') }}"></td>
     <td><button class="m4-secondary m4-supprimer" type="button">Supprimer</button></td>
 </tr>
 {% endmacro %}
@@ -198,7 +198,7 @@
             </ol>
             </div>
             </div>
-            <label>Charge de travail · {{ tournee.duree_travail }} / {{ duree_travail_max }} min
+            <label>Amplitude totale · {{ tournee.duree_travail }} / {{ duree_travail_max }} min
                 <meter min="0" max="{{ duree_travail_max }}" value="{{ tournee.duree_travail }}">{{ tournee.duree_travail }}</meter>
             </label>
             <div class="m4-table">
@@ -209,7 +209,7 @@
                             <th scope="col">Durée du soin (min)</th>
                             <th scope="col">Début du soin</th>
                             <th scope="col">Fin du soin</th>
-                            <th scope="col" title="Heure à respecter pour conserver le planning affiché">Début de soin max</th>
+                            <th scope="col" title="Dernière heure de début compatible avec l’ordre de la tournée">Début de soin max</th>
                             <th scope="col">Départ max</th>
                         </tr>
                     </thead>
@@ -222,7 +222,7 @@
                         <td>{{ visite.fin_soin - visite.debut_soin }}</td>
                         <td>{{ heure(visite.debut_soin) }}</td>
                         <td>{{ heure(visite.fin_soin) }}</td>
-                        <td>{{ heure(visite.debut_soin) }}</td>
+                        <td>{{ heure(visite.debut_soin_max) }}</td>
                         {% if visite.depart_au_plus_tard is not none %}
                         <td>{{ heure(visite.depart_au_plus_tard) }}</td>
                         {% else %}
