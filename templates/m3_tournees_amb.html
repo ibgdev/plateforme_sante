@@ -4,19 +4,34 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/m3_style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/m3_emergency_redesign.css') }}">
 {% endblock %}
 
 {% block content %}
 <div class="m3-page">
-<h1>M3 — Tournées d'ambulances</h1>
+<aside class="m3-quick-access" aria-label="Accès rapide aux sections M3">
+    <span class="m3-quick-title">ACCÈS RAPIDE</span>
+    <a href="#m3-entrees" data-quick-target="m3-entrees"><i>01</i><span>Entrées</span></a>
+    <a href="#m3-resolution" data-quick-target="m3-resolution"><i>02</i><span>Résolution</span></a>
+    <a href="#m3-urgence" data-quick-target="m3-urgence"><i>↗</i><span>Urgence</span></a>
+    <a href="#m3-resultats-panel" data-quick-target="m3-resultats-panel"><i>03</i><span>Résultats</span></a>
+    <a href="#m3-analyse-panel" data-quick-target="m3-analyse-panel"><i>04</i><span>Comparaison</span></a>
+</aside>
+<header class="m3-hero">
+    <div class="m3-hero-copy">
+        <span class="m3-hero-badge"><i></i>M3 · CENTRE DE RÉGULATION</span>
+        <h1>M3 — Tournées <span>d’ambulances</span></h1>
 <p class="m3-intro">
     Chaque ambulance part de sa base, prend en charge un patient, le dépose à l'hôpital choisi par le solveur
     (lits libres limités), puis repart vers le patient suivant ou rentre à la base. Les urgences sont servies en priorité
     (délai cible selon la gravité, pénalité pour chaque minute de retard), sous la contrainte de durée maximale par ambulance.
 </p>
+    </div>
+    <div class="m3-hero-visual" aria-hidden="true"><div class="m3-hero-route"></div><div class="m3-hero-beacon"></div><span>🚑</span><b>♥</b></div>
+</header>
 
 <form method="post">
-    <section class="module-zone">
+    <section class="module-zone" id="m3-entrees">
         <h2>1. Entrées</h2>
         <div class="m3-form-grid">
             <div class="m3-field">
@@ -29,7 +44,8 @@
             </div>
             <div class="m3-field">
                 <label for="nb_patients">Nombre de patients à transporter</label>
-                <input type="number" id="nb_patients" name="nb_patients" min="1" max="40" value="{{ form.nb_patients }}">
+                <input type="number" id="nb_patients" name="nb_patients" min="1" max="{{ [40, nb_patients_disponibles]|min }}" value="{{ form.nb_patients }}">
+                <small>{{ nb_patients_disponibles }} patient(s) disponibles dans les données chargées{% if nb_patients_avertissement %} — la demande a été limitée à ce maximum.{% endif %}</small>
                 <button type="button" id="m3-toggle-patients" class="m3-btn secondaire m3-edit-patients-btn"
                         aria-expanded="{{ 'true' if patient_editeur_ouvert else 'false' }}" aria-controls="m3-patient-editor">
                     {% if patient_editeur_ouvert %}Masquer la personnalisation{% else %}Personnaliser les urgences{% endif %}
@@ -41,7 +57,7 @@
                     {% for b in bases %}
                     <label class="m3-check">
                         <input type="checkbox" name="bases_ids" value="{{ b }}"
-                               {% if not form.bases_ids or b|string in form.bases_ids %}checked{% endif %}> Base {{ b }}
+                               {% if not form.bases_ids_vides and (not form.bases_ids or b|string in form.bases_ids) %}checked{% endif %}> Base {{ b }}
                     </label>
                     {% endfor %}
                 </div>
@@ -68,6 +84,10 @@
             <div class="m3-field"><label for="{{ cle }}">{{ lib }}</label><input type="number" id="{{ cle }}" name="{{ cle }}" min="1" value="{{ form.get(cle, defaut) }}"></div>
             {% endfor %}
         </div>
+        <div class="m3-form-actions">
+            <button type="button" id="m3-reset" class="m3-btn secondaire">↺ Réinitialiser les paramètres</button>
+            <span>Rétablit les valeurs par défaut et efface les résultats affichés.</span>
+        </div>
         <input type="hidden" id="patient_editeur_ouvert" name="patient_editeur_ouvert" value="{{ '1' if patient_editeur_ouvert else '0' }}">
         <div id="m3-patient-editor" class="m3-patient-editor" {% if not patient_editeur_ouvert %}hidden{% endif %}>
             <h3>Personnaliser la gravité des patients</h3>
@@ -93,7 +113,7 @@
         </div>
     </section>
 
-    <section class="module-zone">
+    <section class="module-zone" id="m3-resolution">
         <h2>2. Résolution</h2>
         <p>Le solveur (OR-Tools) construit les tournées à partir des paramètres ci-dessus.</p>
         <button type="submit" name="action" value="resoudre" class="m3-btn">Résoudre</button>
@@ -101,7 +121,7 @@
         <button type="submit" name="action" value="sensibilite" class="m3-btn secondaire">Analyser la sensibilité</button>
     </section>
 
-    <section class="module-zone">
+    <section class="module-zone m3-urgent-section" id="m3-urgence">
         <h2>Urgence en cours de route : re-planification</h2>
         <p class="m3-hint">Une nouvelle urgence est appelée alors que les ambulances sont déjà en mission : celles qui sont déjà
             parties vers un patient ne peuvent plus faire demi-tour. Le plan est recalculé pour tout le reste, depuis la position
@@ -125,14 +145,15 @@
             </div>
             <div class="m3-field">
                 <label for="urg_heure">Heure de l'appel (min après le début)</label>
-                <input type="number" id="urg_heure" name="urg_heure" min="1" max="400" value="{{ form.urg_heure }}">
+                <input type="number" id="urg_heure" name="urg_heure" min="0" max="{{ form.duree_max - 1 }}" value="{{ form.urg_heure }}">
+                <small>L'appel doit avoir lieu avant la fin de l'horizon T ({{ form.duree_max }} min).</small>
             </div>
         </div>
         <button type="submit" name="action" value="urgence" class="m3-btn secondaire" style="margin-left:0;">Simuler la nouvelle urgence</button>
     </section>
 </form>
 
-<section class="module-zone">
+<section class="module-zone" id="m3-resultats">
     <h2>3. Résultats</h2>
 
     {% if erreur %}
@@ -284,7 +305,7 @@
         </table>
     {% endif %}
 </section>
-<section class="module-zone">
+<section class="module-zone" id="m3-comparaison">
     <h2>4. Comparaison : heuristique (OR-Tools) et exact (Gurobi)</h2>
     <p class="m3-intro">
         La règle simple répond instantanément mais gaspille des trajets ; OR-Tools construit rapidement de bonnes tournées sans
@@ -350,7 +371,36 @@
     {% if sensibilite_html %}<details open><summary><b>Analyse de sensibilité</b></summary><p class="m3-hint">Le coût et l'attente critique sont recalculés en faisant varier un seul paramètre à la fois, sur les mêmes patients. L'heure d'appel est modifiée pour le premier cas critique.</p>{{ sensibilite_html | safe }}</details>{% endif %}
 </section>
 </div>
+{% if urgence %}
+<div id="m3-dispatch-overlay" class="m3-dispatch-overlay" role="status" aria-live="assertive" aria-hidden="true" hidden>
+    <div class="m3-dispatch-card">
+        <button type="button" class="m3-dispatch-close" aria-label="Fermer l'alerte">×</button>
+        <div class="m3-dispatch-beacon" aria-hidden="true"><span></span><span></span><span></span>🚨</div>
+        {% if urgence.info %}
+        <p class="m3-dispatch-kicker">ALERTE TRAITÉE</p>
+        <h2>Nouvelle urgence prise en charge</h2>
+        <p class="m3-dispatch-summary">Patient <b>#{{ urgence.id }}</b> · {{ urgence.commune }} · appel à {{ urgence.appel }} min</p>
+        <div class="m3-dispatch-assignment">
+            <span>AMBULANCE DÉPLOYÉE</span>
+            <strong>Ambulance {{ urgence.info.ambulance }}</strong>
+            <span class="m3-dispatch-arrow" aria-hidden="true">→</span>
+            <strong>Hôpital {{ urgence.info.hopital_id }}</strong>
+        </div>
+        <p class="m3-dispatch-outcome">Arrivée patient à <b>{{ urgence.info.arrivee_min }} min</b>
+            <span>·</span> {{ urgence.info.attente_min }} min d'attente
+            <span>·</span> arrivée à l'hôpital à {{ urgence.info.arrivee_hopital_min }} min</p>
+        {% else %}
+        <p class="m3-dispatch-kicker m3-dispatch-kicker-warn">RÉSOLUTION TERMINÉE</p>
+        <h2>Urgence non assignée</h2>
+        <p class="m3-dispatch-summary">Patient #{{ urgence.id }} · {{ urgence.commune }} · appel à {{ urgence.appel }} min</p>
+        <p class="m3-dispatch-outcome">Aucune ambulance ne pouvait prendre cette mission dans les contraintes actuelles.</p>
+        {% endif %}
+        <div class="m3-dispatch-progress" aria-hidden="true"><span></span></div>
+    </div>
+</div>
+{% endif %}
 <div id="m3-chargement" role="status" aria-live="polite"><span></span>Calcul en cours, veuillez patienter…</div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
 <script>
 document.querySelectorAll('form').forEach(function(form){form.addEventListener('submit',function(){document.getElementById('m3-chargement').classList.add('actif');});});
 var ouvrirResultats={{ 'true' if resultat or erreur or urgence else 'false' }};
@@ -367,8 +417,20 @@ document.querySelectorAll('section.module-zone h2').forEach(function(h){
   parent.insertBefore(d,h); d.appendChild(summary); h.remove();
   while(d.nextElementSibling){d.appendChild(d.nextElementSibling);}
 });
+document.querySelectorAll('[data-quick-target]').forEach(function(link){
+  link.addEventListener('click',function(event){
+    event.preventDefault();
+    var cibleRapide=document.getElementById(link.getAttribute('data-quick-target'));
+    if(!cibleRapide){return;}
+    if(cibleRapide.tagName==='DETAILS' && !cibleRapide.open){cibleRapide.open=true;}
+    document.querySelectorAll('[data-quick-target]').forEach(function(item){item.classList.toggle('actif',item===link);});
+    cibleRapide.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+});
 var cible=ouvrirResultats?document.getElementById('m3-resultats-panel'):(ouvrirAnalyse?document.getElementById('m3-analyse-panel'):null);
 if(cible){setTimeout(function(){cible.scrollIntoView({behavior:'smooth',block:'start'});},250);}
+var resetButton=document.getElementById('m3-reset');
+resetButton.addEventListener('click',function(){window.location.assign("{{ url_for('m3.page_m3') }}");});
 var boutonPatients=document.getElementById('m3-toggle-patients');
 var panneauPatients=document.getElementById('m3-patient-editor');
 var etatEditeur=document.getElementById('patient_editeur_ouvert');
@@ -388,5 +450,64 @@ boutonPatients.addEventListener('click',function(){
 });
 nombrePatients.addEventListener('input',actualiserLignesPatients);
 actualiserLignesPatients();
+
+/* GSAP motion: result reveal, KPI cascade, accordion transitions and dispatch callout. */
+var reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animerContenuOuvert(details){
+  if(!details || !details.open){return;}
+  var contenu=Array.from(details.children).filter(function(el){return el.tagName!=='SUMMARY';});
+  if(window.gsap && !reduceMotion){
+    gsap.fromTo(contenu,{autoAlpha:0,y:13},{autoAlpha:1,y:0,duration:.42,stagger:.045,ease:'power2.out',clearProps:'transform'});
+  }
+}
+var panneauResultats=document.getElementById('m3-resultats-panel');
+var panneauAnalyse=document.getElementById('m3-analyse-panel');
+if(window.gsap && !reduceMotion){
+  if(ouvrirResultats && panneauResultats){
+    gsap.fromTo(panneauResultats,{autoAlpha:0,y:25},{autoAlpha:1,y:0,duration:.58,ease:'power3.out'});
+    gsap.fromTo(panneauResultats.querySelectorAll('.m3-kpi'),{autoAlpha:0,y:22,scale:.96},
+      {autoAlpha:1,y:0,scale:1,duration:.52,stagger:.085,ease:'back.out(1.35)',delay:.24});
+  }
+  if(ouvrirAnalyse && panneauAnalyse){gsap.fromTo(panneauAnalyse,{autoAlpha:0,y:20},{autoAlpha:1,y:0,duration:.55,delay:.12,ease:'power2.out'});}
+} else {
+  if(ouvrirResultats && panneauResultats){panneauResultats.classList.add('m3-motion-fallback');}
+  if(ouvrirAnalyse && panneauAnalyse){panneauAnalyse.classList.add('m3-motion-fallback');}
+}
+[panneauResultats,panneauAnalyse].forEach(function(details){
+  if(details){details.addEventListener('toggle',function(){if(details.open){animerContenuOuvert(details);}});}
+});
+
+var dispatchOverlay=document.getElementById('m3-dispatch-overlay');
+if(dispatchOverlay){
+  var dispatchCard=dispatchOverlay.querySelector('.m3-dispatch-card');
+  var dispatchTimer;
+  var dispatchTl;
+  function fermerAlerteDispatch(){
+    window.clearTimeout(dispatchTimer);
+    if(dispatchTl){dispatchTl.kill();}
+    if(window.gsap && !reduceMotion){
+      gsap.to(dispatchCard,{autoAlpha:0,y:-12,duration:.28,ease:'power2.in',onComplete:function(){dispatchOverlay.hidden=true;dispatchOverlay.setAttribute('aria-hidden','true');}});
+    } else {dispatchOverlay.hidden=true;dispatchOverlay.setAttribute('aria-hidden','true');}
+  }
+  dispatchOverlay.querySelector('.m3-dispatch-close').addEventListener('click',fermerAlerteDispatch);
+  dispatchOverlay.hidden=false;
+  dispatchOverlay.setAttribute('aria-hidden','false');
+  if(window.gsap && !reduceMotion){
+    var sirene=dispatchOverlay.querySelector('.m3-dispatch-beacon');
+    dispatchTl=gsap.timeline({onComplete:function(){dispatchOverlay.hidden=true;dispatchOverlay.setAttribute('aria-hidden','true');}});
+    gsap.set(dispatchOverlay,{display:'grid',autoAlpha:0});
+    dispatchTl.to(dispatchOverlay,{autoAlpha:1,duration:.3,ease:'power1.out'})
+      .fromTo(dispatchCard,{autoAlpha:0,y:40,scale:.94},{autoAlpha:1,y:0,scale:1,duration:.58,ease:'back.out(1.55)'},0)
+      .fromTo(dispatchCard.querySelectorAll('.m3-dispatch-kicker, h2, .m3-dispatch-summary, .m3-dispatch-assignment, .m3-dispatch-outcome'),
+        {autoAlpha:0,y:12},{autoAlpha:1,y:0,duration:.32,stagger:.075,ease:'power2.out'},.25)
+      .fromTo(dispatchCard.querySelector('.m3-dispatch-progress span'),{scaleX:1},{scaleX:0,duration:4.1,ease:'none'},.6)
+      .to(dispatchCard,{autoAlpha:0,y:-10,duration:.34,ease:'power2.in'},4.55)
+      .to(dispatchOverlay,{autoAlpha:0,duration:.28,ease:'power1.in'},4.62);
+    gsap.to(sirene,{scale:1.1,rotate:4,duration:.28,yoyo:true,repeat:7,ease:'sine.inOut',transformOrigin:'50% 70%'});
+  } else {
+    dispatchOverlay.classList.add('m3-dispatch-visible');
+    dispatchTimer=window.setTimeout(fermerAlerteDispatch,4200);
+  }
+}
 </script>
 {% endblock %}

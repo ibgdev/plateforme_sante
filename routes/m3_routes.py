@@ -88,11 +88,11 @@ def _appliquer_urgences_personnalisees(data, choix_form, nb_patients):
     return {**data, "patients": patients}
 
 
-def _lire_formulaire(form):
+def _lire_formulaire(form, nb_patients_disponibles=40):
     return {
         "par_base": _entier(form.get("par_base"), 1, 1, 3),
         "duree_max": _entier(form.get("duree_max"), 480, 60, 720),
-        "nb_patients": _entier(form.get("nb_patients"), 15, 1, 40),
+        "nb_patients": _entier(form.get("nb_patients"), 15, 1, max(1, min(40, nb_patients_disponibles))),
         "bases_ids": form.getlist("bases_ids"),
         "taux_lits_libres": _entier(form.get("taux_lits_libres"), 5, 1, 100),
         "temps_hopital": _entier(form.get("temps_hopital"), 10, 0, 60),
@@ -100,7 +100,7 @@ def _lire_formulaire(form):
         "limite_temps": _entier(form.get("limite_temps"), 5, 1, 30),
         "urg_commune": form.get("urg_commune", ""),
         "urg_gravite": _entier(form.get("urg_gravite"), 1, 1, 3),
-        "urg_heure": _entier(form.get("urg_heure"), 30, 1, 400),
+        "urg_heure": _entier(form.get("urg_heure"), 30, 0, 720),
         "cible_critique": _entier(form.get("cible_critique"), 30, 1, 180),
         "cible_urgent": _entier(form.get("cible_urgent"), 60, 1, 240),
         "cible_normal": _entier(form.get("cible_normal"), 120, 1, 360),
@@ -427,7 +427,10 @@ def _gain_vs_glouton(res_ortools, res_glouton, params=None):
             continue
         diff = vo - vg
         if relatif:
-            delta = f"{100 * diff / vg:+.0f} %" if vg else "—"
+            variation_arrondie = round(100 * diff / vg) if vg else None
+            delta = f"{variation_arrondie:+d} %" if variation_arrondie is not None else "—"
+            if variation_arrondie == 0:
+                delta = "="
         else:
             delta = f"{diff:+g}{' pts' if unite == ' %' else unite}"
         if diff == 0:
@@ -459,11 +462,20 @@ def _comparaison(data, form):
     params["limite_temps"] = form["limite_temps"]
     c = comparer(data, params)
     g = solve_glouton(data, params)
-    meilleur = c["exact"]["objectif"] if c["exact"]["statut"] in ("optimal", "faisable") else c["heuristique"]["objectif"]
-    ecart_glouton = round(100 * (g["objectif"] - meilleur) / meilleur, 1) if meilleur > 0 else None
+    objectifs_valides = [
+        resultat["objectif"] for resultat in (c["exact"], c["heuristique"])
+        if resultat.get("statut") in ("optimal", "faisable") and resultat.get("objectif") is not None
+    ]
+    meilleur = min(objectifs_valides) if objectifs_valides else None
+    ecart_glouton = round(100 * (g["objectif"] - meilleur) / meilleur, 1) if meilleur and meilleur > 0 else None
+    if ecart_glouton == 0:
+        ecart_glouton = 0.0  # évite l'affichage « -0.0 % » après arrondi
+    ecart_ortools = c["ecart_cout_pct"]
+    if ecart_ortools == 0:
+        ecart_ortools = 0.0
     return {"erreur": None, "nb_patients": nb, "plafonne": form["nb_patients"] > MAX_PATIENTS_EXACT,
             "heuristique": _resume(c["heuristique"]), "exact": _resume(c["exact"]), "glouton": _resume(g),
-            "ecart_pct": c["ecart_cout_pct"], "ecart_glouton_pct": ecart_glouton}
+            "ecart_pct": ecart_ortools, "ecart_glouton_pct": ecart_glouton}
 
 
 def _graphique_benchmark_brut():
@@ -527,7 +539,8 @@ def _sensibilite(data, form):
         pts = [s for s in scenarios if s[0] == axe]
         fig.add_trace(go.Scatter(x=[s[1] for s in pts], y=[s[2] for s in pts], mode="lines+markers", name="Coût total", showlegend=(col == 1)), row=1, col=col, secondary_y=False)
         fig.add_trace(go.Scatter(x=[s[1] for s in pts], y=[s[3] for s in pts], mode="lines+markers", name="Attente critique (min)", showlegend=(col == 1), line=dict(dash="dot")), row=1, col=col, secondary_y=True)
-        fig.update_xaxes(title_text="Appel du premier cas critique (min)" if col == 3 else unite, row=1, col=col)
+        fig.update_xaxes(title_text="Appel du premier cas critique (min)" if col == 3 else unite,
+                         dtick=1 if col == 1 else None, row=1, col=col)
         fig.update_yaxes(title_text="Coût", row=1, col=col, secondary_y=False)
         fig.update_yaxes(title_text="Attente critique (min)", row=1, col=col, secondary_y=True)
     fig.update_layout(template="plotly_white", height=380, margin=dict(l=20, r=15, t=55, b=45))
@@ -543,23 +556,40 @@ def page_m3():
     data = charger_donnees()
     sites = _df(data, "sites_candidats")
     bases = sites[sites["type"] == "base_ambulance"]["id"].tolist()
+    nb_patients_disponibles = len(_df(data, "patients"))
 
     form = dict(PARAMS_DEFAUT)
+    form["nb_patients"] = min(form["nb_patients"], max(1, nb_patients_disponibles))
     communes_liste = [{"id": c["id"], "nom": c["nom"]} for c in _df(data, "communes").to_dict("records")]
     form["urg_commune"] = str(communes_liste[0]["id"]) if communes_liste else ""
     contexte = {"form": form, "bases": bases, "communes_liste": communes_liste, "urgence": None, "resultat": None, "solution": None, "erreur": None,
                 "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
                 "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(), "sensibilite_html": "",
                 "max_patients_exact": MAX_PATIENTS_EXACT, "patients_editeur": _patients_editeur(data),
-                "patient_editeur_ouvert": False}
+                "patient_editeur_ouvert": False,
+                "nb_patients_disponibles": nb_patients_disponibles,
+                "nb_patients_avertissement": False}
 
     if request.method == "POST":
-        form.update(_lire_formulaire(request.form))
+        try:
+            nb_patients_demande = int(float(request.form.get("nb_patients", 15)))
+        except (TypeError, ValueError):
+            nb_patients_demande = 15
+        form.update(_lire_formulaire(request.form, nb_patients_disponibles))
+        contexte["nb_patients_avertissement"] = nb_patients_demande > nb_patients_disponibles
+        form["bases_ids_vides"] = not bool(form["bases_ids"])
         contexte["patient_editeur_ouvert"] = request.form.get("patient_editeur_ouvert") == "1"
         contexte["patients_editeur"] = _patients_editeur(data, request.form)
         data = _appliquer_urgences_personnalisees(data, request.form, form["nb_patients"])
         action = request.form.get("action", "resoudre")
         try:
+            if not form["bases_ids"]:
+                contexte["erreur"] = "Sélectionnez au moins une base d'ambulances."
+                return render_template("m3_tournees_amb.html", **contexte)
+            if action == "urgence" and form["urg_heure"] >= form["duree_max"]:
+                contexte["erreur"] = ("L'heure d'appel doit être strictement antérieure à la durée maximale T "
+                                       f"({form['duree_max']} min).")
+                return render_template("m3_tournees_amb.html", **contexte)
             if action == "urgence":
                 sim = simuler_urgence(data, _params_solveur(form), form["urg_commune"], form["urg_gravite"],
                                       form["urg_heure"])
