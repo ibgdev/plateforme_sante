@@ -1,0 +1,1171 @@
+{% extends "base.html" %}
+
+{% block title %}Plan Interactif & Configuration de l'Hôpital{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hospital-map.css') }}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<style>
+    .m7-step-links { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .m7-error { padding: .8rem 1rem; margin-bottom: 1rem; border-radius: 10px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.85rem; font-weight: 650; }
+    .m7-success { padding: .8rem 1rem; margin-bottom: 1rem; border-radius: 10px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-size: 0.85rem; font-weight: 650; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="m7-cc-shell" id="m7-command-center">
+
+    <!-- TITRE PLEINE LARGEUR SOUS LA NAVBAR -->
+    <header class="m7-page-hero">
+        <div class="m7-page-hero-inner">
+            <div>
+                <h1>Visualisation Interactive & Configuration de l'Hôpital</h1>
+                <p>{{ saved_hospital.nom_etablissement or "Aucun établissement configuré" }} · {{ saved_summary.blocs|length }} bloc(s) · {{ saved_summary.total }} lit(s) ({{ saved_summary.libres }} disponible(s))</p>
+            </div>
+            <div class="m7-step-links">
+                <a href="{{ url_for('m7.page_m7') }}" class="m7-btn m7-btn-outline">
+                    ← Tableau de Bord & KPIs
+                </a>
+                <a href="{{ url_for('m7.page_calendrier_hopital_m7') }}" class="m7-btn m7-btn-outline">
+                    <i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Calendrier
+                </a>
+                <a href="{{ url_for('m7.page_affectation_programmee_m7') }}" class="m7-btn m7-btn-outline">
+                    <i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Programmée
+                </a>
+                <a href="{{ url_for('m7.page_patients_m7') }}" class="m7-btn m7-btn-outline">
+                    Liste des Patients
+                </a>
+                <button type="button" class="m7-btn m7-btn-outline" id="m7-open-hospital-editor">
+                    <i class="fa-solid fa-hospital-user" aria-hidden="true"></i> Saisir / Configurer l'Hôpital
+                </button>
+                <button type="button" class="m7-btn m7-btn-navy" id="m7-open-hospital-import">
+                    <i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer JSON / CSV
+                </button>
+                <a href="{{ url_for('m7.page_affectation_m7') }}" class="m7-btn m7-btn-primary">
+                    Affectation des Patients →
+                </a>
+            </div>
+        </div>
+    </header>
+
+    {% if flash_success %}
+    <div class="m7-success" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{ flash_success }}</div>
+    {% endif %}
+
+    {% if error %}
+    <div class="m7-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ error }}</div>
+    {% endif %}
+
+    <!-- 1. PLAN ARCHITECTURAL INTERACTIF DE L'HÔPITAL -->
+    <section class="m7-hospital-map" aria-label="Plan interactif de l'hôpital">
+        <div class="m7-map-toolbar">
+            <div class="m7-breadcrumbs" id="m7-map-breadcrumbs">
+                <button type="button" class="m7-crumb-btn" data-crumb-reset="1"><i class="fa-solid fa-hospital" aria-hidden="true"></i> Vue Globale Hôpital</button>
+            </div>
+            <div class="m7-map-controls">
+                <button type="button" class="m7-icon-btn" id="m7-toggle-heatmap" title="Afficher la carte thermique d'occupation">
+                    <i class="fa-solid fa-temperature-half" aria-hidden="true"></i> Heatmap
+                </button>
+                <button type="button" class="m7-icon-btn" id="m7-zoom-out" title="Zoom arrière">−</button>
+                <button type="button" class="m7-icon-btn" id="m7-zoom-in" title="Zoom avant">+</button>
+                <button type="button" class="m7-icon-btn" id="m7-zoom-fit" title="Ajuster à l'écran">⤢ Ajuster</button>
+                <button type="button" class="m7-icon-btn" id="m7-zoom-reset" title="Réinitialiser">↺ Vue globale</button>
+            </div>
+        </div>
+
+        <div class="m7-dept-jumpbar" id="m7-dept-jumpbar" aria-label="Navigation rapide par service"></div>
+
+        <div class="m7-map-viewport" id="m7-map-viewport">
+            <div class="m7-hospital-floor" id="m7-hospital-floor">
+                <div class="m7-floor-wings-row" id="m7-wings-north"></div>
+
+                <div class="m7-floor-corridor">
+                    <span class="m7-station-node"><i class="fa-solid fa-building" aria-hidden="true"></i> Accueil Central & Admissions</span>
+                    <span>Couloir Principal Inter-Blocs · Circulation Médicale</span>
+                    <span class="m7-station-node"><i class="fa-solid fa-user-nurse" aria-hidden="true"></i> Poste Infirmier Central</span>
+                    <span class="m7-station-node emergency-entrance"><i class="fa-solid fa-truck-medical" aria-hidden="true"></i> Accès Urgences / SAMU</span>
+                </div>
+
+                <div class="m7-floor-wings-row" id="m7-wings-south"></div>
+            </div>
+        </div>
+
+        <footer class="m7-map-legend">
+            <div class="m7-legend-items">
+                <span class="m7-legend-item"><span class="m7-swatch avail"></span> Disponible</span>
+                <span class="m7-legend-item"><span class="m7-swatch occ"></span> Occupé</span>
+                <span class="m7-legend-item"><span class="m7-swatch resv"></span> Réservé / Alloué</span>
+                <span class="m7-legend-item"><span class="m7-swatch unavail"></span> Maintenance</span>
+                <span class="m7-legend-item"><span class="m7-swatch iso"></span> Chambre d'Isolement</span>
+            </div>
+            <span style="font-size:0.75rem; color:#64748b;">Cliquez sur un service pour zoomer, ou sur une chambre / un lit (ex: L-REA-02) pour l'inspecter et le modifier.</span>
+        </footer>
+    </section>
+
+    <!-- Éditeur de l'hôpital isolé du plan interactif dans une fenêtre modale -->
+    <dialog class="m7-editor-dialog" id="m7-hospital-editor-modal" aria-labelledby="m7-hospital-editor-title" data-reopen="{{ 'true' if reopen_modal else 'false' }}" data-initial-tab="{{ active_editor_tab|default('saisie') }}">
+    <section class="m7-builder-section" id="m7-hospital-editor" aria-label="Configuration et modification de l'hôpital">
+        <header class="m7-modal-header">
+            <div class="m7-modal-title-group">
+                <span class="m7-modal-icon" aria-hidden="true"><i class="fa-solid fa-hospital"></i></span>
+                <div>
+                    <h2 id="m7-hospital-editor-title">Configuration de l'Hôpital</h2>
+                    <p>{{ saved_hospital.nom_etablissement or "Nouvel établissement" }} · {{ saved_summary.blocs|length }} bloc(s) · {{ saved_summary.total }} lit(s)</p>
+                </div>
+            </div>
+            <div class="m7-modal-actions">
+                {% if saved_summary.total > 0 or saved_summary.blocs|length > 0 %}
+                <a href="{{ url_for('m7.exporter_hopital_actuel_json') }}" class="m7-btn m7-btn-outline" title="Exporter l'hôpital en JSON"><i class="fa-solid fa-upload" aria-hidden="true"></i> Exporter (.json)</a>
+                <form method="post" action="{{ url_for('m7.vider_hopital_sauvegarde') }}" style="display:inline;">
+                    <button type="submit" class="m7-btn m7-btn-outline" style="color:#be123c; border-color:#fecdd3;" title="Effacer tous les blocs et lits"><i class="fa-solid fa-trash" aria-hidden="true"></i> Effacer l'hôpital</button>
+                </form>
+                {% endif %}
+                <button type="button" class="m7-modal-close-btn" id="m7-close-hospital-editor" aria-label="Fermer la modale" title="Fermer (Échap)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+        </header>
+
+        <datalist id="hospital-services-list">
+            {% for srv in all_services %}
+            <option value="{{ srv }}">{{ srv|capitalize }}</option>
+            {% endfor %}
+        </datalist>
+
+        <nav class="m7-builder-tabs" aria-label="Onglets de configuration">
+            <button type="button" class="m7-builder-tab {% if active_editor_tab|default('saisie') == 'saisie' %}is-active{% endif %}" data-builder-tab="saisie">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Saisie Étape par Étape
+            </button>
+            <button type="button" class="m7-builder-tab {% if active_editor_tab == 'import' %}is-active{% endif %}" data-builder-tab="import">
+                <i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer JSON / CSV
+            </button>
+            <button type="button" class="m7-builder-tab {% if active_editor_tab == 'lits' %}is-active{% endif %}" data-builder-tab="lits">
+                <i class="fa-solid fa-bed" aria-hidden="true"></i> Lits <span class="m7-tab-count">{{ saved_summary.total }}</span>
+            </button>
+            <button type="button" class="m7-builder-tab {% if active_editor_tab == 'blocs' %}is-active{% endif %}" data-builder-tab="blocs">
+                <i class="fa-solid fa-building" aria-hidden="true"></i> Blocs <span class="m7-tab-count">{{ saved_summary.blocs|length }}</span>
+            </button>
+            <button type="button" class="m7-builder-tab {% if active_editor_tab == 'attente' %}is-active{% endif %}" data-builder-tab="attente">
+                <i class="fa-regular fa-clock" aria-hidden="true"></i> Liste d'Attente <span class="m7-tab-count">{{ saved_hospital.patients_attente_urgences|length }}</span>
+            </button>
+        </nav>
+
+        <div class="m7-modal-body">
+        {% if flash_success %}
+        <div class="m7-success" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{ flash_success }}</div>
+        {% endif %}
+        {% if error %}
+        <div class="m7-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ error }}</div>
+        {% endif %}
+
+        <!-- TAB 1: 4-STEP GUIDED HOSPITAL CREATION WIZARD (ZERO HOLD DATA) -->
+        <div id="builder-panel-saisie" {% if active_editor_tab|default('saisie') != 'saisie' %}hidden{% endif %}>
+            <form method="post" action="{{ url_for('m7.saisie_manuelle_hopital') }}" id="m7-manual-hospital-form" novalidate>
+                <!-- Stepper Progress Header -->
+                <div class="m7-wizard-stepper" aria-label="Progression de la configuration">
+                    <div class="m7-wiz-step-indicator is-active" data-wiz-indicator="1">
+                        <span class="m7-wiz-step-num">1</span>
+                        <span>Nom de l'hôpital</span>
+                    </div>
+                    <div class="m7-wiz-step-indicator" data-wiz-indicator="2">
+                        <span class="m7-wiz-step-num">2</span>
+                        <span>Blocs hospitaliers</span>
+                    </div>
+                    <div class="m7-wiz-step-indicator" data-wiz-indicator="3">
+                        <span class="m7-wiz-step-num">3</span>
+                        <span>Services par bloc</span>
+                    </div>
+                    <div class="m7-wiz-step-indicator" data-wiz-indicator="4">
+                        <span class="m7-wiz-step-num">4</span>
+                        <span>Lits par service</span>
+                    </div>
+                </div>
+
+                <div class="m7-wiz-error" id="m7-wiz-error" role="alert" hidden></div>
+
+                <!-- Hidden inputs populated automatically from Steps 2 & 3 on submit -->
+                <div id="m7-wiz-hidden-blocs"></div>
+
+                <!-- ÉTAPE 1 : NOM DE L'HÔPITAL -->
+                <div class="m7-wiz-card" id="m7-wiz-step-1">
+                    <div class="m7-wiz-card-head">
+                        <div>
+                            <h3>Étape 1 sur 4 — Nom de l'hôpital</h3>
+                            <p>Renseignez le nom officiel de votre établissement hospitalier.</p>
+                        </div>
+                    </div>
+                    <div style="max-width:560px;">
+                        <div class="m7-fgroup">
+                            <label for="wiz-hosp-name">Nom de l'hôpital *</label>
+                            <input id="wiz-hosp-name" name="manual_hospital_name" value="" placeholder="Ex : Centre Hospitalier Universitaire" autocomplete="off">
+                        </div>
+                        {% if saved_summary.total > 0 or saved_summary.blocs|length > 0 %}
+                        <div class="m7-fgroup" style="margin-top:0.8rem;">
+                            <label for="wiz-save-mode">Mode d'enregistrement</label>
+                            <select id="wiz-save-mode" name="manual_save_mode">
+                                <option value="replace" selected>Remplacer l'hôpital existant</option>
+                                <option value="merge">Ajouter aux blocs et lits existants</option>
+                            </select>
+                        </div>
+                        {% else %}
+                        <input type="hidden" name="manual_save_mode" value="replace">
+                        {% endif %}
+                    </div>
+                    <div class="m7-wiz-footer">
+                        <span></span>
+                        <button type="button" class="m7-btn m7-btn-primary" data-wiz-next="2">
+                            Suivant →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 2 : SAISIE DES BLOCS (NOM, COULEUR, DESCRIPTION UNIQUEMENT) -->
+                <div class="m7-wiz-card" id="m7-wiz-step-2" hidden>
+                    <div class="m7-wiz-card-head">
+                        <div>
+                            <h3>Étape 2 sur 4 — Blocs de l'hôpital</h3>
+                            <p>Indiquez le nom, la couleur et la description de chaque bloc hospitalier.</p>
+                        </div>
+                        <button type="button" class="m7-btn m7-btn-outline" id="m7-wiz-add-bloc">
+                            ＋ Ajouter un bloc
+                        </button>
+                    </div>
+
+                    <div id="m7-wiz-blocs-list">
+                        <div class="m7-wiz-bloc-row" data-wiz-bloc-row>
+                            <div class="m7-fgroup" style="margin:0;">
+                                <label>Nom du bloc *</label>
+                                <input type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc A">
+                            </div>
+                            <div class="m7-fgroup" style="margin:0;">
+                                <label>Couleur</label>
+                                <input type="color" data-wiz-bloc-color value="#0d9488">
+                            </div>
+                            <div class="m7-fgroup" style="margin:0;">
+                                <label>Description</label>
+                                <input type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
+                            </div>
+                            <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+
+                    <div class="m7-wiz-footer">
+                        <button type="button" class="m7-btn m7-btn-outline" data-wiz-prev="1">
+                            ← Précédent
+                        </button>
+                        <button type="button" class="m7-btn m7-btn-primary" data-wiz-next="3">
+                            Suivant →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 3 : LES SERVICES DE CHAQUE BLOC -->
+                <div class="m7-wiz-card" id="m7-wiz-step-3" hidden>
+                    <div class="m7-wiz-card-head">
+                        <div>
+                            <h3>Étape 3 sur 4 — Services médicaux de chaque bloc</h3>
+                            <p>Ajoutez un ou plusieurs services médicaux pour chacun des blocs définis à l'étape précédente.</p>
+                        </div>
+                    </div>
+
+                    <div class="m7-wiz-services-grid" id="m7-wiz-services-container"></div>
+
+                    <div class="m7-wiz-footer">
+                        <button type="button" class="m7-btn m7-btn-outline" data-wiz-prev="2">
+                            ← Précédent
+                        </button>
+                        <button type="button" class="m7-btn m7-btn-primary" data-wiz-next="4">
+                            Suivant →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ÉTAPE 4 : SAISIE DES LITS PAR SERVICE (SELECT LIST) -->
+                <div class="m7-wiz-card" id="m7-wiz-step-4" hidden>
+                    <div class="m7-wiz-card-head">
+                        <div>
+                            <h3>Étape 4 sur 4 — Lits par service médical</h3>
+                            <p>Sélectionnez un service dans la liste déroulante et renseignez les lits correspondants.</p>
+                        </div>
+                        <button type="button" class="m7-btn m7-btn-outline" id="m7-wiz-add-bed">
+                            ＋ Ajouter un lit
+                        </button>
+                    </div>
+
+                    <div class="m7-edit-table-wrap">
+                        <table class="m7-edit-grid-table">
+                            <thead>
+                                <tr>
+                                    <th style="min-width:190px;">Service (liste) *</th>
+                                    <th style="width:110px;">Chambre</th>
+                                    <th style="width:110px;">ID du lit</th>
+                                    <th style="width:110px;">Niveau soins</th>
+                                    <th style="width:90px;">Isolement</th>
+                                    <th style="min-width:140px;">Équipements</th>
+                                    <th style="width:125px;">Statut</th>
+                                    <th style="width:80px;">Coût</th>
+                                    <th style="width:44px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="m7-wiz-beds-tbody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="m7-wiz-footer">
+                        <button type="button" class="m7-btn m7-btn-outline" data-wiz-prev="3">
+                            ← Précédent
+                        </button>
+                        <button type="submit" class="m7-btn m7-btn-primary" style="padding:0.58rem 1.3rem;">
+                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Enregistrer l'hôpital
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- TAB 2: IMPORT HOSPITAL FILE (JSON / CSV) + CLEAR FORMAT HINTS -->
+        <div id="builder-panel-import" {% if active_editor_tab != 'import' %}hidden{% endif %}>
+            <form method="post" action="{{ url_for('m7.importer_hopital_fichier') }}" enctype="multipart/form-data" class="m7-upload-dropzone">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:0.8rem; margin-bottom:0.85rem;">
+                    <div>
+                        <h3 style="margin:0; font-size:1rem; font-weight:800; color:#0f172a;"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer les données de l'hôpital depuis un fichier (.json ou .csv)</h3>
+                        <p style="margin:0.2rem 0 0; font-size:0.83rem; color:#475569;">Chargez votre propre infrastructure (blocs, services, chambres, équipements et statuts des lits).</p>
+                    </div>
+                    <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                        <a href="{{ url_for('m7.telecharger_modele_hopital_csv') }}" class="m7-btn m7-btn-outline" style="font-size:0.79rem; padding:0.38rem 0.75rem;"><i class="fa-solid fa-download" aria-hidden="true"></i> Modèle CSV</a>
+                        <a href="{{ url_for('m7.telecharger_modele_hopital_json') }}" class="m7-btn m7-btn-outline" style="font-size:0.79rem; padding:0.38rem 0.75rem;"><i class="fa-solid fa-download" aria-hidden="true"></i> Modèle JSON</a>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:0.8rem; align-items:end;">
+                    <div class="m7-fgroup" style="margin-bottom:0;">
+                        <label>Fichier de l'hôpital (.json ou .csv) *</label>
+                        <input type="file" name="hospital_file" accept=".json,.csv" required style="padding:0.36rem 0.5rem;">
+                    </div>
+                    <div class="m7-fgroup" style="margin-bottom:0;">
+                        <label>Nom de l'hôpital (optionnel, remplace celui du fichier)</label>
+                        <input name="import_hospital_name" placeholder="Ex: Hôpital Universitaire">
+                    </div>
+                    <div class="m7-fgroup" style="margin-bottom:0;">
+                        <label>Comportement à l'import</label>
+                        <select name="import_mode">
+                            <option value="replace" selected>Remplacer l'hôpital actuel par le fichier</option>
+                            <option value="merge">Fusionner / Ajouter à l'hôpital actuel</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit" class="m7-btn m7-btn-primary" style="width:100%; justify-content:center; height:38px;">
+                            <i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer l'hôpital
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- INDICE DE LA FORME DU FICHIER ATTENDU -->
+            <div>
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
+                    <strong style="font-size:0.92rem; color:#0f172a;"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Indice sur la structure attendue du fichier (CSV ou JSON)</strong>
+                    <span style="font-size:0.78rem; color:#64748b;">Encodage UTF-8 · Séparateur CSV <code>,</code> ou <code>;</code> · Équipements séparés par <code>|</code></span>
+                </div>
+
+                <div class="m7-format-grid">
+                    <!-- FORMAT CSV -->
+                    <div class="m7-format-card">
+                        <h4>
+                            <span><i class="fa-solid fa-file-csv" aria-hidden="true"></i> 1. Forme attendue d'un fichier CSV (<code>.csv</code>)</span>
+                            <a href="{{ url_for('m7.telecharger_modele_hopital_csv') }}" style="font-size:0.75rem; color:#0d9488; text-decoration:none;">Télécharger exemple →</a>
+                        </h4>
+                        <p style="margin:0; font-size:0.79rem; color:#475569; line-height:1.4;">
+                            Chaque ligne décrit un <strong>lit</strong> (ou optionnellement un <code>bloc</code> / <code>hopital</code> via la colonne <code>type</code>). Si vous omettez les lignes <code>bloc</code>, les blocs sont créés automatiquement à partir de la colonne <code>bloc</code> ou <code>service</code> :
+                        </p>
+                        <pre class="m7-code-hint">type,id,nom,bloc,service,chambre,niveau_soins,isolement,equipements,statut,occupant,cout
+bloc,BLOC-A,Bloc Cardiologie,,cardiologie,,,,,,,
+lit,L-101,,Bloc Cardiologie,cardiologie,CH-101,2,false,monitor|oxygen,libre,,8
+lit,L-102,,Bloc Cardiologie,cardiologie,CH-102,3,true,monitor|respirator,occupe,Mme Alami,12
+lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen,maintenance,,15</pre>
+                    </div>
+
+                    <!-- FORMAT JSON -->
+                    <div class="m7-format-card">
+                        <h4>
+                            <span><i class="fa-solid fa-file-code" aria-hidden="true"></i> 2. Forme attendue d'un fichier JSON (<code>.json</code>)</span>
+                            <a href="{{ url_for('m7.telecharger_modele_hopital_json') }}" style="font-size:0.75rem; color:#0d9488; text-decoration:none;">Télécharger exemple →</a>
+                        </h4>
+                        <p style="margin:0; font-size:0.79rem; color:#475569; line-height:1.4;">
+                            Un objet contenant <code>nom_etablissement</code>, <code>blocs</code> (optionnel) et la liste obligatoire <code>lits</code> (un simple tableau JSON <code>[ { ... } ]</code> de lits est également accepté) :
+                        </p>
+                        <pre class="m7-code-hint">{
+  "nom_etablissement": "CHU Central",
+  "blocs": [
+    {
+      "id": "BLOC-A",
+      "nom": "Bloc A — Cardiologie",
+      "couleur": "#0284c7",
+      "services": ["cardiologie"]
+    }
+  ],
+  "lits": [
+    {
+      "id": "L-101",
+      "bloc": "Bloc A — Cardiologie",
+      "service": "cardiologie",
+      "room_id": "CH-101",
+      "care_level": 2,
+      "isolation": false,
+      "equipment": ["monitor", "oxygen"],
+      "statut": "libre",
+      "assignment_cost": 8
+    }
+  ]
+}</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: QUICK ADD / MANAGE CURRENT BEDS -->
+        <div id="builder-panel-lits" {% if active_editor_tab != 'lits' %}hidden{% endif %}>
+            <div class="m7-builder-grid">
+                <form method="post" action="{{ url_for('m7.ajouter_lit_sauvegarde') }}" class="m7-form-card">
+                    <h3>＋ Ajouter rapidement un Lit</h3>
+                    <div class="m7-fgroup">
+                        <label for="new-bed-bloc-select">Bloc Hospitalier de rattachement *</label>
+                        <select id="new-bed-bloc-select" name="new_bed_bloc" {% if not saved_hospital.blocs %}disabled{% endif %} required>
+                            {% if saved_hospital.blocs %}
+                                {% for b in saved_hospital.blocs %}
+                                <option value="{{ b.id }}">{{ b.nom }}</option>
+                                {% endfor %}
+                            {% else %}
+                                <option value="">Aucun bloc disponible — créez d'abord un bloc</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="m7-frow2">
+                        <div class="m7-fgroup">
+                            <label for="new-bed-service-select">Service du bloc *</label>
+                            <select id="new-bed-service-select" name="new_bed_service" {% if not saved_hospital.blocs %}disabled{% endif %} required>
+                                {% if saved_hospital.blocs and saved_hospital.blocs[0].services %}
+                                    {% for srv in saved_hospital.blocs[0].services %}
+                                    <option value="{{ srv }}">{{ srv|capitalize }}</option>
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="">Aucun service dans ce bloc</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="m7-fgroup">
+                            <label>N° de Chambre</label>
+                            <input name="new_bed_room" value="" placeholder="Ex: CH-101">
+                        </div>
+                    </div>
+                    <div class="m7-frow2">
+                        <div class="m7-fgroup">
+                            <label>ID du Lit (auto si vide)</label>
+                            <input name="new_bed_id" value="" placeholder="Ex: L-01">
+                        </div>
+                        <div class="m7-fgroup">
+                            <label>État initial</label>
+                            <select name="new_bed_status">
+                                <option value="free" selected>Disponible</option>
+                                <option value="occupied">Occupé</option>
+                                <option value="maintenance">En maintenance</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="m7-frow2">
+                        <div class="m7-fgroup">
+                            <label>Niveau de soins max</label>
+                            <select name="new_bed_care_level">
+                                <option value="1">1 — Standard</option>
+                                <option value="2" selected>2 — Surveillance</option>
+                                <option value="3">3 — Soins intensifs</option>
+                            </select>
+                        </div>
+                        <div class="m7-fgroup">
+                            <label>Isolement autorisé</label>
+                            <select name="new_bed_isolation">
+                                <option value="false">Non</option>
+                                <option value="true">Oui (Chambre isolée)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="m7-frow2">
+                        <div class="m7-fgroup">
+                            <label>Coût / Score lit</label>
+                            <input type="number" name="new_bed_cost" min="0" step="any" value="" placeholder="10">
+                        </div>
+                        <div class="m7-fgroup">
+                            <label>Nettoyage (jours)</label>
+                            <input type="number" name="new_bed_cleaning" min="0" max="5" value="" placeholder="0">
+                        </div>
+                    </div>
+                    <div class="m7-fgroup">
+                        <label>Équipements médicaux du lit</label>
+                        <input id="new-bed-eq-input" name="new_bed_equipment" value="" placeholder="Ex: monitor, oxygen">
+                        <div class="m7-chip-bar">
+                            <button type="button" class="m7-chip-toggle" data-addbed-eq="monitor">+ Moniteur</button>
+                            <button type="button" class="m7-chip-toggle" data-addbed-eq="respirator">+ Respirateur</button>
+                            <button type="button" class="m7-chip-toggle" data-addbed-eq="oxygen">+ Oxygène</button>
+                        </div>
+                    </div>
+                    <button type="submit" id="new-bed-submit-btn" class="m7-btn m7-btn-primary" style="width:100%; justify-content:center; margin-top:0.35rem;" {% if not saved_hospital.blocs %}disabled{% endif %}>
+                        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Ajouter ce lit à l'hôpital
+                    </button>
+                </form>
+
+                <div class="m7-modal-table-wrap">
+                    {% if saved_hospital.lits %}
+                    <table class="m7-comp-table">
+                        <thead>
+                            <tr>
+                                <th>Lit</th>
+                                <th>Bloc & Service</th>
+                                <th>Chambre</th>
+                                <th>Soins / Équip.</th>
+                                <th>Statut</th>
+                                <th>Actions rapides</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for bed in saved_hospital.lits %}
+                            <tr>
+                                <td><strong>{{ bed.id }}</strong></td>
+                                <td>
+                                    <span style="font-weight:650; color:#0f172a;">{{ bed.service|capitalize }}</span>
+                                    <div style="font-size:0.72rem; color:#64748b;">{{ bed.bloc }}</div>
+                                </td>
+                                <td>Ch. {{ bed.room_id }} {% if bed.isolation %}<span style="color:#7c3aed; font-weight:700; font-size:0.73rem;">(ISO)</span>{% endif %}</td>
+                                <td style="font-size:0.78rem; color:#475569;">Niv. {{ bed.care_level|int }} · {{ bed.equipment|join(', ') if bed.equipment else 'Standard' }}</td>
+                                <td>
+                                    {% if not bed.available %}
+                                    <span class="m7-status-pill maint"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> Maintenance</span>
+                                    {% elif bed.occupied %}
+                                    <span class="m7-status-pill occ"><i class="fa-solid fa-bed" aria-hidden="true"></i> {{ bed.occupant_name or 'Occupé' }}</span>
+                                    {% else %}
+                                    <span class="m7-status-pill free"><i class="fa-solid fa-check" aria-hidden="true"></i> Libre</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="m7-row-actions">
+                                        {% if bed.occupied or not bed.available %}
+                                        <form method="post" action="{{ url_for('m7.modifier_etat_lit_sauvegarde') }}" style="display:inline;">
+                                            <input type="hidden" name="bed_id" value="{{ bed.id }}">
+                                            <input type="hidden" name="new_status" value="free">
+                                            <button type="submit" class="m7-icon-btn" style="padding:0.22rem 0.5rem; font-size:0.73rem;">Libérer</button>
+                                        </form>
+                                        {% else %}
+                                        <form method="post" action="{{ url_for('m7.modifier_etat_lit_sauvegarde') }}" style="display:inline;">
+                                            <input type="hidden" name="bed_id" value="{{ bed.id }}">
+                                            <input type="hidden" name="new_status" value="maintenance">
+                                            <button type="submit" class="m7-icon-btn" style="padding:0.22rem 0.5rem; font-size:0.73rem;">Maint.</button>
+                                        </form>
+                                        {% endif %}
+                                        <form method="post" action="{{ url_for('m7.supprimer_lit_sauvegarde') }}" style="display:inline;">
+                                            <input type="hidden" name="bed_id" value="{{ bed.id }}">
+                                            <button type="submit" class="m7-icon-btn" style="padding:0.22rem 0.5rem; font-size:0.73rem; color:#be123c; border-color:#fecdd3;">Suppr.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div style="padding:2rem 1.25rem; text-align:center; color:#64748b; font-size:0.86rem;">
+                        Aucun lit configuré. Utilisez l'onglet <strong>Saisie Manuelle</strong>, <strong>Importer JSON / CSV</strong> ou le formulaire ci-contre.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: QUICK ADD / MANAGE HOSPITAL BLOCKS -->
+        <div id="builder-panel-blocs" {% if active_editor_tab != 'blocs' %}hidden{% endif %}>
+            <div class="m7-builder-grid">
+                <form method="post" action="{{ url_for('m7.ajouter_bloc_sauvegarde') }}" class="m7-form-card">
+                    <h3>＋ Créer un Bloc Hospitalier</h3>
+                    <div class="m7-frow2">
+                        <div class="m7-fgroup">
+                            <label>Code du Bloc (optionnel)</label>
+                            <input name="bloc_id" placeholder="Ex: BLOC-E">
+                        </div>
+                        <div class="m7-fgroup">
+                            <label>Couleur d'identification</label>
+                            <input type="color" name="bloc_couleur" value="#0d9488">
+                        </div>
+                    </div>
+                    <div class="m7-fgroup">
+                        <label>Nom complet du Bloc</label>
+                        <input name="bloc_nom" placeholder="Ex: Bloc E — Neurologie & Imagerie" required>
+                    </div>
+                    <div class="m7-fgroup">
+                        <label>Services médicaux rattachés (séparés par virgule)</label>
+                        <input name="bloc_services" placeholder="Ex: neurologie, oncologie" required>
+                    </div>
+                    <div class="m7-fgroup">
+                        <label>Description fonctionnelle</label>
+                        <input name="bloc_description" placeholder="Unité neuro-vasculaire et lits surveillés.">
+                    </div>
+                    <div class="m7-fgroup">
+                        <label>Nombre de lits initiaux à créer automatiquement</label>
+                        <input type="number" name="bloc_nb_lits_init" min="0" max="20" value="" placeholder="0">
+                    </div>
+                    <button type="submit" class="m7-btn m7-btn-primary" style="width:100%; justify-content:center; margin-top:0.35rem;">
+                        <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Ajouter ce Bloc à l'hôpital
+                    </button>
+                </form>
+
+                <div>
+                    <form method="post" action="{{ url_for('m7.modifier_parametres_hopital') }}" class="m7-form-card" style="margin-bottom:0.9rem; display:flex; gap:0.65rem; align-items:end; flex-wrap:wrap;">
+                        <div class="m7-fgroup" style="flex:1; min-width:220px; margin-bottom:0;">
+                            <label>Nom de l'établissement hospitalier</label>
+                            <input name="nom_etablissement" value="{{ saved_hospital.nom_etablissement }}" required>
+                        </div>
+                        <button type="submit" class="m7-btn m7-btn-outline" style="height:38px;">Renommer</button>
+                    </form>
+
+                    {% if saved_summary.blocs %}
+                    <div class="m7-blocks-cards">
+                        {% for bloc in saved_summary.blocs %}
+                        <div class="m7-bloc-item">
+                            <div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
+                                    <span style="font-size:0.72rem; font-weight:750; color:#64748b;">{{ bloc.id }}</span>
+                                    <span style="font-size:0.75rem; font-weight:750; color:#0f766e;">{{ bloc.taux_pct }}% occupé</span>
+                                </div>
+                                <strong style="display:block; font-size:0.96rem; color:#0f172a; margin-top:0.2rem;">{{ bloc.nom }}</strong>
+                                <p style="font-size:0.8rem; color:#475569; margin:0.3rem 0;">{{ bloc.description }}</p>
+                                <div style="font-size:0.78rem; color:#334155; font-weight:600;">
+                                    {{ bloc.total }} lit(s) : <span style="color:#047857;">{{ bloc.libres }} libre(s)</span> · {{ bloc.occupes }} occupé(s) · {{ bloc.fermes }} maint.
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding-top:0.55rem; border-top:1px solid #f1f5f9;">
+                                <span style="font-size:0.74rem; color:#64748b;">Services : {{ bloc.services.keys()|join(', ') if bloc.services else 'Aucun lit' }}</span>
+                                <form method="post" action="{{ url_for('m7.supprimer_bloc_sauvegarde') }}" style="display:inline;">
+                                    <input type="hidden" name="bloc_id" value="{{ bloc.id }}">
+                                    <button type="submit" class="m7-icon-btn" style="color:#be123c; border-color:#fecdd3; font-size:0.73rem; padding:0.22rem 0.5rem;">Supprimer le bloc</button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="m7-form-card" style="text-align:center; color:#64748b;">Aucun bloc configuré pour le moment.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: WAITING LIST -->
+        <div id="builder-panel-attente" {% if active_editor_tab != 'attente' %}hidden{% endif %}>
+            {% if saved_hospital.patients_attente_urgences %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.8rem;">
+                <p style="margin:0; font-size:0.85rem; color:#475569;">
+                    Ces patients proviennent des affectations qui n'ont pas trouvé de lit libre compatible. Libérez ou ajoutez un lit, puis cliquez sur <strong>« Affecter → »</strong> pour les placer.
+                </p>
+                <form method="post" action="{{ url_for('m7.retirer_patient_attente_sauvegarde') }}">
+                    <input type="hidden" name="patient_id" value="*">
+                    <button type="submit" class="m7-btn m7-btn-outline" style="color:#be123c; border-color:#fecdd3;"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Vider la liste d'attente</button>
+                </form>
+            </div>
+            <div class="m7-modal-table-wrap">
+                <table class="m7-comp-table">
+                    <thead>
+                        <tr>
+                            <th>Patient</th>
+                            <th>Service requis</th>
+                            <th>Urgence</th>
+                            <th>Origine</th>
+                            <th>Motif de mise en attente</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for wp in saved_hospital.patients_attente_urgences %}
+                        <tr>
+                            <td><strong>{{ wp.nom or wp.id }}</strong> ({{ wp.id }})</td>
+                            <td>{{ wp.service|capitalize }} · Niv. {{ wp.care_level|default(2)|int }}</td>
+                            <td><strong>Priorité {{ wp.urgency|int }}/10</strong></td>
+                            <td>{{ wp.origine or "Affectation" }} {% if wp.horodatage %}<span style="color:#64748b;">({{ wp.horodatage }})</span>{% endif %}</td>
+                            <td style="color:#92400e; max-width:380px;">{{ wp.motif_attente or "Capacité saturée." }}</td>
+                            <td>
+                                <div class="m7-row-actions">
+                                    <a class="m7-icon-btn" href="{{ url_for('m7.page_affectation_m7', choix='urgence', service=wp.service) }}" style="text-decoration:none;">Affecter →</a>
+                                    <form method="post" action="{{ url_for('m7.retirer_patient_attente_sauvegarde') }}" style="display:inline;">
+                                        <input type="hidden" name="patient_id" value="{{ wp.id }}">
+                                        <button type="submit" class="m7-icon-btn" style="color:#be123c; border-color:#fecdd3;">Retirer</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="m7-form-card">
+                <strong style="color:#047857;"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Aucun patient en liste d'attente actuellement (0)</strong>
+                <p style="font-size:0.84rem; color:#475569; margin-top:0.3rem;">
+                    Lorsqu'un patient saisi sur la page d'affectation ne peut pas être placé faute de lit disponible ou compatible, il est enregistré automatiquement ici avec son motif médical exact.
+                </p>
+            </div>
+            {% endif %}
+        </div>
+        </div>
+    </section>
+    </dialog>
+
+    <!-- CONTEXTUAL DETAIL DRAWER -->
+    <div class="m7-hospital-drawer-backdrop" id="m7-drawer-backdrop"></div>
+    <aside class="m7-hospital-drawer" id="m7-context-drawer" aria-labelledby="m7-drawer-title">
+        <div class="m7-drawer-header">
+            <div>
+                <div class="m7-drawer-kicker" id="m7-drawer-kicker">Inspection</div>
+                <h3 class="m7-drawer-title" id="m7-drawer-title">Détails</h3>
+            </div>
+            <button type="button" class="m7-drawer-close" id="m7-drawer-close" aria-label="Fermer le panneau"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="m7-drawer-body" id="m7-drawer-body"></div>
+    </aside>
+
+    <div class="m7-hospital-tooltip" id="m7-map-tooltip" role="tooltip"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script type="application/json" id="m7-saved-hospital-data">{{ saved_hospital_json | safe }}</script>
+<script>
+    window.M7_BOOT_DATA = {
+        savedHospital: JSON.parse(document.getElementById("m7-saved-hospital-data").textContent),
+        affectationUrl: "{{ url_for('m7.page_affectation_m7') }}"
+    };
+</script>
+<script src="{{ url_for('static', filename='js/hospital-map.js') }}"></script>
+<script>
+    (function () {
+        const editor = document.getElementById("m7-hospital-editor-modal");
+        const openEditor = document.getElementById("m7-open-hospital-editor");
+        const openImport = document.getElementById("m7-open-hospital-import");
+        const closeEditor = document.getElementById("m7-close-hospital-editor");
+
+        const panels = {
+            saisie: document.getElementById("builder-panel-saisie"),
+            import: document.getElementById("builder-panel-import"),
+            lits: document.getElementById("builder-panel-lits"),
+            blocs: document.getElementById("builder-panel-blocs"),
+            attente: document.getElementById("builder-panel-attente")
+        };
+
+        const activateBuilderTab = (target) => {
+            if (!panels[target]) return;
+            document.querySelectorAll("[data-builder-tab]").forEach((b) => {
+                b.classList.toggle("is-active", b.dataset.builderTab === target);
+            });
+            Object.entries(panels).forEach(([k, el]) => {
+                if (el) el.hidden = k !== target;
+            });
+        };
+
+        if (editor && closeEditor) {
+            if (openEditor) {
+                openEditor.addEventListener("click", () => {
+                    activateBuilderTab("saisie");
+                    editor.showModal();
+                });
+            }
+            if (openImport) {
+                openImport.addEventListener("click", () => {
+                    activateBuilderTab("import");
+                    editor.showModal();
+                });
+            }
+            closeEditor.addEventListener("click", () => editor.close());
+            editor.addEventListener("click", (e) => {
+                if (e.target === editor) editor.close();
+            });
+            if (editor.dataset.reopen === "true") {
+                activateBuilderTab(editor.dataset.initialTab || "saisie");
+                editor.showModal();
+            }
+        }
+
+        document.querySelectorAll("[data-builder-tab]").forEach((btn) => {
+            btn.addEventListener("click", () => activateBuilderTab(btn.dataset.builderTab));
+        });
+
+        // 4-Step Guided Wizard Logic (Step 1: Name -> Step 2: Blocks -> Step 3: Services per Block -> Step 4: Beds per Service <select>)
+        const wizForm = document.getElementById("m7-manual-hospital-form");
+        const wizError = document.getElementById("m7-wiz-error");
+        const blocsListEl = document.getElementById("m7-wiz-blocs-list");
+        const servicesContainerEl = document.getElementById("m7-wiz-services-container");
+        const bedsTbodyEl = document.getElementById("m7-wiz-beds-tbody");
+        const hiddenBlocsEl = document.getElementById("m7-wiz-hidden-blocs");
+        const palette = ["#0d9488", "#0284c7", "#7c3aed", "#dc2626", "#d97706", "#059669"];
+
+        let currentWizStep = 1;
+        // Preserve entered services per block index so going Précédent/Suivant never loses data
+        const servicesStateByBlocIdx = new Map();
+
+        const showWizError = (msg) => {
+            if (!wizError) return;
+            if (!msg) {
+                wizError.hidden = true;
+                wizError.textContent = "";
+            } else {
+                wizError.innerHTML = `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(msg)}`;
+                wizError.hidden = false;
+            }
+        };
+
+        const escapeHtml = (str) => String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+        const readBlocsFromStep2 = () => {
+            const rows = Array.from(blocsListEl?.querySelectorAll("[data-wiz-bloc-row]") || []);
+            return rows.map((row, idx) => ({
+                idx,
+                nom: (row.querySelector("[data-wiz-bloc-nom]")?.value || "").trim(),
+                couleur: row.querySelector("[data-wiz-bloc-color]")?.value || palette[idx % palette.length],
+                description: (row.querySelector("[data-wiz-bloc-desc]")?.value || "").trim()
+            }));
+        };
+
+        const snapshotStep3Services = () => {
+            if (!servicesContainerEl) return;
+            servicesContainerEl.querySelectorAll("[data-wiz-bloc-card]").forEach((card) => {
+                const idx = Number(card.dataset.wizBlocCard);
+                const vals = Array.from(card.querySelectorAll("[data-wiz-srv-input]"))
+                    .map((inp) => inp.value.trim())
+                    .filter(Boolean);
+                servicesStateByBlocIdx.set(idx, vals);
+            });
+        };
+
+        const renderStep3ServicesCards = () => {
+            if (!servicesContainerEl) return;
+            snapshotStep3Services();
+            const blocs = readBlocsFromStep2();
+            servicesContainerEl.innerHTML = blocs.map((b) => {
+                const savedSrvs = servicesStateByBlocIdx.get(b.idx) || [""];
+                const listToRender = savedSrvs.length ? savedSrvs : [""];
+                const rowsHtml = listToRender.map((srvVal) => `
+                    <div class="m7-wiz-srv-row" data-wiz-srv-row>
+                        <input type="text" data-wiz-srv-input list="hospital-services-list" value="${escapeHtml(srvVal)}" placeholder="Ex : Cardiologie">
+                        <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    </div>
+                `).join("");
+                return `
+                    <div class="m7-wiz-bloc-srv-card" data-wiz-bloc-card="${b.idx}" style="border-top-color:${escapeHtml(b.couleur)};">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                            <strong style="font-size:0.94rem; color:#0f172a;"><i class="fa-solid fa-building" aria-hidden="true"></i> ${escapeHtml(b.nom)}</strong>
+                            <button type="button" class="m7-icon-btn" data-wiz-add-srv="${b.idx}" style="font-size:0.74rem;">＋ Service</button>
+                        </div>
+                        ${b.description ? `<div style="font-size:0.78rem; color:#64748b;">${escapeHtml(b.description)}</div>` : ""}
+                        <div class="m7-wiz-srv-list">${rowsHtml}</div>
+                    </div>
+                `;
+            }).join("");
+        };
+
+        const getAvailableServiceOptions = () => {
+            snapshotStep3Services();
+            const blocs = readBlocsFromStep2();
+            const options = [];
+            blocs.forEach((b) => {
+                const srvs = servicesStateByBlocIdx.get(b.idx) || [];
+                srvs.forEach((s) => {
+                    const cleanSrv = s.trim();
+                    if (cleanSrv) {
+                        options.push({
+                            value: `${cleanSrv.toLowerCase()}||${b.nom}`,
+                            label: `${cleanSrv} (${b.nom})`,
+                            service: cleanSrv.toLowerCase(),
+                            blocNom: b.nom
+                        });
+                    }
+                });
+            });
+            return options;
+        };
+
+        const buildServiceSelectOptionsHtml = (selectedVal = "") => {
+            const opts = getAvailableServiceOptions();
+            return opts.map((o, idx) => {
+                const isSel = selectedVal ? o.value === selectedVal : idx === 0;
+                return `<option value="${escapeHtml(o.value)}" ${isSel ? "selected" : ""}>${escapeHtml(o.label)}</option>`;
+            }).join("");
+        };
+
+        const makeWizBedRowHtml = (selectedVal = "") => `
+            <tr data-wiz-bed-row>
+                <td>
+                    <select name="m_bed_service_bloc" data-wiz-bed-select required>
+                        ${buildServiceSelectOptionsHtml(selectedVal)}
+                    </select>
+                </td>
+                <td><input name="m_bed_room" value="" placeholder="Ex : 101"></td>
+                <td><input name="m_bed_id" value="" placeholder="Auto si vide"></td>
+                <td>
+                    <select name="m_bed_care">
+                        <option value="1">Niveau 1</option>
+                        <option value="2" selected>Niveau 2</option>
+                        <option value="3">Niveau 3</option>
+                    </select>
+                </td>
+                <td>
+                    <select name="m_bed_iso">
+                        <option value="false" selected>Non</option>
+                        <option value="true">Oui</option>
+                    </select>
+                </td>
+                <td><input name="m_bed_eq" value="" placeholder="Ex : monitor, oxygen"></td>
+                <td>
+                    <select name="m_bed_status">
+                        <option value="libre" selected>Disponible</option>
+                        <option value="occupe">Occupé</option>
+                        <option value="maintenance">Maintenance</option>
+                    </select>
+                </td>
+                <td><input type="number" name="m_bed_cost" min="0" step="any" value="" placeholder="10"></td>
+                <td><button type="button" class="m7-icon-btn" data-wiz-remove-bed title="Supprimer ce lit"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
+            </tr>
+        `;
+
+        const refreshStep4BedSelects = () => {
+            if (!bedsTbodyEl) return;
+            const existingRows = Array.from(bedsTbodyEl.querySelectorAll("[data-wiz-bed-row]"));
+            if (existingRows.length === 0) {
+                bedsTbodyEl.innerHTML = makeWizBedRowHtml();
+                return;
+            }
+            existingRows.forEach((row) => {
+                const sel = row.querySelector("[data-wiz-bed-select]");
+                if (!sel) return;
+                const prev = sel.value;
+                sel.innerHTML = buildServiceSelectOptionsHtml(prev);
+            });
+        };
+
+        const goToWizStep = (targetStep) => {
+            showWizError("");
+            // Validate forward transitions
+            if (targetStep > currentWizStep) {
+                if (currentWizStep === 1) {
+                    const hName = document.getElementById("wiz-hosp-name")?.value.trim() || "";
+                    if (!hName) {
+                        showWizError("Veuillez saisir le nom de l'hôpital pour passer à l'étape 2.");
+                        document.getElementById("wiz-hosp-name")?.focus();
+                        return;
+                    }
+                }
+                if (currentWizStep === 2) {
+                    const blocs = readBlocsFromStep2();
+                    if (blocs.length === 0 || blocs.some((b) => !b.nom)) {
+                        showWizError("Veuillez renseigner le nom de chaque bloc hospitalier avant de continuer.");
+                        return;
+                    }
+                    const lowerNames = blocs.map((b) => b.nom.toLowerCase());
+                    if (new Set(lowerNames).size !== lowerNames.length) {
+                        showWizError("Deux blocs ne peuvent pas porter exactement le même nom.");
+                        return;
+                    }
+                    renderStep3ServicesCards();
+                }
+                if (currentWizStep === 3) {
+                    snapshotStep3Services();
+                    const blocs = readBlocsFromStep2();
+                    for (const b of blocs) {
+                        const srvs = servicesStateByBlocIdx.get(b.idx) || [];
+                        if (srvs.length === 0) {
+                            showWizError(`Veuillez saisir au moins un service médical pour le bloc « ${b.nom} ».`);
+                            return;
+                        }
+                    }
+                    refreshStep4BedSelects();
+                }
+            } else if (currentWizStep === 3) {
+                snapshotStep3Services();
+            }
+
+            currentWizStep = targetStep;
+            [1, 2, 3, 4].forEach((stepNum) => {
+                const panel = document.getElementById(`m7-wiz-step-${stepNum}`);
+                if (panel) panel.hidden = stepNum !== currentWizStep;
+                const ind = document.querySelector(`[data-wiz-indicator="${stepNum}"]`);
+                if (ind) {
+                    ind.classList.toggle("is-active", stepNum === currentWizStep);
+                    ind.classList.toggle("is-done", stepNum < currentWizStep);
+                }
+            });
+        };
+
+        document.querySelectorAll("[data-wiz-next]").forEach((btn) => {
+            btn.addEventListener("click", () => goToWizStep(Number(btn.dataset.wizNext)));
+        });
+        document.querySelectorAll("[data-wiz-prev]").forEach((btn) => {
+            btn.addEventListener("click", () => goToWizStep(Number(btn.dataset.wizPrev)));
+        });
+
+        document.getElementById("m7-wiz-add-bloc")?.addEventListener("click", () => {
+            if (!blocsListEl) return;
+            const idx = blocsListEl.querySelectorAll("[data-wiz-bloc-row]").length;
+            const color = palette[idx % palette.length];
+            blocsListEl.insertAdjacentHTML("beforeend", `
+                <div class="m7-wiz-bloc-row" data-wiz-bloc-row>
+                    <div class="m7-fgroup" style="margin:0;">
+                        <label>Nom du bloc *</label>
+                        <input type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc B">
+                    </div>
+                    <div class="m7-fgroup" style="margin:0;">
+                        <label>Couleur</label>
+                        <input type="color" data-wiz-bloc-color value="${color}">
+                    </div>
+                    <div class="m7-fgroup" style="margin:0;">
+                        <label>Description</label>
+                        <input type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
+                    </div>
+                    <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </div>
+            `);
+        });
+
+        blocsListEl?.addEventListener("click", (e) => {
+            const rm = e.target.closest("[data-wiz-remove-bloc]");
+            if (!rm) return;
+            const rows = blocsListEl.querySelectorAll("[data-wiz-bloc-row]");
+            if (rows.length <= 1) return;
+            rm.closest("[data-wiz-bloc-row]")?.remove();
+        });
+
+        servicesContainerEl?.addEventListener("click", (e) => {
+            const addBtn = e.target.closest("[data-wiz-add-srv]");
+            if (addBtn) {
+                const card = addBtn.closest("[data-wiz-bloc-card]");
+                const list = card?.querySelector(".m7-wiz-srv-list");
+                if (list) {
+                    list.insertAdjacentHTML("beforeend", `
+                        <div class="m7-wiz-srv-row" data-wiz-srv-row>
+                            <input type="text" data-wiz-srv-input list="hospital-services-list" value="" placeholder="Autre service du bloc">
+                            <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        </div>
+                    `);
+                    list.lastElementChild?.querySelector("input")?.focus();
+                }
+                return;
+            }
+            const rmSrv = e.target.closest("[data-wiz-remove-srv]");
+            if (rmSrv) {
+                const list = rmSrv.closest(".m7-wiz-srv-list");
+                if (list && list.querySelectorAll("[data-wiz-srv-row]").length > 1) {
+                    rmSrv.closest("[data-wiz-srv-row]")?.remove();
+                }
+            }
+        });
+
+        document.getElementById("m7-wiz-add-bed")?.addEventListener("click", () => {
+            if (!bedsTbodyEl) return;
+            const lastSel = bedsTbodyEl.lastElementChild?.querySelector("[data-wiz-bed-select]")?.value || "";
+            bedsTbodyEl.insertAdjacentHTML("beforeend", makeWizBedRowHtml(lastSel));
+        });
+
+        bedsTbodyEl?.addEventListener("click", (e) => {
+            const rmBed = e.target.closest("[data-wiz-remove-bed]");
+            if (!rmBed) return;
+            if (bedsTbodyEl.querySelectorAll("[data-wiz-bed-row]").length <= 1) return;
+            rmBed.closest("[data-wiz-bed-row]")?.remove();
+        });
+
+        wizForm?.addEventListener("submit", (e) => {
+            if (currentWizStep < 4) {
+                e.preventDefault();
+                goToWizStep(currentWizStep + 1);
+                return;
+            }
+            snapshotStep3Services();
+            const blocs = readBlocsFromStep2();
+            const bedRows = bedsTbodyEl?.querySelectorAll("[data-wiz-bed-row]") || [];
+            if (bedRows.length === 0) {
+                e.preventDefault();
+                showWizError("Veuillez ajouter au moins un lit à l'étape 4.");
+                return;
+            }
+            if (hiddenBlocsEl) {
+                hiddenBlocsEl.innerHTML = blocs.map((b, i) => {
+                    const srvs = (servicesStateByBlocIdx.get(b.idx) || []).join(",");
+                    return `
+                        <input type="hidden" name="m_bloc_id" value="BLOC-${i + 1}">
+                        <input type="hidden" name="m_bloc_nom" value="${escapeHtml(b.nom)}">
+                        <input type="hidden" name="m_bloc_couleur" value="${escapeHtml(b.couleur)}">
+                        <input type="hidden" name="m_bloc_desc" value="${escapeHtml(b.description)}">
+                        <input type="hidden" name="m_bloc_services" value="${escapeHtml(srvs)}">
+                    `;
+                }).join("");
+            }
+        });
+
+        // Synchronize quick-add bed Service <select> from selected Block's existing services
+        const quickBlocSelect = document.getElementById("new-bed-bloc-select");
+        const quickServiceSelect = document.getElementById("new-bed-service-select");
+        const quickSubmitBtn = document.getElementById("new-bed-submit-btn");
+        const syncQuickBedServicesFromBloc = () => {
+            if (!quickBlocSelect || !quickServiceSelect) return;
+            const blocs = window.M7_BOOT_DATA?.savedHospital?.blocs || [];
+            const lits = window.M7_BOOT_DATA?.savedHospital?.lits || [];
+            const selectedBloc = blocs.find((b) => b.id === quickBlocSelect.value);
+            if (!selectedBloc) {
+                quickServiceSelect.innerHTML = `<option value="">Aucun service disponible</option>`;
+                quickServiceSelect.disabled = true;
+                if (quickSubmitBtn) quickSubmitBtn.disabled = true;
+                return;
+            }
+            const srvSet = new Set(
+                (selectedBloc.services || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+            );
+            lits.forEach((bed) => {
+                if (bed.bloc === selectedBloc.nom && bed.service) {
+                    srvSet.add(String(bed.service).trim().toLowerCase());
+                }
+            });
+            const services = Array.from(srvSet);
+            if (services.length === 0) {
+                quickServiceSelect.innerHTML = `<option value="">Aucun service rattaché à ce bloc</option>`;
+                quickServiceSelect.disabled = true;
+                if (quickSubmitBtn) quickSubmitBtn.disabled = true;
+                return;
+            }
+            quickServiceSelect.disabled = false;
+            if (quickSubmitBtn) quickSubmitBtn.disabled = false;
+            quickServiceSelect.innerHTML = services.map((srv) => {
+                const label = srv.charAt(0).toUpperCase() + srv.slice(1);
+                return `<option value="${escapeHtml(srv)}">${escapeHtml(label)}</option>`;
+            }).join("");
+        };
+        quickBlocSelect?.addEventListener("change", syncQuickBedServicesFromBloc);
+        syncQuickBedServicesFromBloc();
+
+        const eqInp = document.getElementById("new-bed-eq-input");
+        const syncEqChips = () => {
+            if (!eqInp) return;
+            const activeSet = new Set(eqInp.value.split(",").map((s) => s.trim()).filter(Boolean));
+            document.querySelectorAll("[data-addbed-eq]").forEach((c) => {
+                c.classList.toggle("is-active", activeSet.has(c.dataset.addbedEq));
+            });
+        };
+        if (eqInp) eqInp.addEventListener("input", syncEqChips);
+        document.querySelectorAll("[data-addbed-eq]").forEach((chip) => {
+            chip.addEventListener("click", () => {
+                if (!eqInp) return;
+                const eq = chip.dataset.addbedEq;
+                const list = eqInp.value.split(",").map((s) => s.trim()).filter(Boolean);
+                const idx = list.indexOf(eq);
+                if (idx === -1) list.push(eq); else list.splice(idx, 1);
+                eqInp.value = list.join(",");
+                syncEqChips();
+            });
+        });
+        syncEqChips();
+    })();
+</script>
+{% endblock %}

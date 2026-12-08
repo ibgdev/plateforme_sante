@@ -16,6 +16,7 @@ env/
 .env
 *.lic
 gurobi.log
+modules/m7_hopital_saved.json
 
 # IDE & Éditeurs
 .vscode/

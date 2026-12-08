@@ -17,6 +17,8 @@ NOMS_CSV_COMMUNS = (
     "hopitaux",
     "patients",
     "personnel",
+    "personnel_m5",
+    "personnel_m6",
     "operations",
     "medicaments",
     "fournisseurs",
@@ -36,5 +38,8 @@ def load_data(data_dir: Path = DATA_DIR) -> dict[str, Any]:
         chemin = repertoire / f"{nom}.csv"
         if chemin.exists():
             donnees[nom] = pd.read_csv(chemin, keep_default_na=False)
+
+    if "personnel" not in donnees and "personnel_m5" in donnees:
+        donnees["personnel"] = donnees["personnel_m5"]
 
     return donnees
