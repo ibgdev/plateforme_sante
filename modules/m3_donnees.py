@@ -49,10 +49,19 @@ def generer_donnees_demo(graine: int = 42, nb_patients: int = 25) -> dict:
             "hopitaux": pd.DataFrame(hopitaux), "patients": pd.DataFrame(patients)}
 
 
+CLES_REQUISES = ("communes", "sites_candidats", "hopitaux", "patients")
+
+
 def charger_donnees() -> dict:
-    """Jeu commun si disponible, sinon jeu de démonstration."""
+    """Jeu commun si complet et disponible, sinon jeu de démonstration."""
     try:
         from data.loader import load_data
-        return load_data()
+        donnees = load_data()
     except (NotImplementedError, FileNotFoundError, ImportError):
         return generer_donnees_demo()
+
+    if not isinstance(donnees, dict) or any(
+        cle not in donnees or len(donnees[cle]) == 0 for cle in CLES_REQUISES
+    ):
+        return generer_donnees_demo()
+    return donnees

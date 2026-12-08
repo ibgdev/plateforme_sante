@@ -94,3 +94,17 @@ def test_capacite_des_hopitaux_respectee():
         assert h["recus"] <= h["capacite"]
     assert len(sol["non_servis"]) == 5 - sum(h["recus"] for h in sol["hopitaux"])
     assert len(sol["non_servis"]) >= 3
+
+
+def test_charger_donnees_bascule_si_jeu_commun_incomplet(monkeypatch):
+    """Si `data.loader.load_data()` renvoie un dictionnaire partiel, M3 bascule sur la démo."""
+    import sys
+    import types
+    from modules.m3_donnees import CLES_REQUISES, charger_donnees
+
+    faux_loader = types.ModuleType("data.loader")
+    faux_loader.load_data = lambda: {"hopitaux": [{"id": "H1"}]}
+    monkeypatch.setitem(sys.modules, "data.loader", faux_loader)
+
+    donnees = charger_donnees()
+    assert all(cle in donnees and len(donnees[cle]) > 0 for cle in CLES_REQUISES)
