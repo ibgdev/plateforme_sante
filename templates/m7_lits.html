@@ -1,22 +1,157 @@
 {% extends "base.html" %}
 
-{% block title %}M7 — Affectation des patients aux lits{% endblock %}
+{% block title %}Tableau de Bord Hospitalier — Capacité & Vigilance{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hospital-map.css') }}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<style>
+    .m7-hero-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+    .m7-vigilance-banner {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 1.15rem 1.25rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        margin-bottom: 1.15rem;
+    }
+    .m7-vigilance-banner h2 {
+        font-size: 1rem;
+        font-weight: 750;
+        color: #0f172a;
+        margin: 0 0 0.65rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .m7-vigilance-banner .m7-alert-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 0.65rem;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<h1>M7 — Affectation des patients aux lits</h1>
+<div class="m7-cc-shell" id="m7-command-center">
 
-<section class="module-zone">
-    <h2>1. Entrées</h2>
-    <p>TODO (Responsable M7) : arrivée d'un patient, lits indisponibles, coûts et compatibilités.</p>
-</section>
+    <!-- TITRE PLEINE LARGEUR SOUS LA NAVBAR AVEC BOUTON "VISUALISER L'HÔPITAL" -->
+    <header class="m7-page-hero">
+        <div class="m7-page-hero-inner">
+            <div>
+                <h1>Gestion et Affectation Dynamique des Lits Hospitaliers</h1>
+                <p>{{ saved_hospital.nom_etablissement or "Aucun établissement configuré" }}{% if saved_hospital.derniere_mise_a_jour %} · Dernière mise à jour ({{ saved_hospital.derniere_mise_a_jour }}){% endif %}</p>
+            </div>
+            <div class="m7-hero-actions">
+                <a href="{{ url_for('m7.page_calendrier_hopital_m7') }}" class="m7-btn m7-btn-outline" style="padding:0.58rem 1.05rem;">
+                    <i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Calendrier Hôpital
+                </a>
+                <a href="{{ url_for('m7.page_affectation_programmee_m7') }}" class="m7-btn m7-btn-outline" style="padding:0.58rem 1.05rem;">
+                    <i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Affectation Programmée
+                </a>
+                <a href="{{ url_for('m7.page_patients_m7') }}" class="m7-btn m7-btn-outline" style="padding:0.58rem 1.05rem;">
+                    <i class="fa-solid fa-users" aria-hidden="true"></i> Liste des Patients
+                </a>
+                <a href="{{ url_for('m7.page_hopital_plan_m7') }}" class="m7-btn m7-btn-navy" style="padding:0.58rem 1.1rem;">
+                    <i class="fa-solid fa-hospital" aria-hidden="true"></i> Visualiser l'Hôpital
+                </a>
+                <a href="{{ url_for('m7.page_affectation_m7') }}" class="m7-btn m7-btn-primary" style="padding:0.58rem 1.1rem;">
+                    Affectation des Patients →
+                </a>
+            </div>
+        </div>
+    </header>
 
-<section class="module-zone">
-    <h2>2. Résolution</h2>
-    <p>TODO (Responsable M7) : bouton Résoudre appelant <code>modules.m7_lits.solve</code>.</p>
-</section>
+    <!-- 1. INDICATEURS CLÉS DE PERFORMANCE (KPIs) -->
+    <section class="m7-kpi-strip" aria-label="Indicateurs clés de l'hôpital">
+        <div class="m7-kpi-tile tone-slate">
+            <span class="m7-kpi-label">Total Lits</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-total-beds">{{ saved_summary.total }}</strong></div>
+            <span class="m7-kpi-foot">{{ saved_summary.blocs|length }} blocs hospitaliers</span>
+        </div>
+        <div class="m7-kpi-tile tone-blue">
+            <span class="m7-kpi-label">Lits Occupés</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-occupied-beds">{{ saved_summary.occupes }}</strong></div>
+            <span class="m7-kpi-foot">Séjours actifs</span>
+        </div>
+        <div class="m7-kpi-tile tone-emerald">
+            <span class="m7-kpi-label">Lits Disponibles</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-available-beds">{{ saved_summary.libres }}</strong></div>
+            <span class="m7-kpi-foot">Prêts à l'admission</span>
+        </div>
+        <div class="m7-kpi-tile tone-amber">
+            <span class="m7-kpi-label">Maintenance</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-unavailable-beds">{{ saved_summary.fermes }}</strong></div>
+            <span class="m7-kpi-foot">Indisponibles</span>
+        </div>
+        <div class="m7-kpi-tile tone-teal">
+            <span class="m7-kpi-label">Hospitalisés</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-hospitalized-patients">{{ saved_summary.occupes }}</strong></div>
+            <span class="m7-kpi-foot">Patients pris en charge</span>
+        </div>
+        <div class="m7-kpi-tile tone-rose">
+            <span class="m7-kpi-label">En Attente</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-waiting-patients">{{ saved_hospital.patients_attente_urgences|length }}</strong></div>
+            <span class="m7-kpi-foot">File d'admission</span>
+        </div>
+        <div class="m7-kpi-tile tone-teal">
+            <span class="m7-kpi-label">Occupation</span>
+            <div class="m7-kpi-value-row"><strong class="m7-kpi-number" id="kpi-occupancy-rate">{{ saved_summary.taux_global_pct }}%</strong></div>
+            <span class="m7-kpi-foot">Capacité exploitée</span>
+        </div>
+    </section>
 
-<section class="module-zone">
-    <h2>3. Résultats</h2>
-    <p>TODO (Responsable M7) : tableau patient-lit, coût total, liste d'attente, taux d'occupation par service.</p>
-</section>
+    <!-- 2. ÉTAT DE VIGILANCE & ALERTES -->
+    <section class="m7-vigilance-banner" id="m7-alerts-module" aria-label="État de vigilance et alertes">
+        <h2>
+            <span><i class="fa-solid fa-triangle-exclamation" style="color:#eab308; margin-right:0.3rem;" aria-hidden="true"></i> État de vigilance & Alertes</span>
+            <a href="{{ url_for('m7.page_hopital_plan_m7') }}" style="font-size:0.8rem; font-weight:650; color:#0d9488; text-decoration:none;">
+                Inspecter les chambres et lits sur le plan →
+            </a>
+        </h2>
+        <div class="m7-alert-list" id="m7-urgent-alerts-list"></div>
+    </section>
+
+    <!-- 3. OCCUPATION PAR SERVICE MÉDICAL & COMPARATIF DES SERVICES ET CAPACITÉS -->
+    <div class="m7-analytics-row" style="margin-top:0;">
+        <section class="m7-card-clean">
+            <h2>Occupation par Service Médical</h2>
+            <p style="font-size:0.82rem; color:#64748b;">Cliquez sur un service pour l'ouvrir directement sur le plan interactif de l'hôpital.</p>
+            <div class="m7-dept-bar-list" id="m7-dept-occupancy-bars"></div>
+        </section>
+
+        <section class="m7-card-clean">
+            <h2>Comparatif des Services & Capacités</h2>
+            <p style="font-size:0.82rem; color:#64748b;">Vue synthétique des lits totaux, occupés, disponibles et équipements par service.</p>
+            <div style="overflow-x:auto;">
+                <table class="m7-comp-table">
+                    <thead>
+                        <tr><th>Service</th><th>Total</th><th>Occupés</th><th>Libres</th><th>Attente</th><th>Ressources</th><th>Taux</th></tr>
+                    </thead>
+                    <tbody id="m7-dept-comparison-tbody"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script type="application/json" id="m7-saved-hospital-data">{{ saved_hospital_json | safe }}</script>
+<script>
+    window.M7_BOOT_DATA = {
+        savedHospital: JSON.parse(document.getElementById("m7-saved-hospital-data").textContent),
+        affectationUrl: "{{ url_for('m7.page_affectation_m7') }}",
+        hopitalPlanUrl: "{{ url_for('m7.page_hopital_plan_m7') }}"
+    };
+</script>
+<script src="{{ url_for('static', filename='js/hospital-map.js') }}"></script>
 {% endblock %}
