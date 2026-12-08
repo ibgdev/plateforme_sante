@@ -94,6 +94,52 @@
     line-height: 1.45;
 }
 
+.m3-edit-patients-btn {
+    width: 100%;
+    min-height: 38px;
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    font-size: .82rem;
+}
+
+.m3-patient-editor[hidden] { display: none !important; }
+
+.m3-patient-editor {
+    margin-top: 18px;
+    padding: 16px 18px;
+    background: #f7fafb;
+    border: 1px solid var(--m3-line);
+    border-radius: 12px;
+}
+
+.m3-patient-editor h3 { margin-top: 0; }
+
+.m3-patient-editor-table {
+    max-height: 320px;
+    overflow: auto;
+    border-radius: 10px;
+}
+
+.m3-patient-editor .m3-table { margin-bottom: 0; }
+
+.m3-patient-editor .m3-table select {
+    width: 100%;
+    min-width: 210px;
+    min-height: 38px;
+    padding: 7px 9px;
+    color: var(--m3-ink);
+    background: #fff;
+    border: 1px solid #cad8e0;
+    border-radius: 8px;
+    font: inherit;
+}
+
+.m3-patient-editor .m3-table select:focus {
+    outline: 0;
+    border-color: var(--m3-brand);
+    box-shadow: 0 0 0 3px rgba(8, 126, 139, .14);
+}
+
 .m3-bases {
     display: flex;
     min-height: 43px;

@@ -54,6 +54,40 @@ def _entier(valeur, defaut, mini, maxi):
     return max(mini, min(maxi, v))
 
 
+def _id_patient(valeur):
+    try:
+        return str(int(float(valeur)))
+    except (TypeError, ValueError):
+        return str(valeur)
+
+
+def _patients_editeur(data, choix_form=None):
+    """Prépare les valeurs d'urgence affichées, sans modifier les données sources."""
+    choix_form = choix_form or {}
+    communes = {_id_patient(c["id"]): c["nom"] for c in _df(data, "communes").to_dict("records")}
+    patients = _df(data, "patients")
+    lignes = []
+    for index, patient in enumerate(patients.to_dict("records"), start=1):
+        pid = _id_patient(patient["id"])
+        gravite = _urg(patient.get("urgence"))
+        lignes.append({"index": index, "id": pid,
+                       "commune": communes.get(_id_patient(patient.get("commune")), str(patient.get("commune", "—"))),
+                       "urgence": gravite, "libelle": LIBELLES_URG[gravite],
+                       "choix": choix_form.get(f"urgence_patient_{pid}", "auto")})
+    return lignes
+
+
+def _appliquer_urgences_personnalisees(data, choix_form, nb_patients):
+    """Applique les choix explicites à une copie du jeu M3; « auto » garde la valeur générée."""
+    patients = _df(data, "patients").copy(deep=True)
+    for index, patient in patients.head(nb_patients).iterrows():
+        pid = _id_patient(patient["id"])
+        choix = choix_form.get(f"urgence_patient_{pid}", "auto")
+        if choix in ("1", "2", "3"):
+            patients.loc[index, "urgence"] = int(choix)
+    return {**data, "patients": patients}
+
+
 def _lire_formulaire(form):
     return {
         "par_base": _entier(form.get("par_base"), 1, 1, 3),
@@ -516,10 +550,14 @@ def page_m3():
     contexte = {"form": form, "bases": bases, "communes_liste": communes_liste, "urgence": None, "resultat": None, "solution": None, "erreur": None,
                 "kpis": None, "lignes": [], "cibles": [], "carte_html": "", "gantt_html": "",
                 "comparaison": None, "gain": None, "benchmark_html": _graphique_benchmark(), "sensibilite_html": "",
-                "max_patients_exact": MAX_PATIENTS_EXACT}
+                "max_patients_exact": MAX_PATIENTS_EXACT, "patients_editeur": _patients_editeur(data),
+                "patient_editeur_ouvert": False}
 
     if request.method == "POST":
         form.update(_lire_formulaire(request.form))
+        contexte["patient_editeur_ouvert"] = request.form.get("patient_editeur_ouvert") == "1"
+        contexte["patients_editeur"] = _patients_editeur(data, request.form)
+        data = _appliquer_urgences_personnalisees(data, request.form, form["nb_patients"])
         action = request.form.get("action", "resoudre")
         try:
             if action == "urgence":

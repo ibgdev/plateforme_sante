@@ -30,6 +30,10 @@
             <div class="m3-field">
                 <label for="nb_patients">Nombre de patients à transporter</label>
                 <input type="number" id="nb_patients" name="nb_patients" min="1" max="40" value="{{ form.nb_patients }}">
+                <button type="button" id="m3-toggle-patients" class="m3-btn secondaire m3-edit-patients-btn"
+                        aria-expanded="{{ 'true' if patient_editeur_ouvert else 'false' }}" aria-controls="m3-patient-editor">
+                    {% if patient_editeur_ouvert %}Masquer la personnalisation{% else %}Personnaliser les urgences{% endif %}
+                </button>
             </div>
             <div class="m3-field">
                 <label>Bases d'ambulances utilisées</label>
@@ -63,6 +67,29 @@
             {% for cle, lib, defaut in [('cible_critique','Délai cible critique (min)',30),('cible_urgent','Délai cible urgent (min)',60),('cible_normal','Délai cible normal (min)',120),('penalite_critique','Pénalité retard critique/min',50),('penalite_urgent','Pénalité retard urgent/min',10),('penalite_normal','Pénalité retard normal/min',2)] %}
             <div class="m3-field"><label for="{{ cle }}">{{ lib }}</label><input type="number" id="{{ cle }}" name="{{ cle }}" min="1" value="{{ form.get(cle, defaut) }}"></div>
             {% endfor %}
+        </div>
+        <input type="hidden" id="patient_editeur_ouvert" name="patient_editeur_ouvert" value="{{ '1' if patient_editeur_ouvert else '0' }}">
+        <div id="m3-patient-editor" class="m3-patient-editor" {% if not patient_editeur_ouvert %}hidden{% endif %}>
+            <h3>Personnaliser la gravité des patients</h3>
+            <p class="m3-hint">« Auto » conserve la gravité générée. Les choix personnalisés s’appliquent à cette résolution seulement.</p>
+            <div class="m3-patient-editor-table">
+                <table class="m3-table">
+                    <thead><tr><th>Patient</th><th>Commune</th><th>Gravité</th></tr></thead>
+                    <tbody>
+                    {% for p in patients_editeur %}
+                    <tr data-patient-index="{{ p.index }}">
+                        <td>#{{ p.id }}</td><td>{{ p.commune }}</td>
+                        <td><select name="urgence_patient_{{ p.id }}" aria-label="Gravité du patient {{ p.id }}">
+                            <option value="auto" {% if p.choix == 'auto' %}selected{% endif %}>Auto — {{ p.libelle }}</option>
+                            <option value="1" {% if p.choix == '1' %}selected{% endif %}>Critique</option>
+                            <option value="2" {% if p.choix == '2' %}selected{% endif %}>Urgent</option>
+                            <option value="3" {% if p.choix == '3' %}selected{% endif %}>Normal</option>
+                        </select></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </section>
 
@@ -342,5 +369,24 @@ document.querySelectorAll('section.module-zone h2').forEach(function(h){
 });
 var cible=ouvrirResultats?document.getElementById('m3-resultats-panel'):(ouvrirAnalyse?document.getElementById('m3-analyse-panel'):null);
 if(cible){setTimeout(function(){cible.scrollIntoView({behavior:'smooth',block:'start'});},250);}
+var boutonPatients=document.getElementById('m3-toggle-patients');
+var panneauPatients=document.getElementById('m3-patient-editor');
+var etatEditeur=document.getElementById('patient_editeur_ouvert');
+var nombrePatients=document.getElementById('nb_patients');
+function actualiserLignesPatients(){
+  var limite=parseInt(nombrePatients.value,10)||1;
+  panneauPatients.querySelectorAll('[data-patient-index]').forEach(function(ligne){
+    ligne.hidden=parseInt(ligne.getAttribute('data-patient-index'),10)>limite;
+  });
+}
+boutonPatients.addEventListener('click',function(){
+  panneauPatients.hidden=!panneauPatients.hidden;
+  boutonPatients.setAttribute('aria-expanded',String(!panneauPatients.hidden));
+  etatEditeur.value=panneauPatients.hidden?'0':'1';
+  boutonPatients.textContent=panneauPatients.hidden?'Personnaliser les urgences':'Masquer la personnalisation';
+  actualiserLignesPatients();
+});
+nombrePatients.addEventListener('input',actualiserLignesPatients);
+actualiserLignesPatients();
 </script>
 {% endblock %}

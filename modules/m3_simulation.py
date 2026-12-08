@@ -31,7 +31,9 @@ def construire_trajets(solution, couleurs, extras=None):
         for a in r["arrets"]:
             e = etats.get(r["ambulance"])
             if fige_prec and not a.get("fige") and e is not None and e["libre"] > depart_prec:
-                pts.append([float(e["libre"]), float(e["y"]), float(e["x"]), "attente", ""])
+                mode_position = ("retour" if abs(e["x"] - hop_prec[1]) > 1e-9
+                                 or abs(e["y"] - hop_prec[0]) > 1e-9 else "attente")
+                pts.append([float(e["libre"]), float(e["y"]), float(e["x"]), mode_position, ""])
                 hop_prec = (float(e["y"]), float(e["x"]))
                 depart_prec = max(depart_prec, float(e["libre"]))
             if not a.get("fige") and float(a.get("appel", 0)) > depart_prec:
