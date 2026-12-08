@@ -149,10 +149,18 @@ def test_m2_route_r_negatif():
 
 
 def test_m2_route_k_trop_grand():
-    """K = 20 avec 8 bases : la page s'affiche avec un avertissement (pas d'erreur)."""
+    """K = 20 avec 8 bases : refusé, car une ambulance par base (K ≤ bases disponibles)."""
     page = envoyer(formulaire_demo(nb_ambulances="20"))
-    assert "K = 20 mais seulement 8 bases disponibles" in page
-    assert 'class="m2-erreur"' not in page
+    assert "K = 20 est trop grand : il n&#39;y a que 8 bases disponibles" in page
+    assert "Population couverte" not in page
+
+
+def test_m2_route_k_trop_grand_avec_panne():
+    """8 bases dont 1 en panne : la limite devient 7 (K = 8 refusé, K = 7 accepté)."""
+    panne = ["1"] + ["0"] * 7
+    page = envoyer(formulaire_demo(nb_ambulances="8", base_panne=panne))
+    assert "il n&#39;y a que 7 bases disponibles" in page
+    page = envoyer(formulaire_demo(nb_ambulances="7", base_panne=panne))
     assert "Population couverte" in page
 
 

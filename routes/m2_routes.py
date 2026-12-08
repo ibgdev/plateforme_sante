@@ -175,7 +175,7 @@ def page_m2():
     vitesse = 60     # km/h
     scenario = "normal"
     communes, bases = donnees_demo()
-    erreur = avertissement = None
+    erreur = None
     resultat = resultat_glouton = reference = carte_html = None
     courbe, details = [], {}
     population_normale = demande_scenario = 0
@@ -228,14 +228,14 @@ def page_m2():
             params = {"nb_ambulances": K, "rayon_minutes": R, "vitesse": vitesse_km_min,
                       "bases_en_panne": bases_en_panne, "hausse_demande": hausse_demande}
 
-            # 5. K plus grand que le nombre de bases disponibles : on prévient sans bloquer
+            # 5. Contrainte : une ambulance par base, donc K ne peut pas dépasser les bases disponibles
             nb_dispo = len(bases_num) - len(bases_en_panne)
             if nb_dispo == 0:
-                avertissement = f"K = {K} mais aucune base n'est disponible (toutes en panne) : aucune ambulance ne sera placée."
-            elif K > nb_dispo:
+                raise ValueError("Aucune base n'est disponible : toutes les bases sont en panne.")
+            if K > nb_dispo:
                 s = pluriel(nb_dispo)
-                avertissement = (f"K = {K} mais seulement {nb_dispo} base{s} disponible{s} : "
-                                 f"au plus {nb_dispo} ambulance{s} {'seront placées' if s else 'sera placée'}.")
+                raise ValueError(f"K = {K} est trop grand : il n'y a que {nb_dispo} base{s} disponible{s} "
+                                 f"(une ambulance par base). Choisissez K entre 1 et {nb_dispo}.")
 
             # 6. Résoudre avec les deux méthodes
             resultat = solve(data, params)
@@ -262,7 +262,7 @@ def page_m2():
     return render_template(
         "m2_ambulances.html",
         K=K, R=R, vitesse=vitesse, scenario=scenario, scenarios=SCENARIOS,
-        communes=communes, bases=bases, erreur=erreur, avertissement=avertissement,
+        communes=communes, bases=bases, erreur=erreur,
         resultat=resultat, resultat_glouton=resultat_glouton,
         reference=reference, carte_html=carte_html, courbe=courbe, details=details,
         population_normale=population_normale, demande_scenario=demande_scenario,
