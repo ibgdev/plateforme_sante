@@ -37,6 +37,59 @@ PALETTE_CHIRURGIENS = (
 MODES_COLORATION = ("priorite", "chirurgien", "planning_chirurgiens")
 
 
+def _pluriel_salles(nb_salles: int) -> str:
+    """Retourne `1 salle` ou `N salles` avec accord correct en français."""
+    return f"{nb_salles} salle" if int(nb_salles) == 1 else f"{nb_salles} salles"
+
+
+def _lire_entier_champ(
+    formulaire,
+    cle: str,
+    libelle: str,
+    defaut: int,
+    mini: int,
+    maxi: int,
+) -> int:
+    """Lit et valide un champ entier du formulaire avec un message métier clair en français."""
+    brut = formulaire.get(cle)
+    if brut is None:
+        return defaut
+    texte = str(brut).strip()
+    if not texte:
+        raise ValueError(f"{libelle} : valeur entière requise (entre {mini} et {maxi}).")
+    try:
+        valeur = int(texte)
+    except ValueError as exc:
+        raise ValueError(f"{libelle} invalide (« {texte} ») : veuillez saisir un nombre entier entre {mini} et {maxi}.") from exc
+    if valeur < mini or valeur > maxi:
+        raise ValueError(f"{libelle} hors limites ({valeur}) : valeur attendue entre {mini} et {maxi}.")
+    return valeur
+
+
+def _lire_flottant_champ(
+    formulaire,
+    cle: str,
+    libelle: str,
+    defaut: float,
+    mini: float,
+    maxi: float,
+) -> float:
+    """Lit et valide un champ numérique flottant du formulaire avec message métier français."""
+    brut = formulaire.get(cle)
+    if brut is None:
+        return defaut
+    texte = str(brut).strip().replace(",", ".")
+    if not texte:
+        raise ValueError(f"{libelle} : valeur numérique requise (entre {mini} et {maxi}).")
+    try:
+        valeur = float(texte)
+    except ValueError as exc:
+        raise ValueError(f"{libelle} invalide (« {texte} ») : veuillez saisir un nombre entre {mini} et {maxi}.") from exc
+    if valeur < mini or valeur > maxi:
+        raise ValueError(f"{libelle} hors limites ({valeur}) : valeur attendue entre {mini} et {maxi}.")
+    return valeur
+
+
 def _minutes_depuis_hhmm(valeur: str) -> int | None:
     """Convertit une heure `HH:MM` en minutes depuis minuit, ou `None` si invalide."""
     texte = _normaliser_heure_hhmm(valeur)
@@ -62,6 +115,21 @@ def _calculer_contexte_kpis(resultat: dict[str, Any] | None, parametres: dict[st
     mode = parametres.get("mode_objectif", "makespan")
 
     # 1. Statut
+    nb_salles_ctx = int(parametres.get("nb_salles", 4))
+    methodes = solution.get("comparaison", {}).get("methodes", [])
+    heur = next((m for m in methodes if "Heuristique" in m.get("nom", "")), None)
+    cpsat = next((m for m in methodes if "CP-SAT" in m.get("nom", "")), None)
+
+    if statut == "infaisable":
+        return {
+            "statut": "Aucune solution dans les contraintes actuelles",
+            "objectif": "Non défini (problème infaisable)",
+            "fin_journee": f"Fermeture prévue à {heure_fin:02d}:00",
+            "occupation": f"Sur {_pluriel_salles(nb_salles_ctx)}",
+            "heures_sup": f"Plafond configuré : {max_sup} h / salle",
+            "temps": f"CP-SAT : {cpsat['temps']} s" if cpsat else "Détection rapide Gurobi",
+        }
+
     if statut == "optimal":
         ctx_statut = "Optimum prouvé par Gurobi"
     elif statut == "faisable":
@@ -70,10 +138,6 @@ def _calculer_contexte_kpis(resultat: dict[str, Any] | None, parametres: dict[st
         ctx_statut = "Essayez une piste de correction ci-dessous"
 
     # 2. Objectif (comparaison heuristique si disponible)
-    methodes = solution.get("comparaison", {}).get("methodes", [])
-    heur = next((m for m in methodes if "Heuristique" in m.get("nom", "")), None)
-    cpsat = next((m for m in methodes if "CP-SAT" in m.get("nom", "")), None)
-
     if heur and heur.get("ecart_pct") is not None:
         ecart = float(heur["ecart_pct"])
         if ecart > 0:
@@ -106,7 +170,7 @@ def _calculer_contexte_kpis(resultat: dict[str, Any] | None, parametres: dict[st
     if eq:
         ctx_occ = f"Salles : {eq['min_pct']} % à {eq['max_pct']} % (σ = {eq['ecart_type_pct']} %)"
     else:
-        ctx_occ = f"Sur {parametres.get('nb_salles', 4)} salle(s)"
+        ctx_occ = f"Sur {_pluriel_salles(nb_salles_ctx)}"
 
     # 5. Heures supplémentaires
     h_sup = float(solution.get("heures_sup", 0.0))
@@ -716,7 +780,7 @@ def telecharger_exemple_csv() -> Response:
 
     return Response(
         tampon.getvalue(),
-        mimetype="text/csv; charset=utf-8",
+        mimetype="text/csv",
         headers={"Content-Disposition": 'attachment; filename="operations_exemple.csv"'},
     )
 
@@ -753,7 +817,7 @@ def exporter_planning_csv() -> Response:
     # BOM UTF-8 pour une ouverture directe sans problème d'accents dans Excel
     return Response(
         "\ufeff" + tampon.getvalue(),
-        mimetype="text/csv; charset=utf-8",
+        mimetype="text/csv",
         headers={"Content-Disposition": 'attachment; filename="planning_blocs_m5.csv"'},
     )
 
@@ -770,7 +834,7 @@ def exporter_solution_json() -> Response:
     contenu = json.dumps(donnees, ensure_ascii=False, indent=2)
     return Response(
         contenu,
-        mimetype="application/json; charset=utf-8",
+        mimetype="application/json",
         headers={"Content-Disposition": 'attachment; filename="solution_blocs_m5.json"'},
     )
 
@@ -788,6 +852,7 @@ def page_m5():
     resultat = None
     graph_html = None
     comp_graph_html = None
+    gantt_data_json = ""
     planning_json = ""
     resultat_json = ""
     erreur = None
@@ -818,6 +883,7 @@ def page_m5():
                 resultat=None,
                 graph_html=None,
                 comp_graph_html=None,
+                gantt_data_json="",
                 planning_json="",
                 resultat_json="",
                 parametres_json="",
@@ -843,7 +909,7 @@ def page_m5():
                     ]
 
                 urg_heure = _normaliser_heure_hhmm(request.form.get("urgence_heure", "10:00"))
-                urg_duree = int(request.form.get("urgence_duree", "60"))
+                urg_duree = _lire_entier_champ(request.form, "urgence_duree", "Durée de l'urgence (min)", 60, 15, 240)
                 urg_chir = request.form.get("urgence_chirurgien", "").strip()
                 urgence_form = {"heure": urg_heure, "duree": urg_duree, "chirurgien": urg_chir}
 
@@ -876,6 +942,21 @@ def page_m5():
                         indisponibilites=indisponibilites,
                         heure_arrivee_urgence_min=impact["heure_arrivee_min"],
                     )
+                    gantt_data_json = json.dumps(
+                        {
+                            "planning": planning,
+                            "parametres": {
+                                "nb_salles": parametres["nb_salles"],
+                                "heure_debut": parametres["heure_debut"],
+                                "heure_fin": parametres["heure_fin"],
+                                "max_heures_sup": parametres["max_heures_sup"],
+                                "coloration_gantt": parametres["coloration_gantt"],
+                            },
+                            "indisponibilites": indisponibilites,
+                            "heure_arrivee_urgence_min": impact["heure_arrivee_min"],
+                        },
+                        ensure_ascii=False,
+                    )
                     planning_json = json.dumps(planning, ensure_ascii=False)
                     resultat_json = json.dumps(resultat, ensure_ascii=False)
                     info = (
@@ -905,18 +986,29 @@ def page_m5():
             info = "Scénario saturé chargé : 2 salles pour 12 opérations (jusqu'à 3 h d'heures sup)."
         else:
             try:
-                parametres["nb_salles"] = int(request.form.get("nb_salles", parametres["nb_salles"]))
-                parametres["heure_debut"] = int(request.form.get("heure_debut", parametres["heure_debut"]))
-                parametres["heure_fin"] = int(request.form.get("heure_fin", parametres["heure_fin"]))
-                parametres["duree_creneau"] = int(
-                    request.form.get("duree_creneau", parametres["duree_creneau"])
+                parametres["nb_salles"] = _lire_entier_champ(
+                    request.form, "nb_salles", "Nombre de salles", parametres["nb_salles"], 1, 20
                 )
-                parametres["max_heures_sup"] = float(
-                    request.form.get("max_heures_sup", parametres["max_heures_sup"])
+                parametres["heure_debut"] = _lire_entier_champ(
+                    request.form, "heure_debut", "Heure d'ouverture (h)", parametres["heure_debut"], 0, 23
+                )
+                parametres["heure_fin"] = _lire_entier_champ(
+                    request.form, "heure_fin", "Heure de fermeture (h)", parametres["heure_fin"], 1, 24
+                )
+                if parametres["heure_fin"] <= parametres["heure_debut"]:
+                    raise ValueError(
+                        f"L'heure de fermeture ({parametres['heure_fin']}h) doit être strictement supérieure "
+                        f"à l'heure d'ouverture ({parametres['heure_debut']}h)."
+                    )
+                parametres["duree_creneau"] = _lire_entier_champ(
+                    request.form, "duree_creneau", "Durée d'un créneau (min)", parametres["duree_creneau"], 10, 120
+                )
+                parametres["max_heures_sup"] = _lire_flottant_champ(
+                    request.form, "max_heures_sup", "Heures sup max / salle (h)", parametres["max_heures_sup"], 0.0, 6.0
                 )
                 mode_choisi = request.form.get("mode_objectif", parametres["mode_objectif"]).strip().lower()
                 if mode_choisi not in MODES_OBJECTIF:
-                    raise ValueError(f"Mode d'objectif invalide : {mode_choisi}.")
+                    raise ValueError(f"Mode d'objectif invalide : « {mode_choisi} ».")
                 parametres["mode_objectif"] = mode_choisi
 
                 col_choisie = (
@@ -926,13 +1018,22 @@ def page_m5():
                     parametres["coloration_gantt"] = col_choisie
 
                 fichier_csv = request.files.get("fichier_csv")
+                ops_soumises = request.form.getlist("op_id[]")
                 if fichier_csv and fichier_csv.filename:
                     operations = _parser_csv_operations(fichier_csv)
                     info = f"{len(operations)} opérations importées depuis « {fichier_csv.filename} »."
-                elif request.form.getlist("op_id[]"):
+                elif ops_soumises:
                     operations = _lire_operations_formulaire(request.form)
+                elif request.form.get("operations_presentes") == "1":
+                    raise ValueError("Ajoutez au moins une opération avant de lancer la résolution.")
 
-                if request.form.get("indisponibilites_presentes") == "1":
+                indispos_soumises = (
+                    request.form.get("indisponibilites_presentes") == "1"
+                    or bool(request.form.getlist("indisp_chirurgien[]"))
+                    or bool(request.form.getlist("indisp_debut[]"))
+                    or bool(request.form.getlist("indisp_fin[]"))
+                )
+                if indispos_soumises:
                     indisponibilites = _lire_indisponibilites_formulaire(request.form)
 
                 if request.form.getlist("chirurgiens_actifs[]"):
@@ -943,7 +1044,7 @@ def page_m5():
                 # Actions de correction rapide proposées en cas de résultat infaisable
                 if action == "corriger_plus_salle":
                     parametres["nb_salles"] = min(20, parametres["nb_salles"] + 1)
-                    info = f"Correction rapide appliquée : passage à {parametres['nb_salles']} salles."
+                    info = f"Correction rapide appliquée : passage à {_pluriel_salles(parametres['nb_salles'])}."
                 elif action == "corriger_plus_sup":
                     parametres["max_heures_sup"] = min(6.0, round(parametres["max_heures_sup"] + 1.0, 1))
                     info = (
@@ -971,6 +1072,21 @@ def page_m5():
             planning = resultat["solution"].get("planning", [])
             if planning:
                 graph_html = _construire_gantt_plotly(planning, parametres, indisponibilites=indisponibilites)
+                gantt_data_json = json.dumps(
+                    {
+                        "planning": planning,
+                        "parametres": {
+                            "nb_salles": parametres["nb_salles"],
+                            "heure_debut": parametres["heure_debut"],
+                            "heure_fin": parametres["heure_fin"],
+                            "max_heures_sup": parametres["max_heures_sup"],
+                            "coloration_gantt": parametres["coloration_gantt"],
+                        },
+                        "indisponibilites": indisponibilites,
+                        "heure_arrivee_urgence_min": None,
+                    },
+                    ensure_ascii=False,
+                )
                 planning_json = json.dumps(planning, ensure_ascii=False)
                 resultat_json = json.dumps(resultat, ensure_ascii=False)
                 if resultat["solution"].get("comparaison"):
@@ -983,10 +1099,11 @@ def page_m5():
     if resultat is not None:
         impact_urg = resultat["solution"].get("impact_urgence")
         libelle_mode = "Priorités" if parametres["mode_objectif"] == "priorite" else "Fin de journée"
+        libelle_salles = _pluriel_salles(parametres["nb_salles"])
         libelle_sc = (
-            f"{parametres['nb_salles']} salles · Urgence {impact_urg['urgence_id']}"
+            f"{libelle_salles} · Urgence {impact_urg['urgence_id']}"
             if impact_urg
-            else f"{parametres['nb_salles']} salles · {libelle_mode}"
+            else f"{libelle_salles} · {libelle_mode}"
         )
         scenario_snapshot_json = json.dumps(
             {
@@ -1026,6 +1143,7 @@ def page_m5():
         scenario_snapshot_json=scenario_snapshot_json,
         graph_html=graph_html,
         comp_graph_html=comp_graph_html,
+        gantt_data_json=gantt_data_json,
         planning_json=planning_json,
         resultat_json=resultat_json,
         parametres_json=json.dumps(parametres, ensure_ascii=False),

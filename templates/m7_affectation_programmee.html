@@ -230,7 +230,7 @@
                     <label for="prg-service">Service médical requis</label>
                     <select id="prg-service" name="prg_service" required>
                         {% for srv in all_services %}
-                        <option value="{{ srv }}">{{ srv|capitalize }}</option>
+                        <option value="{{ srv }}">{{ srv|m7_service }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -336,7 +336,7 @@
                     <tr>
                         <td><strong>{{ r.nom }}</strong> <span style="color:#64748b; font-size:.76rem;">({{ r.patient_id }})</span></td>
                         <td>{% if r.age is not none and r.age != '' %}{{ r.age }} ans{% else %}—{% endif %} · {{ 'Femme' if r.sexe == 'F' else ('Homme' if r.sexe == 'M' else '—') }}</td>
-                        <td>{{ r.service|capitalize }}</td>
+                        <td>{{ r.service|m7_service }}</td>
                         <td><strong>{{ r.lit_id }}</strong> · Ch. {{ r.chambre }}</td>
                         <td>{{ r.date_debut }}</td>
                         <td><strong>{{ r.date_fin }}</strong> ({{ r.duree_jours }} j)</td>

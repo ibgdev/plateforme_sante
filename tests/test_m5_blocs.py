@@ -546,3 +546,159 @@ def test_m5_formulaires_equipe_chirurgiens_et_ids_verrouilles():
     html_reset = resp_reset.get_data(as_text=True)
     assert 'value="CHIR-5"' not in html_reset
     assert ">CHIR-5</option>" not in html_reset
+
+
+def test_m5_qa_validation_serveur_infaisable_csv_et_client_gantt():
+    """Couvre les corrections QA : validation serveur, diagnostic infaisable, CSV, Gantt client et responsive."""
+    client = create_app().test_client()
+
+    # 1. nb_salles="abc" : message métier en français (pas d'exception Python brute)
+    resp_abc = client.post("/m5/", data={"action": "resoudre", "nb_salles": "abc"})
+    assert resp_abc.status_code == 200
+    html_abc = resp_abc.get_data(as_text=True)
+    assert "invalid literal" not in html_abc
+    assert "Nombre de salles invalide" in html_abc
+
+    # 2. Indisponibilité inversée soumise sans flag indisponibilites_presentes : rejetée proprement
+    resp_ind = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "4",
+            "indisp_chirurgien[]": ["CHIR-1"],
+            "indisp_debut[]": ["15:00"],
+            "indisp_fin[]": ["11:00"],
+        },
+    )
+    assert resp_ind.status_code == 200
+    assert "postérieure au début" in resp_ind.get_data(as_text=True)
+
+    # 3. Soumission de 0 opération avec operations_presentes=1 : erreur explicite (ne résout pas par défaut)
+    resp_zero = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "operations_presentes": "1",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "makespan",
+        },
+    )
+    assert resp_zero.status_code == 200
+    html_zero = resp_zero.get_data(as_text=True)
+    assert "Ajoutez au moins une opération" in html_zero
+    assert "plotly-graph-div" not in html_zero
+
+    # 4. Cas infaisable (1 salle, 0 h sup) : KPIs affichent "—", diagnostic chiffré et pluriel "1 salle"
+    resp_inf = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "1",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "0",
+            "mode_objectif": "makespan",
+        },
+    )
+    assert resp_inf.status_code == 200
+    html_inf = resp_inf.get_data(as_text=True)
+    assert "Aucun planning réalisable" in html_inf
+    assert "Charge totale" in html_inf
+    assert "1 salle" in html_inf
+    assert "1 salles" not in html_inf.split("<script>")[0]
+    assert "Aucun dépassement d&#39;horaire" not in html_inf
+    assert "Aucun dépassement d'horaire" not in html_inf
+    assert "<strong>—</strong>" in html_inf
+
+    # 5. En-tête HTTP CSV : un seul charset=utf-8 (pas de doublon)
+    resp_csv = client.get("/m5/exemple-csv")
+    assert resp_csv.status_code == 200
+    ct = resp_csv.headers.get("Content-Type", "")
+    assert ct.lower().count("charset=") == 1
+
+    # 6. Résolution nominale : données Gantt JSON client, Plotly.react, wrapper mobile et historique fiable
+    resp_ok = client.post(
+        "/m5/",
+        data={
+            "action": "resoudre",
+            "nb_salles": "4",
+            "heure_debut": "8",
+            "heure_fin": "16",
+            "duree_creneau": "30",
+            "max_heures_sup": "2",
+            "mode_objectif": "makespan",
+        },
+    )
+    assert resp_ok.status_code == 200
+    html_ok = resp_ok.get_data(as_text=True)
+    assert 'id="m5-gantt-data"' in html_ok
+    assert "window.Plotly.react" in html_ok
+    assert "m5-table-xscroll" in html_ok
+    assert "Mode différent" in html_ok
+
+
+def test_m5_qa_cpsat_borne_et_urgences_multiples():
+    """Vérifie la borne temps CP-SAT en mode priorités et l'enchaînement de 2 urgences successives."""
+    donnees = load_data()
+
+    # 1. CP-SAT borné sur 2 salles en mode Priorités (<= 6 s et optimum 8700.0 atteint)
+    res_p2 = solve(
+        data=donnees,
+        params={
+            "nb_salles": 2,
+            "horaires_ouverture": (8, 16),
+            "duree_creneau": 30,
+            "max_heures_sup": 2.0,
+            "mode_objectif": "priorite",
+            "comparer": True,
+        },
+    )
+    assert res_p2["statut"] == "optimal"
+    assert res_p2["objectif"] == 8700.0
+    cpsat = next(m for m in res_p2["solution"]["comparaison"]["methodes"] if "CP-SAT" in m["nom"])
+    assert cpsat["temps"] <= 6.5
+    assert cpsat["objectif"] == 8700.0
+
+    # 2. Enchaînement de 2 urgences successives : URG-01 à 10:00 puis URG-02 à 12:00
+    params_base = {
+        "nb_salles": 4,
+        "horaires_ouverture": (8, 16),
+        "duree_creneau": 30,
+        "max_heures_sup": 2.0,
+        "mode_objectif": "priorite",
+    }
+    res_init = solve(data=donnees, params={**params_base, "comparer": False})
+    res_u1 = inserer_urgence(
+        planning_existant=res_init["solution"]["planning"],
+        urgence={"duree": 60, "chirurgien": "CHIR-1"},
+        heure_arrivee="10:00",
+        data=donnees,
+        params=params_base,
+    )
+    assert res_u1["statut"] == "optimal"
+    assert res_u1["solution"]["impact_urgence"]["urgence_id"] == "URG-01"
+
+    res_u2 = inserer_urgence(
+        planning_existant=res_u1["solution"]["planning"],
+        urgence={"duree": 60, "chirurgien": "CHIR-2"},
+        heure_arrivee="12:00",
+        data=donnees,
+        params=params_base,
+    )
+    assert res_u2["statut"] == "optimal"
+    assert res_u2["solution"]["impact_urgence"]["urgence_id"] == "URG-02"
+    planning_u2 = res_u2["solution"]["planning"]
+    ids_finaux = {op["id"] for op in planning_u2}
+    assert {"URG-01", "URG-02"}.issubset(ids_finaux)
+    for i in range(len(planning_u2)):
+        for j in range(i + 1, len(planning_u2)):
+            a, b = planning_u2[i], planning_u2[j]
+            chevauche = a["debut_min"] < b["fin_min"] and b["debut_min"] < a["fin_min"]
+            if chevauche:
+                assert a["salle"] != b["salle"]
+                assert a["chirurgien"] != b["chirurgien"]

@@ -126,7 +126,7 @@
 
         <datalist id="hospital-services-list">
             {% for srv in all_services %}
-            <option value="{{ srv }}">{{ srv|capitalize }}</option>
+            <option value="{{ srv }}">{{ srv|m7_service }}</option>
             {% endfor %}
         </datalist>
 
@@ -232,18 +232,18 @@
                     <div id="m7-wiz-blocs-list">
                         <div class="m7-wiz-bloc-row" data-wiz-bloc-row>
                             <div class="m7-fgroup" style="margin:0;">
-                                <label>Nom du bloc *</label>
-                                <input type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc A">
+                                <label for="wiz-bloc-nom-0">Nom du bloc *</label>
+                                <input id="wiz-bloc-nom-0" name="wiz_bloc_nom" type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc A">
                             </div>
                             <div class="m7-fgroup" style="margin:0;">
-                                <label>Couleur</label>
-                                <input type="color" data-wiz-bloc-color value="#0d9488">
+                                <label for="wiz-bloc-color-0">Couleur</label>
+                                <input id="wiz-bloc-color-0" name="wiz_bloc_color" type="color" data-wiz-bloc-color value="#0d9488">
                             </div>
                             <div class="m7-fgroup" style="margin:0;">
-                                <label>Description</label>
-                                <input type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
+                                <label for="wiz-bloc-desc-0">Description</label>
+                                <input id="wiz-bloc-desc-0" name="wiz_bloc_desc" type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
                             </div>
-                            <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                            <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" aria-label="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                         </div>
                     </div>
 
@@ -337,16 +337,16 @@
 
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:0.8rem; align-items:end;">
                     <div class="m7-fgroup" style="margin-bottom:0;">
-                        <label>Fichier de l'hôpital (.json ou .csv) *</label>
-                        <input type="file" name="hospital_file" accept=".json,.csv" required style="padding:0.36rem 0.5rem;">
+                        <label for="import-hospital-file">Fichier de l'hôpital (.json ou .csv) *</label>
+                        <input id="import-hospital-file" type="file" name="hospital_file" accept=".json,.csv" required style="padding:0.36rem 0.5rem;">
                     </div>
                     <div class="m7-fgroup" style="margin-bottom:0;">
-                        <label>Nom de l'hôpital (optionnel, remplace celui du fichier)</label>
-                        <input name="import_hospital_name" placeholder="Ex: Hôpital Universitaire">
+                        <label for="import-hospital-name">Nom de l'hôpital (optionnel, remplace celui du fichier)</label>
+                        <input id="import-hospital-name" name="import_hospital_name" placeholder="Ex: Hôpital Universitaire">
                     </div>
                     <div class="m7-fgroup" style="margin-bottom:0;">
-                        <label>Comportement à l'import</label>
-                        <select name="import_mode">
+                        <label for="import-hospital-mode">Comportement à l'import</label>
+                        <select id="import-hospital-mode" name="import_mode">
                             <option value="replace" selected>Remplacer l'hôpital actuel par le fichier</option>
                             <option value="merge">Fusionner / Ajouter à l'hôpital actuel</option>
                         </select>
@@ -444,7 +444,7 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                             <select id="new-bed-service-select" name="new_bed_service" {% if not saved_hospital.blocs %}disabled{% endif %} required>
                                 {% if saved_hospital.blocs and saved_hospital.blocs[0].services %}
                                     {% for srv in saved_hospital.blocs[0].services %}
-                                    <option value="{{ srv }}">{{ srv|capitalize }}</option>
+                                    <option value="{{ srv }}">{{ srv|m7_service }}</option>
                                     {% endfor %}
                                 {% else %}
                                     <option value="">Aucun service dans ce bloc</option>
@@ -452,18 +452,18 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                             </select>
                         </div>
                         <div class="m7-fgroup">
-                            <label>N° de Chambre</label>
-                            <input name="new_bed_room" value="" placeholder="Ex: CH-101">
+                            <label for="new-bed-room">N° de Chambre</label>
+                            <input id="new-bed-room" name="new_bed_room" value="" placeholder="Ex: CH-101">
                         </div>
                     </div>
                     <div class="m7-frow2">
                         <div class="m7-fgroup">
-                            <label>ID du Lit (auto si vide)</label>
-                            <input name="new_bed_id" value="" placeholder="Ex: L-01">
+                            <label for="new-bed-id">ID du Lit (auto si vide)</label>
+                            <input id="new-bed-id" name="new_bed_id" value="" placeholder="Ex: L-01">
                         </div>
                         <div class="m7-fgroup">
-                            <label>État initial</label>
-                            <select name="new_bed_status">
+                            <label for="new-bed-status">État initial</label>
+                            <select id="new-bed-status" name="new_bed_status">
                                 <option value="free" selected>Disponible</option>
                                 <option value="occupied">Occupé</option>
                                 <option value="maintenance">En maintenance</option>
@@ -472,16 +472,16 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                     </div>
                     <div class="m7-frow2">
                         <div class="m7-fgroup">
-                            <label>Niveau de soins max</label>
-                            <select name="new_bed_care_level">
+                            <label for="new-bed-care-level">Niveau de soins max</label>
+                            <select id="new-bed-care-level" name="new_bed_care_level">
                                 <option value="1">1 — Standard</option>
                                 <option value="2" selected>2 — Surveillance</option>
                                 <option value="3">3 — Soins intensifs</option>
                             </select>
                         </div>
                         <div class="m7-fgroup">
-                            <label>Isolement autorisé</label>
-                            <select name="new_bed_isolation">
+                            <label for="new-bed-isolation">Isolement autorisé</label>
+                            <select id="new-bed-isolation" name="new_bed_isolation">
                                 <option value="false">Non</option>
                                 <option value="true">Oui (Chambre isolée)</option>
                             </select>
@@ -489,16 +489,16 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                     </div>
                     <div class="m7-frow2">
                         <div class="m7-fgroup">
-                            <label>Coût / Score lit</label>
-                            <input type="number" name="new_bed_cost" min="0" step="any" value="" placeholder="10">
+                            <label for="new-bed-cost">Coût / Score lit</label>
+                            <input id="new-bed-cost" type="number" name="new_bed_cost" min="0" step="any" value="" placeholder="10">
                         </div>
                         <div class="m7-fgroup">
-                            <label>Nettoyage (jours)</label>
-                            <input type="number" name="new_bed_cleaning" min="0" max="5" value="" placeholder="0">
+                            <label for="new-bed-cleaning">Nettoyage (jours)</label>
+                            <input id="new-bed-cleaning" type="number" name="new_bed_cleaning" min="0" max="5" value="" placeholder="0">
                         </div>
                     </div>
                     <div class="m7-fgroup">
-                        <label>Équipements médicaux du lit</label>
+                        <label for="new-bed-eq-input">Équipements médicaux du lit</label>
                         <input id="new-bed-eq-input" name="new_bed_equipment" value="" placeholder="Ex: monitor, oxygen">
                         <div class="m7-chip-bar">
                             <button type="button" class="m7-chip-toggle" data-addbed-eq="monitor">+ Moniteur</button>
@@ -529,7 +529,7 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                             <tr>
                                 <td><strong>{{ bed.id }}</strong></td>
                                 <td>
-                                    <span style="font-weight:650; color:#0f172a;">{{ bed.service|capitalize }}</span>
+                                    <span style="font-weight:650; color:#0f172a;">{{ bed.service|m7_service }}</span>
                                     <div style="font-size:0.72rem; color:#64748b;">{{ bed.bloc }}</div>
                                 </td>
                                 <td>Ch. {{ bed.room_id }} {% if bed.isolation %}<span style="color:#7c3aed; font-weight:700; font-size:0.73rem;">(ISO)</span>{% endif %}</td>
@@ -584,29 +584,29 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                     <h3>＋ Créer un Bloc Hospitalier</h3>
                     <div class="m7-frow2">
                         <div class="m7-fgroup">
-                            <label>Code du Bloc (optionnel)</label>
-                            <input name="bloc_id" placeholder="Ex: BLOC-E">
+                            <label for="add-bloc-id">Code du Bloc (optionnel)</label>
+                            <input id="add-bloc-id" name="bloc_id" placeholder="Ex: BLOC-E">
                         </div>
                         <div class="m7-fgroup">
-                            <label>Couleur d'identification</label>
-                            <input type="color" name="bloc_couleur" value="#0d9488">
+                            <label for="add-bloc-couleur">Couleur d'identification</label>
+                            <input id="add-bloc-couleur" type="color" name="bloc_couleur" value="#0d9488">
                         </div>
                     </div>
                     <div class="m7-fgroup">
-                        <label>Nom complet du Bloc</label>
-                        <input name="bloc_nom" placeholder="Ex: Bloc E — Neurologie & Imagerie" required>
+                        <label for="add-bloc-nom">Nom complet du Bloc</label>
+                        <input id="add-bloc-nom" name="bloc_nom" placeholder="Ex: Bloc E — Neurologie & Imagerie" required>
                     </div>
                     <div class="m7-fgroup">
-                        <label>Services médicaux rattachés (séparés par virgule)</label>
-                        <input name="bloc_services" placeholder="Ex: neurologie, oncologie" required>
+                        <label for="add-bloc-services">Services médicaux rattachés (séparés par virgule)</label>
+                        <input id="add-bloc-services" name="bloc_services" placeholder="Ex: neurologie, oncologie" required>
                     </div>
                     <div class="m7-fgroup">
-                        <label>Description fonctionnelle</label>
-                        <input name="bloc_description" placeholder="Unité neuro-vasculaire et lits surveillés.">
+                        <label for="add-bloc-description">Description fonctionnelle</label>
+                        <input id="add-bloc-description" name="bloc_description" placeholder="Unité neuro-vasculaire et lits surveillés.">
                     </div>
                     <div class="m7-fgroup">
-                        <label>Nombre de lits initiaux à créer automatiquement</label>
-                        <input type="number" name="bloc_nb_lits_init" min="0" max="20" value="" placeholder="0">
+                        <label for="add-bloc-nb-lits-init">Nombre de lits initiaux à créer automatiquement</label>
+                        <input id="add-bloc-nb-lits-init" type="number" name="bloc_nb_lits_init" min="0" max="20" value="" placeholder="0">
                     </div>
                     <button type="submit" class="m7-btn m7-btn-primary" style="width:100%; justify-content:center; margin-top:0.35rem;">
                         <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Ajouter ce Bloc à l'hôpital
@@ -616,8 +616,8 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                 <div>
                     <form method="post" action="{{ url_for('m7.modifier_parametres_hopital') }}" class="m7-form-card" style="margin-bottom:0.9rem; display:flex; gap:0.65rem; align-items:end; flex-wrap:wrap;">
                         <div class="m7-fgroup" style="flex:1; min-width:220px; margin-bottom:0;">
-                            <label>Nom de l'établissement hospitalier</label>
-                            <input name="nom_etablissement" value="{{ saved_hospital.nom_etablissement }}" required>
+                            <label for="hospital-rename-input">Nom de l'établissement hospitalier</label>
+                            <input id="hospital-rename-input" name="nom_etablissement" value="{{ saved_hospital.nom_etablissement }}" required>
                         </div>
                         <button type="submit" class="m7-btn m7-btn-outline" style="height:38px;">Renommer</button>
                     </form>
@@ -682,7 +682,7 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                         {% for wp in saved_hospital.patients_attente_urgences %}
                         <tr>
                             <td><strong>{{ wp.nom or wp.id }}</strong> ({{ wp.id }})</td>
-                            <td>{{ wp.service|capitalize }} · Niv. {{ wp.care_level|default(2)|int }}</td>
+                            <td>{{ wp.service|m7_service }} · Niv. {{ wp.care_level|default(2)|int }}</td>
                             <td><strong>Priorité {{ wp.urgency|int }}/10</strong></td>
                             <td>{{ wp.origine or "Affectation" }} {% if wp.horodatage %}<span style="color:#64748b;">({{ wp.horodatage }})</span>{% endif %}</td>
                             <td style="color:#92400e; max-width:380px;">{{ wp.motif_attente or "Capacité saturée." }}</td>
@@ -852,8 +852,8 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                 const listToRender = savedSrvs.length ? savedSrvs : [""];
                 const rowsHtml = listToRender.map((srvVal) => `
                     <div class="m7-wiz-srv-row" data-wiz-srv-row>
-                        <input type="text" data-wiz-srv-input list="hospital-services-list" value="${escapeHtml(srvVal)}" placeholder="Ex : Cardiologie">
-                        <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        <input type="text" name="wiz_srv_nom" aria-label="Nom du service du bloc" data-wiz-srv-input list="hospital-services-list" value="${escapeHtml(srvVal)}" placeholder="Ex : Cardiologie">
+                        <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service" aria-label="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                     </div>
                 `).join("");
                 return `
@@ -901,35 +901,35 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
         const makeWizBedRowHtml = (selectedVal = "") => `
             <tr data-wiz-bed-row>
                 <td>
-                    <select name="m_bed_service_bloc" data-wiz-bed-select required>
+                    <select name="m_bed_service_bloc" aria-label="Service et bloc du lit" data-wiz-bed-select required>
                         ${buildServiceSelectOptionsHtml(selectedVal)}
                     </select>
                 </td>
-                <td><input name="m_bed_room" value="" placeholder="Ex : 101"></td>
-                <td><input name="m_bed_id" value="" placeholder="Auto si vide"></td>
+                <td><input name="m_bed_room" aria-label="Numéro de chambre" value="" placeholder="Ex : 101"></td>
+                <td><input name="m_bed_id" aria-label="Identifiant du lit" value="" placeholder="Auto si vide"></td>
                 <td>
-                    <select name="m_bed_care">
+                    <select name="m_bed_care" aria-label="Niveau de soins">
                         <option value="1">Niveau 1</option>
                         <option value="2" selected>Niveau 2</option>
                         <option value="3">Niveau 3</option>
                     </select>
                 </td>
                 <td>
-                    <select name="m_bed_iso">
+                    <select name="m_bed_iso" aria-label="Isolement autorisé">
                         <option value="false" selected>Non</option>
                         <option value="true">Oui</option>
                     </select>
                 </td>
-                <td><input name="m_bed_eq" value="" placeholder="Ex : monitor, oxygen"></td>
+                <td><input name="m_bed_eq" aria-label="Équipements médicaux" value="" placeholder="Ex : monitor, oxygen"></td>
                 <td>
-                    <select name="m_bed_status">
+                    <select name="m_bed_status" aria-label="Statut initial du lit">
                         <option value="libre" selected>Disponible</option>
                         <option value="occupe">Occupé</option>
                         <option value="maintenance">Maintenance</option>
                     </select>
                 </td>
-                <td><input type="number" name="m_bed_cost" min="0" step="any" value="" placeholder="10"></td>
-                <td><button type="button" class="m7-icon-btn" data-wiz-remove-bed title="Supprimer ce lit"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
+                <td><input type="number" name="m_bed_cost" aria-label="Coût du lit" min="0" step="any" value="" placeholder="10"></td>
+                <td><button type="button" class="m7-icon-btn" data-wiz-remove-bed title="Supprimer ce lit" aria-label="Supprimer ce lit"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
             </tr>
         `;
 
@@ -1015,18 +1015,18 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
             blocsListEl.insertAdjacentHTML("beforeend", `
                 <div class="m7-wiz-bloc-row" data-wiz-bloc-row>
                     <div class="m7-fgroup" style="margin:0;">
-                        <label>Nom du bloc *</label>
-                        <input type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc B">
+                        <label for="wiz-bloc-nom-${idx}">Nom du bloc *</label>
+                        <input id="wiz-bloc-nom-${idx}" name="wiz_bloc_nom" type="text" data-wiz-bloc-nom value="" placeholder="Ex : Bloc B">
                     </div>
                     <div class="m7-fgroup" style="margin:0;">
-                        <label>Couleur</label>
-                        <input type="color" data-wiz-bloc-color value="${color}">
+                        <label for="wiz-bloc-color-${idx}">Couleur</label>
+                        <input id="wiz-bloc-color-${idx}" name="wiz_bloc_color" type="color" data-wiz-bloc-color value="${color}">
                     </div>
                     <div class="m7-fgroup" style="margin:0;">
-                        <label>Description</label>
-                        <input type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
+                        <label for="wiz-bloc-desc-${idx}">Description</label>
+                        <input id="wiz-bloc-desc-${idx}" name="wiz_bloc_desc" type="text" data-wiz-bloc-desc value="" placeholder="Description (optionnel)">
                     </div>
-                    <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    <button type="button" class="m7-icon-btn" data-wiz-remove-bloc title="Supprimer ce bloc" aria-label="Supprimer ce bloc" style="height:38px; justify-content:center;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
             `);
         });
@@ -1047,8 +1047,8 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
                 if (list) {
                     list.insertAdjacentHTML("beforeend", `
                         <div class="m7-wiz-srv-row" data-wiz-srv-row>
-                            <input type="text" data-wiz-srv-input list="hospital-services-list" value="" placeholder="Autre service du bloc">
-                            <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                            <input type="text" name="wiz_srv_nom" aria-label="Nom du service du bloc" data-wiz-srv-input list="hospital-services-list" value="" placeholder="Autre service du bloc">
+                            <button type="button" class="m7-icon-btn" data-wiz-remove-srv title="Retirer ce service" aria-label="Retirer ce service"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                         </div>
                     `);
                     list.lastElementChild?.querySelector("input")?.focus();
@@ -1137,8 +1137,9 @@ lit,L-201,,Bloc Réanimation,reanimation,BOX-R1,3,true,monitor|respirator|oxygen
             }
             quickServiceSelect.disabled = false;
             if (quickSubmitBtn) quickSubmitBtn.disabled = false;
+            const M7_SERVICE_LABELS = {{ m7_service_labels | tojson }};
             quickServiceSelect.innerHTML = services.map((srv) => {
-                const label = srv.charAt(0).toUpperCase() + srv.slice(1);
+                const label = M7_SERVICE_LABELS[srv.toLowerCase()] || (srv.charAt(0).toUpperCase() + srv.slice(1));
                 return `<option value="${escapeHtml(srv)}">${escapeHtml(label)}</option>`;
             }).join("");
         };

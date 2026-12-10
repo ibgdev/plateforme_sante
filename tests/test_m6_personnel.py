@@ -616,3 +616,50 @@ def test_recherche_identifie_un_candidat_indisponible(tmp_path, monkeypatch):
     assert candidat["status"] == "unavailable"
     assert "indisponible" in candidat["reason"]
     assert absence["status"] == "no_candidate"
+
+
+def test_m6_commence_sur_configuration_meme_avec_plan_sauvegarde(tmp_path, monkeypatch):
+    client, routes_m6, _, _ = _plan_pour_echange(
+        tmp_path, monkeypatch, [(0, "matin"), (1, "soir")], [(0, "matin"), (1, "soir")],
+    )
+
+    page_get = client.get("/m6/").get_data(as_text=True)
+    assert 'data-result="false"' in page_get
+
+    page_echange = client.get("/m6/?echange=created").get_data(as_text=True)
+    assert 'data-result="true"' in page_echange
+
+    page_absence = client.get("/m6/?absence=abs-1").get_data(as_text=True)
+    assert 'data-result="true"' in page_absence
+
+    monkeypatch.setattr(
+        routes_m6,
+        "_charger_personnel",
+        lambda: [
+            {"id": "A", "nom": "Alpha", "prenom": "Aya", "contrat": "Plein temps",
+             "max_jours_semaine": 5, "max_heures_semaine": 40, "indisponibilites": []},
+            {"id": "B", "nom": "Bravo", "prenom": "Bilel", "contrat": "Temps partiel",
+             "max_jours_semaine": 5, "max_heures_semaine": 40, "indisponibilites": []},
+        ],
+    )
+    donnees_post = {
+        "nb_jours": "7",
+        "infirmier_id[]": ["A", "B"],
+        "indisponibilites[]": ["", ""],
+        "cout_matin": "1",
+        "cout_soir": "1.15",
+        "cout_nuit": "1.5",
+        "heures_matin": "8",
+        "heures_soir": "8",
+        "heures_nuit": "8",
+        "limite_temps": "5",
+        "penalite_preferences": "10",
+        "preferences_json": "[]",
+    }
+    for j in range(7):
+        donnees_post[f"besoin_matin_{j}"] = "1" if j == 0 else "0"
+        donnees_post[f"besoin_soir_{j}"] = "0"
+        donnees_post[f"besoin_nuit_{j}"] = "0"
+
+    page_post = client.post("/m6/", data=donnees_post).get_data(as_text=True)
+    assert 'data-result="true"' in page_post

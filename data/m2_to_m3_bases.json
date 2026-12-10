@@ -1,0 +1,30 @@
+{
+  "bases": [
+    {
+      "id": 1,
+      "x": 34.0,
+      "y": 34.0,
+      "type": "base_ambulance"
+    },
+    {
+      "id": 3,
+      "x": 18.0,
+      "y": 36.0,
+      "type": "base_ambulance"
+    },
+    {
+      "id": 5,
+      "x": 44.0,
+      "y": 56.0,
+      "type": "base_ambulance"
+    }
+  ],
+  "vitesse_kmh": 60.0,
+  "rayon_minutes": 10.0,
+  "nb_ambulances": 3,
+  "scenario": "normal",
+  "population_couverte": 423000.0,
+  "demande_totale": 612000.0,
+  "taux_couverture": 69.1,
+  "horodatage": "09/12/2026 22:58"
+}

@@ -308,7 +308,7 @@
                 <select id="cal-service-filter" aria-label="Filtrer par service">
                     <option value="">Tous les services ({{ available_services|length }})</option>
                     {% for srv in available_services %}
-                    <option value="{{ srv|lower }}">{{ srv|capitalize }}</option>
+                    <option value="{{ srv|lower }}">{{ srv|m7_service }}</option>
                     {% endfor %}
                 </select>
                 <input type="search" id="cal-search-input" placeholder="Rechercher lit, chambre, patient…" aria-label="Rechercher dans le calendrier">
@@ -350,7 +350,7 @@
                         <td>
                             <strong>{{ row.lit_id }}</strong> <span style="font-size:.76rem; color:#64748b;">(Ch. {{ row.chambre }})</span>
                             <div style="font-size:.75rem; color:#0f766e; font-weight:650;">
-                                {{ row.service|capitalize }} · Niv. {{ row.niveau_soins|int }}
+                                {{ row.service|m7_service }} · Niv. {{ row.niveau_soins|int }}
                                 {% if row.isolement %} · ISO{% endif %}
                             </div>
                         </td>
@@ -399,7 +399,7 @@
                             {% if adm.nom and adm.nom != adm.patient_id %}<span style="color:#475569;">({{ adm.nom }})</span>{% endif %}
                             {% if adm.isolement %}<span class="m7-badge m7-badge-iso">Isolement</span>{% endif %}
                         </td>
-                        <td>{{ adm.service|capitalize }}</td>
+                        <td>{{ adm.service|m7_service }}</td>
                         <td>
                             <span class="m7-badge {% if adm.urgence >= 8 %}m7-badge-urg-high{% elif adm.urgence >= 4 %}m7-badge-urg-med{% else %}m7-badge-urg-low{% endif %}">
                                 Priorité {{ adm.urgence|int }}
@@ -427,7 +427,7 @@
             {% for w in result.solution.details_attente %}
             <div class="m7-wait-card">
                 <div class="m7-wait-card-head">
-                    <strong>Patient {{ w.patient_id }} ({{ w.service|capitalize }})</strong>
+                    <strong>{{ w.patient_id }}{% if w.nom and w.nom != w.patient_id %} ({{ w.nom }}){% endif %} — {{ w.service|m7_service }}</strong>
                     <span class="m7-badge {% if w.urgence >= 8 %}m7-badge-urg-high{% elif w.urgence >= 4 %}m7-badge-urg-med{% else %}m7-badge-urg-low{% endif %}">
                         Urgence {{ w.urgence|int }}
                     </span>
@@ -563,11 +563,12 @@
             }
 
             // Feuille 3 : Liste d'attente
-            const waitHeaders = ["ID Patient", "Service", "Urgence", "Arrivée", "Motif du non-placement"];
+            const waitHeaders = ["ID Patient", "Nom", "Service", "Urgence", "Arrivée", "Motif du non-placement"];
             let waitRows = `<Row ss:Height="22">${waitHeaders.map((h) => `<Cell ss:StyleID="sHead"><Data ss:Type="String">${escXml(h)}</Data></Cell>`).join("")}</Row>`;
             for (const w of waiting) {
                 waitRows += `<Row>`
                     + `<Cell ss:StyleID="sBed"><Data ss:Type="String">${escXml(w.patient_id)}</Data></Cell>`
+                    + `<Cell ss:StyleID="sMeta"><Data ss:Type="String">${escXml(w.nom || w.patient_id)}</Data></Cell>`
                     + `<Cell ss:StyleID="sMeta"><Data ss:Type="String">${escXml(w.service)}</Data></Cell>`
                     + `<Cell ss:StyleID="sNum"><Data ss:Type="Number">${Number(w.urgence || 0)}</Data></Cell>`
                     + `<Cell ss:StyleID="sMeta"><Data ss:Type="String">${escXml(dayLabelFor(w.jour_arrivee))}</Data></Cell>`

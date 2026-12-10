@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}M4 — Tournées d’infirmiers à domicile{% endblock %}
+{% block title %}Tournées d’infirmiers à domicile{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -88,9 +88,20 @@
         </div>
     </header>
     <section class="module-zone" aria-labelledby="m4-params">
-        <form method="post">
+        <form method="post" id="m4-form">
+            <div class="m4-presets-bar">
+                <h2>Exemples rapides à charger</h2>
+                <div class="m4-section-head" id="m4-exemples">
+                    <button class="m4-secondary" type="button" data-effectif="2">Optimal · Tous mobilisés</button>
+                    <button class="m4-secondary" type="button" data-effectif="3">Optimal · 1 reste disponible</button>
+                    <button class="m4-secondary" type="button" data-effectif="1">Infaisable · 1 infirmier</button>
+                    <button class="m4-secondary" type="button" data-effectif="0">Sans infirmier</button>
+                    <button class="m4-secondary" type="button" data-effectif="2" data-sans-patients>Sans patient</button>
+                </div>
+                <p id="m4-exemple-charge" class="m4-meta" role="status"></p>
+            </div>
             <h2 id="m4-params">Paramètres de la tournée</h2>
-            {% if erreur %}<p class="m4-error" role="alert">{{ erreur }}</p>{% endif %}
+            <p id="m4-client-error" class="m4-error" role="alert" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
             <div class="m4-grid">
                 <label>Nombre d’infirmiers
                     <input required type="number" name="nb_infirmiers" min="0" value="{{ formulaire.nb_infirmiers }}">
@@ -136,17 +147,6 @@
             <template id="m4-ligne">{{ ligne_patient({}) }}</template>
             <div class="m4-actions">
                 <button type="submit">Calculer</button>
-            </div>
-            <div>
-                <h2>Exemples à charger</h2>
-                <div class="m4-section-head" id="m4-exemples">
-                    <button class="m4-secondary" type="button" data-effectif="1">Infaisable · 1 infirmier</button>
-                    <button class="m4-secondary" type="button" data-effectif="2">Optimal · Tous mobilisés</button>
-                    <button class="m4-secondary" type="button" data-effectif="3">Optimal · 1 reste disponible</button>
-                    <button class="m4-secondary" type="button" data-effectif="0">Sans infirmier</button>
-                    <button class="m4-secondary" type="button" data-effectif="2" data-sans-patients>Sans patient</button>
-                </div>
-                <p id="m4-exemple-charge" class="m4-meta" role="status"></p>
             </div>
         </form>
     </section>
@@ -247,6 +247,33 @@
     const ajouterM4 = document.querySelector("#m4-ajouter");
 
     const formulaireM4 = ajouterM4.form;
+    const erreurClientM4 = document.querySelector("#m4-client-error");
+    formulaireM4.addEventListener("submit", (event) => {
+        if (!erreurClientM4) return;
+        const debutJ = formulaireM4.elements.debut_journee?.value;
+        const finJ = formulaireM4.elements.fin_travail?.value;
+        if (debutJ && finJ && debutJ >= finJ) {
+            event.preventDefault();
+            erreurClientM4.textContent = "L'heure de fin de travail doit être postérieure à l'heure de départ.";
+            erreurClientM4.hidden = false;
+            formulaireM4.elements.fin_travail.focus();
+            return;
+        }
+        const lignes = patientsM4.querySelectorAll("tr");
+        for (const ligne of lignes) {
+            const nom = ligne.querySelector("[name='patient_id']")?.value?.trim() || "patient";
+            const d = ligne.querySelector("[name='patient_fenetre_debut']")?.value;
+            const f = ligne.querySelector("[name='patient_fenetre_fin']")?.value;
+            if (d && f && d > f) {
+                event.preventDefault();
+                erreurClientM4.textContent = `Créneau invalide pour le patient ${nom} : l'heure de début doit précéder la fin.`;
+                erreurClientM4.hidden = false;
+                ligne.querySelector("[name='patient_fenetre_fin']").focus();
+                return;
+            }
+        }
+        erreurClientM4.hidden = true;
+    });
 
     document.querySelector("#m4-exemples").addEventListener("click", (event) => {
         const bouton = event.target.closest("button[data-effectif]");
