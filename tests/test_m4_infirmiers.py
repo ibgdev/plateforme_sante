@@ -81,6 +81,8 @@ def test_page_m4_formulaire_et_calcul():
         assert accueil.status_code == 200
         assert 'name="nb_infirmiers" min="0" value=""' in accueil.get_data(as_text=True)
         assert 'value="Ahmed"' not in accueil.get_data(as_text=True)
+        assert accueil.get_data(as_text=True).count('class="m4-scenario"') == 5
+        assert "window.confirm(" not in accueil.get_data(as_text=True)
 
         reponse = client.post("/m4/", data=formulaire)
         assert reponse.status_code == 200

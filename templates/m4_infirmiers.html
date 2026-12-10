@@ -5,7 +5,7 @@
 {% block extra_css %}
 <style>
     .m4 { --ink: #172b36; --muted: #526873; --teal: #08665d; --line: #dce7e7; color: var(--ink); }
-    .m4-hero { padding: clamp(1.4rem, 4vw, 3rem); border-radius: 1.45rem; background: radial-gradient(ellipse at 94% 4%, #226357, transparent 50%), #102c34; color: #fff; }
+    .m4-hero { padding: clamp(1.4rem, 4vw, 3rem); border-radius: 1.45rem; background: radial-gradient(ellipse at 94% 0%, #3f8067, transparent 55%), linear-gradient(125deg, #102c34, #155950); color: #fff; box-shadow: 0 14px 30px #102c3424; }
     .m4-hero h1 { font-size: clamp(1.65rem, 5vw, 3.5rem); line-height: 1.05; letter-spacing: -.045em; }
     .m4-hero p { margin-top: .85rem; color: #c3e3dc; }
     .m4-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; }
@@ -24,6 +24,14 @@
     .m4 button.m4-supprimer { background: transparent; color: #8e3935; border-color: #ead3d1; font-size: .83rem; }
     .m4-section-head, .m4-actions, .m4-route-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
     .m4-actions { justify-content: end; }
+    .m4-actions button { padding: .75rem 1.4rem; border-color: #08665d; box-shadow: 0 4px 10px #08665d30; }
+    .m4-demo { display: grid; gap: .85rem; padding: clamp(.9rem, 3vw, 1.35rem); border: 1px solid #d3e4de; border-radius: 1rem; background: linear-gradient(135deg, #eff8f4, #f6f9fb); }
+    .m4-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .65rem; }
+    .m4 .m4-scenario { --accent: #157468; display: grid; gap: .3rem; align-content: start; min-height: 5.2rem; padding: .75rem; border: 1px solid #c9dfd7; border-top: 3px solid var(--accent); background: #fff; color: var(--ink); text-align: left; }
+    .m4 .m4-scenario[data-effectif="1"] { --accent: #aa5837; }
+    .m4 .m4-scenario[data-effectif="0"], .m4 .m4-scenario[data-sans-patients] { --accent: #5a6a83; }
+    .m4 .m4-scenario:hover, .m4 .m4-scenario[aria-pressed="true"] { filter: none; background: #e5f5ee; border-color: var(--accent); }
+    .m4-scenario small { color: var(--muted); font-weight: 500; }
     .m4-error, .m4-notice { padding: .8rem 1rem; border-radius: .65rem; background: #eef6f6; }
     .m4-error { color: #8e2622; background: #fff1ef; }
     .m4-table { overflow-x: auto; border: 1px solid var(--line); border-radius: .75rem; }
@@ -89,17 +97,6 @@
     </header>
     <section class="module-zone" aria-labelledby="m4-params">
         <form method="post" id="m4-form">
-            <div class="m4-presets-bar">
-                <h2>Exemples rapides à charger</h2>
-                <div class="m4-section-head" id="m4-exemples">
-                    <button class="m4-secondary" type="button" data-effectif="2">Optimal · Tous mobilisés</button>
-                    <button class="m4-secondary" type="button" data-effectif="3">Optimal · 1 reste disponible</button>
-                    <button class="m4-secondary" type="button" data-effectif="1">Infaisable · 1 infirmier</button>
-                    <button class="m4-secondary" type="button" data-effectif="0">Sans infirmier</button>
-                    <button class="m4-secondary" type="button" data-effectif="2" data-sans-patients>Sans patient</button>
-                </div>
-                <p id="m4-exemple-charge" class="m4-meta" role="status"></p>
-            </div>
             <h2 id="m4-params">Paramètres de la tournée</h2>
             <p id="m4-client-error" class="m4-error" role="alert" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
             <div class="m4-grid">
@@ -147,6 +144,17 @@
             <template id="m4-ligne">{{ ligne_patient({}) }}</template>
             <div class="m4-actions">
                 <button type="submit">Calculer</button>
+            </div>
+            <div class="m4-demo">
+                <h2>Exemples à charger</h2>
+                <div class="m4-demo-grid" id="m4-exemples">
+                    <button class="m4-scenario" type="button" data-effectif="1" aria-pressed="false"><strong>Infaisable</strong><small>1 infirmier, 4 patients</small></button>
+                    <button class="m4-scenario" type="button" data-effectif="2" aria-pressed="false"><strong>Tous mobilisés</strong><small>2 infirmiers, 4 patients</small></button>
+                    <button class="m4-scenario" type="button" data-effectif="3" aria-pressed="false"><strong>1 reste disponible</strong><small>3 infirmiers, 4 patients</small></button>
+                    <button class="m4-scenario" type="button" data-effectif="0" aria-pressed="false"><strong>Sans infirmier</strong><small>4 patients à visiter</small></button>
+                    <button class="m4-scenario" type="button" data-effectif="2" data-sans-patients aria-pressed="false"><strong>Sans patient</strong><small>2 infirmiers disponibles</small></button>
+                </div>
+                <p id="m4-exemple-charge" class="m4-meta" role="status"></p>
             </div>
         </form>
     </section>
@@ -293,10 +301,6 @@
             { id: "Nour", x: "22", y: "0", duree_soin: "10", fenetre_debut: "09:10", fenetre_fin: "09:25" },
             { id: "Mariem", x: "30", y: "0", duree_soin: "15", fenetre_debut: "08:35", fenetre_fin: "08:55" },
         ];
-        const saisieEnCours = Array.from(formulaireM4.querySelectorAll("input"))
-            .some(champ => champ.value !== "");
-        if (saisieEnCours && !window.confirm("Remplacer la saisie actuelle par l’exemple ?")) return;
-
         for (const [nom, valeur] of Object.entries(champs)) {
             formulaireM4.elements.namedItem(nom).value = valeur;
         }
@@ -308,8 +312,10 @@
             }
             patientsM4.append(ligne);
         }
+        event.currentTarget.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+        bouton.setAttribute("aria-pressed", "true");
         document.querySelector("#m4-exemple-charge").textContent =
-            `Exemple chargé : ${bouton.textContent.trim()}.`;
+            `Exemple chargé · ${bouton.querySelector("strong").textContent}. Clique sur Calculer pour voir le résultat.`;
         const ancienResultat = document.querySelector("#m4-resultats");
         if (ancienResultat) ancienResultat.closest("section").hidden = true;
         formulaireM4.querySelector('[type="submit"]').focus();
