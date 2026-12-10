@@ -14,6 +14,59 @@ from modules.m7_lits import solve
 
 bp = Blueprint("m7", __name__, url_prefix="/m7")
 
+# Dictionnaire centralisé des libellés de services médicaux accentués (uniforme sur les 7 vues M7)
+SERVICE_LABELS: dict[str, str] = {
+    "cardiologie": "Cardiologie",
+    "pneumologie": "Pneumologie",
+    "reanimation": "Réanimation",
+    "réanimation": "Réanimation",
+    "urgences": "Urgences",
+    "chirurgie": "Chirurgie",
+    "infectiologie": "Infectiologie",
+    "pediatrie": "Pédiatrie",
+    "pédiatrie": "Pédiatrie",
+    "medecine": "Médecine",
+    "médecine": "Médecine",
+    "medecine interne": "Médecine interne",
+    "médecine interne": "Médecine interne",
+    "gynecologie": "Gynécologie",
+    "gynécologie": "Gynécologie",
+    "obstetrique": "Obstétrique",
+    "obstétrique": "Obstétrique",
+    "maternite": "Maternité",
+    "maternité": "Maternité",
+    "neurologie": "Neurologie",
+    "oncologie": "Oncologie",
+    "traumatologie": "Traumatologie",
+    "orthopedie": "Orthopédie",
+    "orthopédie": "Orthopédie",
+    "geriatrie": "Gériatrie",
+    "gériatrie": "Gériatrie",
+    "psychiatrie": "Psychiatrie",
+    "nephrologie": "Néphrologie",
+    "néphrologie": "Néphrologie",
+    "hematologie": "Hématologie",
+    "hématologie": "Hématologie",
+}
+
+
+def format_service_label(service: str | None) -> str:
+    """Retourne le libellé français correctement accentué d'un service médical."""
+    raw = str(service or "").strip()
+    if not raw:
+        return ""
+    return SERVICE_LABELS.get(raw.lower(), raw.capitalize())
+
+
+@bp.app_template_filter("m7_service")
+def _jinja_m7_service_filter(service: str | None) -> str:
+    return format_service_label(service)
+
+
+@bp.app_context_processor
+def _inject_m7_service_labels() -> dict:
+    return {"m7_service_labels": SERVICE_LABELS}
+
 # Fichier de sauvegarde persistant ("Saved Data") de l'état réel de l'hôpital pour M7
 SAVED_HOSPITAL_PATH = Path(__file__).resolve().parent.parent / "modules" / "m7_hopital_saved.json"
 
@@ -827,7 +880,7 @@ SCENARIO_PRESETS = {
     },
     "penurie": {
         "key": "penurie",
-        "title": "4. Pénurie personnel (M6) & respirateurs",
+        "title": "4. Pénurie personnel & respirateurs",
         "badge": "Réanimation",
         "description": "3 lits libres en Réanimation, mais seulement 10h d'infirmiers/jour et 1 respirateur disponible aux jours 1-2.",
         "horizon": 4,
@@ -1088,7 +1141,7 @@ def _extend_daily_quotas_to_horizon(quotas: dict, horizon: int) -> dict:
     return extended
 
 
-def _read_simple_rows(prefix: str, columns: tuple) -> list[dict]:
+def _read_simple_rows(prefix: str, columns: tuple, allow_empty: bool = False) -> list[dict]:
     """Lit les colonnes répétées des tableaux du formulaire manuel."""
     values = {column: request.form.getlist(f"{prefix}_{column}") for column in columns}
     lengths = {len(column_values) for column_values in values.values()}
@@ -1100,20 +1153,52 @@ def _read_simple_rows(prefix: str, columns: tuple) -> list[dict]:
             continue
         item = {column: value.strip() for column, value in zip(columns, row)}
         rows.append(item)
-    if not rows:
+    if not rows and not allow_empty:
         label = "Patients" if prefix == "patient" else "Lits"
         raise ValueError(f"Ajoutez au moins une ligne dans le tableau « {label} ».")
     return rows
 
 
+def _validate_general_planning_inputs(
+    raw_horizon: str | int | None,
+    patients: list,
+    beds: list,
+    use_saved_beds: bool = False,
+) -> int:
+    """Valide simultanément horizon_jours >= 1, >= 1 lit et >= 1 patient afin d'afficher toutes les erreurs ensemble."""
+    errors: list[str] = []
+    horizon: int | None = None
+    try:
+        horizon = int(str(raw_horizon).strip())
+        if horizon < 1:
+            errors.append("L'horizon de planification (horizon_jours) doit être supérieur ou égal à 1 jour.")
+    except (TypeError, ValueError):
+        errors.append("L'horizon de planification (horizon_jours) doit être un entier supérieur ou égal à 1.")
+
+    if not beds:
+        if use_saved_beds:
+            errors.append(
+                "Aucun lit n'est configuré dans l'hôpital. Veuillez d'abord configurer votre hôpital sur la page « Visualiser l'Hôpital »."
+            )
+        else:
+            errors.append("Au moins un lit est requis pour lancer la planification.")
+
+    if not patients:
+        errors.append("Au moins un patient est requis pour lancer la planification.")
+
+    if errors:
+        raise ValueError(" · ".join(errors))
+    return int(horizon)  # type: ignore[arg-type]
+
+
 def _simple_form_data() -> tuple[dict, dict, list, list]:
     """Construit les données depuis le tableau Patients et les lits (de l'hôpital ou du formulaire)."""
-    raw_patients = _read_simple_rows("patient", PATIENT_COLUMNS)
+    raw_patients = _read_simple_rows("patient", PATIENT_COLUMNS, allow_empty=True)
     patient_noms = request.form.getlist("patient_nom")
     patient_prenoms = request.form.getlist("patient_prenom")
     patient_ages = request.form.getlist("patient_age")
     preferred_beds = request.form.getlist("patient_preferred_bed")
-    horizon = int(request.form.get("horizon_jours", "7"))
+    raw_horizon = request.form.get("horizon_jours", "7")
 
     patients = []
     for idx, row in enumerate(raw_patients):
@@ -1151,7 +1236,7 @@ def _simple_form_data() -> tuple[dict, dict, list, list]:
         )
 
     use_saved_beds = _parse_bool(request.form.get("use_saved_hospital_beds", "false"), "lits hôpital")
-    raw_beds = [] if use_saved_beds else _read_simple_rows("bed", BED_COLUMNS)
+    raw_beds = [] if use_saved_beds else _read_simple_rows("bed", BED_COLUMNS, allow_empty=True)
     beds = []
     closures = _parse_closures(request.form.get("fermetures_lits", ""))
     auto_room_caps: dict[str, int] = {}
@@ -1159,10 +1244,6 @@ def _simple_form_data() -> tuple[dict, dict, list, list]:
     if use_saved_beds:
         saved_h = load_saved_hospital()
         saved_lits = copy.deepcopy(saved_h.get("lits", []))
-        if not saved_lits:
-            raise ValueError(
-                "Aucun lit n'est configuré dans l'hôpital. Veuillez d'abord configurer votre hôpital sur la page « Visualiser l'Hôpital »."
-            )
         for b in saved_lits:
             r_id = b.get("room_id", b["id"])
             auto_room_caps[r_id] = auto_room_caps.get(r_id, 0) + 1
@@ -1212,6 +1293,10 @@ def _simple_form_data() -> tuple[dict, dict, list, list]:
             if days:
                 closures.setdefault(bed_id, [])
                 closures[bed_id] = sorted(set(closures[bed_id] + days))
+
+    horizon = _validate_general_planning_inputs(
+        raw_horizon, patients, beds, use_saved_beds=use_saved_beds
+    )
 
     data = {"patients": patients, "lits": beds}
     room_capacity_text = request.form.get("capacite_chambres", "").strip()
@@ -2852,7 +2937,7 @@ def simuler_crise_what_if():
                 for d_k, val in by_day.items():
                     by_day[d_k] = max(1, round(float(val) * 0.6, 1))
         data_after["capacite_soins"] = caps
-        crisis_label = "Pénurie de personnel infirmier M6 (-40 % d'heures de soins disponibles)"
+        crisis_label = "Pénurie de personnel infirmier (-40 % d'heures de soins disponibles)"
     else:
         crisis_label = "Réoptimisation du scénario"
 
@@ -2944,7 +3029,7 @@ def _parse_patient_age(raw_age: str | int | None) -> int | None:
         return None
     try:
         val = int(float(str(raw_age).strip()))
-        return val if 0 <= val <= 130 else None
+        return val if 0 <= val <= 120 else None
     except ValueError:
         return None
 
@@ -3296,6 +3381,8 @@ def affecter_urgence_maintenant():
     }
 
     room_caps = {}
+    reservations = state.get("reservations_lits", [])
+    req_start_urg = _parse_iso_date(date_entree_iso)
     for b in saved_beds:
         r_id = b.get("room_id", b["id"])
         room_caps[r_id] = room_caps.get(r_id, 0) + 1
@@ -3303,6 +3390,21 @@ def affecter_urgence_maintenant():
             for mate in saved_beds:
                 if mate.get("room_id") == r_id and not mate.get("occupied"):
                     mate["allowed_gender"] = b["occupied_gender"]
+        if req_start_urg is not None and reservations and b.get("available", True) and not b.get("occupied"):
+            ok_period, _, _ = _evaluate_bed_for_period(
+                bed=b,
+                req_start=req_start_urg,
+                req_duration=solver_stay,
+                all_beds=saved_beds,
+                reservations=reservations,
+                service=service,
+                care_level=int(care_level),
+                isolation_required=isolation,
+                required_equipment=equipments,
+                gender=gender_code,
+            )
+            if not ok_period:
+                b["available"] = False
 
     data = {
         "patients": [emergency_patient],
@@ -3743,7 +3845,11 @@ def resultats_m7():
                 data = _csv_data(content)
             else:
                 raise ValueError("Formats acceptés : CSV ou JSON.")
-            horizon_up = int(request.form.get("horizon_jours", "7"))
+            horizon_up = _validate_general_planning_inputs(
+                request.form.get("horizon_jours", "7"),
+                data.get("patients", []),
+                data.get("lits", data.get("beds", [])),
+            )
             params = {
                 "horizon_jours": horizon_up,
                 "fermetures_lits": _parse_closures(

@@ -9,10 +9,10 @@ def test_tournee_ouverte_avec_attente():
             {"id": "Ahmed", "duree_soin": 30, "fenetre_debut": 500, "fenetre_fin": 540},
             {"id": "Sara", "duree_soin": 20, "fenetre_debut": 570, "fenetre_fin": 600},
         ],
-        "temps_trajet": [[0, 20, 25], [20, 0, 15], [25, 15, 0]],
+        "temps_trajet": [[0, 20, 35], [20, 0, 15], [35, 15, 0]],
     }
 
-    resultat = solve(data, {"nb_infirmiers": 1, "duree_travail_max": 110})
+    resultat = solve(data, {"nb_infirmiers": 1, "duree_travail_max": 120})
 
     assert resultat["statut"] in {"optimal", "faisable"}
     assert resultat["objectif"] == 35
@@ -20,9 +20,11 @@ def test_tournee_ouverte_avec_attente():
     ahmed, sara = tournee["visites"]
     assert ahmed["patient"] == "Ahmed"
     assert ahmed["debut_soin"] == 500
+    assert ahmed["debut_soin_max"] == 510
     assert sara["patient"] == "Sara"
     assert sara["arrivee"] == 545
     assert sara["debut_soin"] == 570
+    assert sara["debut_soin_max"] == 580
     assert ahmed["depart_au_plus_tard"] == 555
     assert sara["depart_au_plus_tard"] is None
     assert tournee["fin"] == 590

@@ -932,6 +932,7 @@ def solve(data: dict, params: dict) -> dict:
         details_attente = [
             {
                 "patient_id": pid,
+                "nom": patient_by_id[pid].get("nom", pid),
                 "service": patient_by_id[pid]["service_requis"],
                 "urgence": patient_by_id[pid]["urgence"],
                 "jour_arrivee": patient_by_id[pid]["arrivee"],

@@ -210,7 +210,7 @@
                         <span class="m7-detail-value">
                             {% if details.age is not none and details.age != '' %}{{ details.age }} ans{% else %}Âge non précisé{% endif %} · {{ details.sexe_label or 'Non précisé' }}
                         </span>
-                        <span class="m7-detail-sub">Service : {{ details.service|capitalize }}{% if details.bloc %} · {{ details.bloc }}{% endif %}</span>
+                        <span class="m7-detail-sub">Service : {{ details.service|m7_service }}{% if details.bloc %} · {{ details.bloc }}{% endif %}</span>
                     </div>
 
                     {% if assigned %}

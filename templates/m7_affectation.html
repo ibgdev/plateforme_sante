@@ -296,7 +296,7 @@
 
     <datalist id="hospital-services-list">
         {% for srv in all_services %}
-        <option value="{{ srv }}">{{ srv|capitalize }}</option>
+        <option value="{{ srv }}">{{ srv|m7_service }}</option>
         {% endfor %}
     </datalist>
 
@@ -333,7 +333,7 @@
                         <div class="m7-urg-row2" style="margin-top:0;">
                             <div class="m7-urg-field">
                                 <label for="urg-age">Âge *</label>
-                                <input id="urg-age" name="urg_age" type="number" min="0" max="130" value="{{ pf.age if pf.age is not none and pf.age != '' else '' }}" placeholder="Ex : 45" required>
+                                <input id="urg-age" name="urg_age" type="number" min="0" max="120" value="{{ pf.age if pf.age is not none and pf.age != '' else '' }}" placeholder="Ex : 45" required>
                             </div>
                             <div class="m7-urg-field">
                                 <label for="urg-gender">Sexe *</label>
@@ -352,7 +352,7 @@
                             {% set pf_srv = (pf.service or request.args.get('service') or '')|lower %}
                             <select id="urg-service" name="urg_service">
                                 {% for srv in all_services %}
-                                <option value="{{ srv }}" {% if pf_srv == srv|lower %}selected{% endif %}>{{ srv|capitalize }}</option>
+                                <option value="{{ srv }}" {% if pf_srv == srv|lower %}selected{% endif %}>{{ srv|m7_service }}</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -411,6 +411,8 @@
                     <input type="hidden" id="urg-pref-bed" name="urg_preferred_bed" value="{{ request.args.get('lit', '') }}">
                     <input type="hidden" id="urg-action" name="urg_action" value="assign">
 
+                    <div id="urg-validation-error" class="m7-error" hidden role="alert" style="margin-top:.75rem;"></div>
+
                     <button type="button" id="urg-search-beds-btn" class="m7-btn m7-btn-urgent" style="width:100%; justify-content:center; margin-top:.95rem; padding:.75rem;">
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Chercher un lit
                     </button>
@@ -431,7 +433,7 @@
                             <tr>
                                 <td><strong>{{ h.nom }}</strong> <span style="color:#64748b; font-size:0.78rem;">({{ h.patient_id }})</span></td>
                                 <td>{% if h.age is not none and h.age != '' %}{{ h.age }} ans{% else %}—{% endif %} · {{ h.sexe_label or (h.sexe if h.sexe else '—') }}</td>
-                                <td>{{ h.service|capitalize }}</td>
+                                <td>{{ h.service|m7_service }}</td>
                                 <td><strong>{{ h.lit_id }}</strong> · Ch. {{ h.chambre }}</td>
                                 <td>{{ h.date_entree or h.horodatage }}</td>
                                 <td>
@@ -846,17 +848,25 @@
             if (selectedSummary) selectedSummary.textContent = "";
         }
 
+        const M7_SERVICE_LABELS = {{ m7_service_labels | tojson }};
+        const formatServiceLabel = (s) => {
+            const raw = String(s || "").trim();
+            if (!raw) return "";
+            return M7_SERVICE_LABELS[raw.toLowerCase()] || (raw.charAt(0).toUpperCase() + raw.slice(1));
+        };
+
         function renderEmergencySearchResults(openModal = false) {
             if (!compatContainer) return;
             if (openModal && compatModal && !compatModal.open) {
                 compatModal.showModal();
             }
             const srv = (document.getElementById("urg-service")?.value || "").toLowerCase();
+            const srvLabel = formatServiceLabel(srv);
             const chosenBed = prefBedInput?.value || "";
 
             if (lastUrgMatches.length > 0) {
                 if (compatHeadline) {
-                    compatHeadline.innerHTML = `<strong style="color:#047857;">${lastUrgMatches.length} lit(s) compatible(s) et disponible(s)</strong> en ${srv}. Sélectionnez un lit ci-dessous puis cliquez sur « Affecter le patient ».`;
+                    compatHeadline.innerHTML = `<strong style="color:#047857;">${lastUrgMatches.length} ${lastUrgMatches.length > 1 ? "lits compatibles et disponibles" : "lit compatible et disponible"}</strong> en ${srvLabel}. Sélectionnez un lit ci-dessous puis cliquez sur « Affecter le patient ».`;
                 }
                 compatContainer.innerHTML = lastUrgMatches.map((b, idx) => {
                     const isSelected = chosenBed === b.id;
@@ -896,7 +906,7 @@
                 }
             } else {
                 if (compatHeadline) {
-                    compatHeadline.innerHTML = `<strong style="color:#be123c;">Aucun lit compatible et disponible</strong> dans le service « ${srv} » pour ces critères.`;
+                    compatHeadline.innerHTML = `<strong style="color:#be123c;">Aucun lit compatible et disponible</strong> dans le service « ${srvLabel} » pour ces critères.`;
                 }
                 compatContainer.innerHTML = `
                     <div style="grid-column:1/-1; padding:1rem; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:0.85rem;">
@@ -957,20 +967,90 @@
             renderEmergencySearchResults(true);
         }
 
+        const urgValidationError = document.getElementById("urg-validation-error");
+
+        function validateEmergencyForm() {
+            if (!emergencyForm) return true;
+            const nomEl = document.getElementById("urg-nom");
+            const prenomEl = document.getElementById("urg-prenom");
+            const ageEl = document.getElementById("urg-age");
+            const stayEl = document.getElementById("urg-stay");
+
+            [nomEl, prenomEl, ageEl, stayEl].forEach((el) => el?.setCustomValidity(""));
+            const errors = [];
+
+            if (nomEl && !nomEl.value.trim()) {
+                const msg = "Le nom du patient est obligatoire.";
+                nomEl.setCustomValidity(msg);
+                errors.push(msg);
+            }
+            if (prenomEl && !prenomEl.value.trim()) {
+                const msg = "Le prénom du patient est obligatoire.";
+                prenomEl.setCustomValidity(msg);
+                errors.push(msg);
+            }
+            if (ageEl) {
+                const rawAge = ageEl.value.trim();
+                const ageVal = Number(rawAge);
+                if (rawAge === "" || Number.isNaN(ageVal) || ageVal < 0 || ageVal > 120) {
+                    const msg = "L'âge doit être compris entre 0 et 120 ans.";
+                    ageEl.setCustomValidity(msg);
+                    errors.push(msg);
+                }
+            }
+            if (stayEl && stayEl.value.trim() !== "") {
+                const stayVal = Number(stayEl.value.trim());
+                if (Number.isNaN(stayVal) || stayVal < 1 || stayVal > 365) {
+                    const msg = "La durée estimée doit être supérieure ou égale à 1 jour (max 365).";
+                    stayEl.setCustomValidity(msg);
+                    errors.push(msg);
+                }
+            }
+
+            const valid = emergencyForm.reportValidity();
+            if (!valid || errors.length > 0) {
+                if (urgValidationError) {
+                    urgValidationError.textContent = errors.length
+                        ? errors.join(" · ")
+                        : "Veuillez corriger les champs invalides avant de rechercher un lit.";
+                    urgValidationError.hidden = false;
+                }
+                return false;
+            }
+            if (urgValidationError) {
+                urgValidationError.textContent = "";
+                urgValidationError.hidden = true;
+            }
+            return true;
+        }
+
+        ["urg-nom", "urg-prenom", "urg-age", "urg-stay"].forEach((id) => {
+            const el = document.getElementById(id);
+            const clearErr = () => {
+                el?.setCustomValidity("");
+                if (urgValidationError) {
+                    urgValidationError.textContent = "";
+                    urgValidationError.hidden = true;
+                }
+            };
+            el?.addEventListener("input", clearErr);
+            el?.addEventListener("change", clearErr);
+        });
+
         searchBedsBtn?.addEventListener("click", () => {
-            if (emergencyForm && !emergencyForm.reportValidity()) return;
+            if (!validateEmergencyForm()) return;
             searchCompatibleUrgencyBeds();
         });
 
         confirmAssignBtn?.addEventListener("click", () => {
             if (!prefBedInput?.value) return;
-            if (emergencyForm && !emergencyForm.reportValidity()) return;
+            if (!validateEmergencyForm()) return;
             if (urgActionInput) urgActionInput.value = "assign";
             emergencyForm?.submit();
         });
 
         confirmWaitBtn?.addEventListener("click", () => {
-            if (emergencyForm && !emergencyForm.reportValidity()) return;
+            if (!validateEmergencyForm()) return;
             if (prefBedInput) prefBedInput.value = "";
             if (urgActionInput) urgActionInput.value = "wait";
             emergencyForm?.submit();

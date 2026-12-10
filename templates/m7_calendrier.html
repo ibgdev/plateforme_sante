@@ -288,7 +288,7 @@
                 <select id="hcal-service-filter" aria-label="Filtrer par service">
                     <option value="">Tous les services ({{ services_list|length }})</option>
                     {% for srv in services_list %}
-                    <option value="{{ srv|lower }}">{{ srv|capitalize }}</option>
+                    <option value="{{ srv|lower }}">{{ srv|m7_service }}</option>
                     {% endfor %}
                 </select>
                 <input type="search" id="hcal-search" placeholder="Rechercher lit, chambre, patient…" aria-label="Rechercher">
@@ -329,7 +329,7 @@
                             {% if row.isolation %}<span class="m7-iso-tag">ISO</span>{% endif %}
                             {% if row.cleaning_days > 0 %}<span class="m7-clean-tag">Nett. {{ row.cleaning_days }}j</span>{% endif %}
                             <div style="font-size:.72rem; color:#0f766e; font-weight:650;">
-                                {{ row.service|capitalize }} · Niv. {{ row.care_level }}
+                                {{ row.service|m7_service }} · Niv. {{ row.care_level }}
                             </div>
                         </td>
                         {% for cell in row.cells %}
@@ -371,7 +371,7 @@
                     {% for r in reservations %}
                     <tr>
                         <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;"><strong>{{ r.nom }}</strong> <span style="color:#64748b; font-size:.76rem;">({{ r.patient_id }})</span></td>
-                        <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;">{{ r.service|capitalize }}</td>
+                        <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;">{{ r.service|m7_service }}</td>
                         <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;"><strong>{{ r.lit_id }}</strong> · Ch. {{ r.chambre }}</td>
                         <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;">Du <strong>{{ r.date_debut }}</strong> au <strong>{{ r.date_fin }}</strong> ({{ r.duree_jours }} j)</td>
                         <td style="padding:.5rem .6rem; border-bottom:1px solid #e2e8f0;">

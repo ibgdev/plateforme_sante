@@ -1,0 +1,11 @@
+id,nom,x,y,cout_fixe,type
+S001,Clinique candidate Ariana (FICTIF),10.19,36.865,420000,clinique
+S002,Clinique candidate Centre Tunis (FICTIF),10.178,36.805,560000,clinique
+S003,Clinique candidate Ben Arous (FICTIF),10.22,36.75,390000,clinique
+S004,Clinique candidate Manouba (FICTIF),10.095,36.81,350000,clinique
+S005,Clinique candidate La Marsa (FICTIF),10.326,36.88,610000,clinique
+S006,Clinique candidate Le Bardo (FICTIF),10.137,36.811,370000,clinique
+S007,Clinique candidate Radès (FICTIF),10.278,36.766,330000,clinique
+S008,Clinique candidate Hammam-Lif (FICTIF),10.339,36.73,310000,clinique
+S009,Clinique candidate Raoued (FICTIF),10.191,36.902,290000,clinique
+S010,Clinique candidate Fouchana (FICTIF),10.172,36.704,300000,clinique

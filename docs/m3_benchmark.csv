@@ -1,0 +1,7 @@
+patients,Glouton coût,Glouton temps (s),Écart glouton (%),OR-Tools coût,OR-Tools temps (s),Gurobi statut,Gurobi coût,Gurobi temps (s),Écart OR-Tools (%),Écart Gurobi (%)
+4,304.0,0.004,14.29,266.0,3.024,optimal,266.0,0.054,0.0,0.0
+6,1002.0,0.005,83.85,545.0,3.006,optimal,545.0,0.313,0.0,0.0
+8,2192.0,0.005,36.91,1601.0,3.007,optimal,1601.0,5.809,0.0,0.0
+10,5915.0,0.006,18.18,5077.0,3.008,faisable,5005.0,30.138,1.44,59.4325
+12,7088.0,0.008,19.11,5962.0,3.011,faisable,5951.0,30.142,0.18,79.9082
+14,14658.0,0.008,37.94,10626.0,3.01,Erreur Gurobi : Model too large for size,,0.06,,

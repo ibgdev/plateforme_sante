@@ -1,33 +1,65 @@
+{%- set seg = request.path.strip('/').split('/')[0] -%}
+{%- set mod = seg if seg in ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'] else 'home' -%}
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-module="{{ mod }}" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Plateforme Santé Régionale — RO{% endblock %}</title>
+    <script>
+        (function () {
+            try {
+                var q = new URLSearchParams(location.search).get('theme');
+                if (q === 'dark' || q === 'light') localStorage.setItem('sro-theme', q);
+                var t = localStorage.getItem('sro-theme') === 'dark' ? 'dark' : 'light';
+                localStorage.setItem('m5_theme_v1', t);
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+        })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon-' ~ mod ~ '.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme_modules.css') }}">
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
 </head>
-<body>
+<body class="mod-{{ mod }}">
+    {% set nav_items = [
+        ('m1.page_m1', 'Cliniques', '/m1', 'm1'),
+        ('m2.page_m2', 'Ambulances', '/m2', 'm2'),
+        ('m3.page_m3', 'Tournées', '/m3', 'm3'),
+        ('m4.page_m4', 'Infirmiers', '/m4', 'm4'),
+        ('m5.page_m5', 'Blocs opératoires', '/m5', 'm5'),
+        ('m6.page_m6', 'Personnel', '/m6', 'm6'),
+        ('m7.page_m7', 'Lits', '/m7', 'm7'),
+        ('m8.page_m8', 'Budget', '/m8', 'm8'),
+    ] %}
     <header class="navbar">
-        <a class="brand" href="{{ url_for('index') }}">Plateforme Santé RO</a>
-        <nav class="nav-links">
-            <a href="{{ url_for('index') }}">Accueil</a>
-            <a href="{{ url_for('m1.page_m1') }}">M1</a>
-            <a href="{{ url_for('m2.page_m2') }}">M2</a>
-            <a href="{{ url_for('m3.page_m3') }}">M3</a>
-            <a href="{{ url_for('m4.page_m4') }}">M4</a>
-            <a href="{{ url_for('m5.page_m5') }}">M5</a>
-            <a href="{{ url_for('m6.page_m6') }}">M6</a>
-            <a href="{{ url_for('m7.page_m7') }}">M7</a>
-            <a href="{{ url_for('m8.page_m8') }}">M8</a>
+        <a class="brand" href="{{ url_for('index') }}" aria-label="Santé RO — Accueil">
+            <img class="brand-logo" src="{{ url_for('static', filename='img/logo-' ~ mod ~ '.svg') }}" alt="" width="34" height="34">
+            <span class="brand-text">Santé<b>RO</b></span>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="nav-links">
+            <span></span><span></span><span></span>
+        </button>
+        <nav class="nav-links" id="nav-links">
+            <a href="{{ url_for('index') }}" {% if request.path == '/' %}class="active" aria-current="page"{% endif %}>Accueil</a>
+            {% for endpoint, label, prefix, key in nav_items %}
+            <a href="{{ url_for(endpoint) }}" data-module-link="{{ key }}" {% if request.path.startswith(prefix) %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+            <button class="theme-toggle" type="button" aria-label="Passer en mode sombre" title="Mode sombre" aria-pressed="false">
+                <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            </button>
         </nav>
     </header>
 
-    <main class="container">
+    <main class="container{% block main_class %}{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -338,15 +338,16 @@ def _calculer_indicateurs(
     planning.sort(key=lambda item: (item["salle"], item["debut_min"]))
 
     capacite_salle_min = nb_creneaux_normaux * duree_creneau
-    taux_par_salle = [round(100.0 * occupation_salles_min[s] / capacite_salle_min, 1) for s in range(nb_salles)]
+    taux_par_salle_brut = [100.0 * occupation_salles_min[s] / capacite_salle_min for s in range(nb_salles)]
+    taux_par_salle = [round(v, 1) for v in taux_par_salle_brut]
     taux_occupation: dict[str, float] = {f"Salle {s + 1}": taux_par_salle[s] for s in range(nb_salles)}
     capacite_totale_min = nb_salles * capacite_salle_min
     taux_occupation["global"] = round(100.0 * sum(occupation_salles_min) / capacite_totale_min, 1)
 
-    moyenne_salles = sum(taux_par_salle) / len(taux_par_salle) if taux_par_salle else 0.0
+    moyenne_salles = sum(taux_par_salle_brut) / len(taux_par_salle_brut) if taux_par_salle_brut else 0.0
     variance_salles = (
-        sum((v - moyenne_salles) ** 2 for v in taux_par_salle) / len(taux_par_salle)
-        if taux_par_salle
+        sum((v - moyenne_salles) ** 2 for v in taux_par_salle_brut) / len(taux_par_salle_brut)
+        if taux_par_salle_brut
         else 0.0
     )
     equilibre_salles = {

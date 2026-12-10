@@ -27,10 +27,12 @@ def preparer_donnees(formulaire: dict) -> tuple[dict, dict]:
     effectif = int(formulaire["nb_infirmiers"])
     depart = lire_heure(formulaire["debut_journee"])
     fin_travail = lire_heure(formulaire["fin_travail"])
-    duree = fin_travail - depart
-    vitesse = float(formulaire["vitesse"])
     if fin_travail > 1440:
         raise ValueError("L’heure limite de fin de travail doit être dans la même journée.")
+    if fin_travail <= depart:
+        raise ValueError("L’heure limite de fin de travail doit être postérieure à l’heure de départ.")
+    duree = fin_travail - depart
+    vitesse = float(formulaire["vitesse"])
     if not isfinite(vitesse) or vitesse <= 0:
         raise ValueError("La vitesse doit être un nombre fini supérieur à zéro.")
 

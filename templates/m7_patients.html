@@ -359,10 +359,12 @@
                 return;
             }
 
+            const M7_SERVICE_LABELS = {{ m7_service_labels | tojson }};
             tbody.innerHTML = list.map((p) => {
                 const fullName = p.prenom ? `${esc(p.nom)} ${esc(p.prenom)}` : esc(p.nom_complet || p.nom);
                 const ageTxt = (p.age !== null && p.age !== undefined && p.age !== "") ? `${esc(p.age)} ans` : "—";
-                const srvTxt = p.service ? esc(p.service.charAt(0).toUpperCase() + p.service.slice(1)) : "—";
+                const rawSrv = String(p.service || "").trim();
+                const srvTxt = rawSrv ? esc(M7_SERVICE_LABELS[rawSrv.toLowerCase()] || (rawSrv.charAt(0).toUpperCase() + rawSrv.slice(1))) : "—";
                 const bedInfo = p.lit_id ? `<div style="font-size:0.75rem; color:#64748b;">Lit <strong>${esc(p.lit_id)}</strong>${p.chambre ? ` · Ch. ${esc(p.chambre)}` : ""}</div>` : "";
                 const entryTxt = p.date_entree ? esc(p.date_entree) : '<span style="color:#94a3b8;">—</span>';
                 const exitTxt = p.date_sortie

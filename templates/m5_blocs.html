@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}M5 — Cockpit Planning des Blocs Opératoires{% endblock %}
+{% block title %}Cockpit Planning des Blocs Opératoires{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -1801,7 +1801,7 @@
 
     <div class="m5-hero-content">
         <div class="m5-hero-top">
-            <span class="m5-hero-tag">Module M5 · Cockpit Bloc Opératoire</span>
+            <span class="m5-hero-tag">Cockpit Bloc Opératoire</span>
             <span class="m5-status-live">
                 <span class="m5-pulse-dot"></span>
                 Gurobi PLNE &amp; OR-Tools CP-SAT prêts
@@ -3647,9 +3647,11 @@ function basculerColorationGantt(mode) {
         yref: "paper",
         text: `Fermeture ${String(heureFin).padStart(2, "0")}:00`,
         showarrow: false,
-        xanchor: "left",
+        xanchor: "right",
         yanchor: "top",
-        font: { color: "#b91c1c", size: 12 },
+        xshift: -6,
+        yshift: -4,
+        font: { color: (document.documentElement.getAttribute("data-theme") === "dark") ? "#fca5a5" : "#b91c1c", size: 11 },
     });
 
     if (heureUrgMin !== null && heureUrgMin !== undefined) {

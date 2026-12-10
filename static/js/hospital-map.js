@@ -394,7 +394,7 @@
                 html += `
                     <button type="button" class="m7-dept-chip ${active}" data-jump-dept="${d.key}">
                         <span><i class="${d.icon}" aria-hidden="true"></i> ${d.name}</span>
-                        <span class="m7-dept-chip-pct">${d.available}/${d.total} libres · ${d.occupancyPct}%</span>
+                        <span class="m7-dept-chip-pct">${d.available}/${d.total} ${d.available > 1 ? "libres" : "libre"} · ${d.occupancyPct}%</span>
                     </button>
                 `;
             }
@@ -544,7 +544,7 @@
                             <div class="m7-dept-bar-head">
                                 <strong><i class="${d.icon}" aria-hidden="true"></i> ${d.name}</strong>
                                 <span style="color:#475569; font-weight:600;">
-                                    ${d.occupied} occ. · <span style="color:#059669;">${d.available} libres</span> / ${d.total} lits (${d.occupancyPct}%)
+                                    ${d.occupied} occ. · <span style="color:#059669;">${d.available} ${d.available > 1 ? "libres" : "libre"}</span> / ${d.total} ${d.total > 1 ? "lits" : "lit"} (${d.occupancyPct}%)
                                 </span>
                             </div>
                             <div class="m7-dept-bar-track">
@@ -684,7 +684,7 @@
 
             if (!active) {
                 const freeCount = allBeds.filter((b) => b.effective.code === "available").length;
-                els.finderSummary.innerHTML = `Sélectionnez un critère ci-dessus pour illuminer les lits compatibles sur le plan (<strong>${freeCount}</strong> lits libres actuellement).`;
+                els.finderSummary.innerHTML = `Sélectionnez un critère ci-dessus pour illuminer les lits compatibles sur le plan (<strong>${freeCount}</strong> ${freeCount > 1 ? "lits libres" : "lit libre"} actuellement).`;
             } else if (hits.length > 0) {
                 els.finderSummary.innerHTML = `<strong>${hits.length} lit(s) compatible(s)</strong> mis en évidence sur le plan : <strong>${hits.slice(0, 4).map((b) => b.id).join(", ")}${hits.length > 4 ? "…" : ""}</strong>`;
             } else {
@@ -1163,7 +1163,7 @@
                         <div class="m7-ba-title">Avant Optimisation</div>
                         <div class="m7-ba-metrics">
                             <div><strong>${ba.before.occupied_beds}</strong> lits occupés</div>
-                            <div><strong>${ba.before.available_beds}</strong> lits libres</div>
+                            <div><strong>${ba.before.available_beds}</strong> ${ba.before.available_beds > 1 ? "lits libres" : "lit libre"}</div>
                             <div><strong>${ba.before.waiting_patients}</strong> patients en attente</div>
                             <div><strong>${ba.before.occupancy_rate_pct}%</strong> occupation</div>
                         </div>
@@ -1173,7 +1173,7 @@
                         <div class="m7-ba-title">Après Optimisation Gurobi</div>
                         <div class="m7-ba-metrics">
                             <div><strong style="color:#0d9488;">+${ba.after.new_assignments}</strong> nouvelles affectations</div>
-                            <div><strong>${ba.after.available_beds}</strong> lits libres restants</div>
+                            <div><strong>${ba.after.available_beds}</strong> ${ba.after.available_beds > 1 ? "lits libres restants" : "lit libre restant"}</div>
                             <div><strong>${ba.after.waiting_patients}</strong> en attente</div>
                             <div><strong>${ba.after.occupancy_rate_pct}%</strong> occupation</div>
                         </div>

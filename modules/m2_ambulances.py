@@ -58,11 +58,15 @@ def appliquer_hausse_demande(communes, params):
 
     params["hausse_demande"] = {nom_commune: pourcentage}, par exemple {"Kerkennah": 400}
     veut dire +400 %, donc la demande de Kerkennah est multipliée par 5.
+    Une hausse de -100 % donne une demande nulle ; en dessous, la demande serait négative.
     """
     hausses = params.get("hausse_demande", {})   # {} = pas de hausse par défaut
     nouvelles_communes = {}
     for nom, (x, y, population) in communes.items():
         pourcentage = hausses.get(nom, 0)
+        if pourcentage < -100:
+            raise ValueError(f"La hausse de {nom} doit être au moins -100 % "
+                             "(une demande ne peut pas être négative).")
         nouvelles_communes[nom] = (x, y, population * (1 + pourcentage / 100))
     return nouvelles_communes
 
@@ -104,6 +108,7 @@ def solve(data: dict, params: dict) -> dict:
     # --- Construire le modèle ---
     m = gp.Model("couverture_maximale")
     m.Params.OutputFlag = 0    # cache les lignes techniques de Gurobi
+    m.Params.MIPGap = 0        # on veut l'optimum exact (aucun écart toléré)
 
     # ===== 1. LES VARIABLES =====
     y = m.addVars(bases, vtype=GRB.BINARY, name="y")      # y_j
@@ -117,26 +122,36 @@ def solve(data: dict, params: dict) -> dict:
         m.addConstr(z[i] <= gp.quicksum(y[j] for j in couverture[i]), name=f"couv_{i}")
     m.addConstr(gp.quicksum(y[j] for j in bases) <= K, name="nb_ambulances")
 
-    # ===== 4. RÉSOUDRE =====
+    # ===== 4. RÉSOUDRE (1re passe : couverture maximale) =====
+    m.optimize()
+    if m.Status != GRB.OPTIMAL:
+        temps = time.time() - debut
+        return {"statut": "infaisable", "objectif": 0.0, "solution": {}, "temps": round(temps, 3)}
+    couverture_max = m.ObjVal
+
+    # ===== 5. 2e PASSE : le moins de bases possible =====
+    # À couverture maximale égale, on utilise le moins d'ambulances possible.
+    m.addConstr(gp.quicksum(population[i] * z[i] for i in population) >= couverture_max - 1e-6,
+                name="garder_couverture_max")
+    m.setObjective(gp.quicksum(y[j] for j in bases), GRB.MINIMIZE)
     m.optimize()
 
     temps = time.time() - debut   # on arrête le chronomètre
-    if m.Status != GRB.OPTIMAL:
-        return {"statut": "infaisable", "objectif": 0.0, "solution": {}, "temps": round(temps, 3)}
 
     # --- Préparer le résultat ---
     bases_ouvertes = []
     for j in bases:
         if y[j].X > 0.5:
             bases_ouvertes.append(j)
+    # Une commune est couverte si au moins une de ses bases N_i est ouverte
     communes_couvertes = []
     for i in communes:
-        if z[i].X > 0.5:
+        if any(j in bases_ouvertes for j in couverture[i]):
             communes_couvertes.append(i)
 
     return {
         "statut": "optimal",
-        "objectif": round(m.ObjVal, 2) + 0.0,
+        "objectif": round(couverture_max, 2) + 0.0,   # l'objectif reste la population couverte
         "solution": {
             "bases_ouvertes": bases_ouvertes,
             "communes_couvertes": communes_couvertes,
@@ -185,7 +200,7 @@ def glouton(data: dict, params: dict) -> dict:
                 meilleur_gain = gain
                 meilleure_base = j
         if meilleure_base is None:
-            break               # plus aucune base n'apporte quelqu'un : on arrête
+            break               # plus aucune base n'apporte quelqu'un (gain 0) : on n'ouvre pas de base inutile
         bases_choisies.append(meilleure_base)
         deja_couvertes.update(couvre[meilleure_base])
 
@@ -196,3 +211,50 @@ def glouton(data: dict, params: dict) -> dict:
         "solution": {"bases_ouvertes": bases_choisies, "communes_couvertes": sorted(deja_couvertes)},
         "temps": round(temps, 3),
     }
+
+
+# =====================================================================
+# Courbe : couverture selon le nombre d'ambulances K
+# =====================================================================
+
+def courbe_couverture(data: dict, params: dict, k_max: int) -> list:
+    """Taux de couverture (%) de Gurobi et du glouton pour K = 1, 2, ..., k_max."""
+    communes, _ = preparer_donnees(data)
+    communes = appliquer_hausse_demande(communes, params)
+    demande = sum(c[2] for c in communes.values())   # demande totale du scénario
+
+    courbe = []
+    for K in range(1, k_max + 1):
+        params_K = dict(params, nb_ambulances=K)   # copie des paramètres avec ce K
+        exact = solve(data, params_K)
+        approx = glouton(data, params_K)
+        courbe.append({
+            "K": K,
+            "taux_gurobi": round(100 * exact["objectif"] / demande, 1) if demande else 0.0,
+            "taux_glouton": round(100 * approx["objectif"] / demande, 1) if demande else 0.0,
+        })
+    return courbe
+
+
+# =====================================================================
+# Détail : base ouverte la plus proche de chaque commune
+# =====================================================================
+
+def detail_communes(data: dict, params: dict, bases_ouvertes: list) -> dict:
+    """Pour chaque commune : la base ouverte la plus proche et le temps (min) pour y aller.
+
+    Renvoie {nom: {"base": id ou None, "temps": minutes arrondies à 0,1 ou None}}.
+    """
+    communes, bases = preparer_donnees(data)
+    vitesse = params.get("vitesse", 1.0)
+    details = {}
+    for i, (xi, yi, _) in communes.items():
+        meilleure_base, meilleur_temps = None, None   # None = aucune base ouverte
+        for j in bases_ouvertes:
+            t = temps_trajet((xi, yi), bases[j], vitesse)
+            if meilleur_temps is None or t < meilleur_temps:
+                meilleure_base, meilleur_temps = j, t
+        if meilleur_temps is not None:
+            meilleur_temps = round(meilleur_temps, 1)
+        details[i] = {"base": meilleure_base, "temps": meilleur_temps}
+    return details

@@ -1241,6 +1241,56 @@ def test_m7_hospital_annual_calendar_and_scheduled_allocation_with_cleaning(tmp_
     assert len(m7_routes.load_saved_hospital()["reservations_lits"]) == 0
 
 
+def test_m7_qa_grouped_validation_accents_and_waiting_names():
+    """Vérifie la validation groupée, les libellés accentués et l'affichage du nom dans la liste d'attente."""
+    from routes import m7_routes
+
+    # 1. Dictionnaire centralisé des libellés accentués
+    assert m7_routes.format_service_label("pediatrie") == "Pédiatrie"
+    assert m7_routes.format_service_label("reanimation") == "Réanimation"
+    assert m7_routes.format_service_label("medecine") == "Médecine"
+
+    client = create_app().test_client()
+
+    # 2. Validation groupée sur Planification Générale : horizon=0, 0 lit, 0 patient -> les 3 erreurs ensemble
+    resp_err = client.post(
+        "/m7/resultats",
+        data={"mode": "manual", "horizon_jours": "0", "use_saved_hospital_beds": "false"},
+    )
+    assert resp_err.status_code == 200
+    err_html = resp_err.data.decode("utf-8")
+    assert "horizon_jours" in err_html
+    assert "Au moins un lit" in err_html
+    assert "Au moins un patient" in err_html
+
+    # 3. Carte d'attente sur /m7/resultats : affiche PAT-02 (Beta) + service accentué
+    payload = (
+        b'{"patients":['
+        b'{"id":"PAT-01","nom":"Alpha","service":"pediatrie","urgency":10,"stay_duration":5,"arrival_day":1,"max_wait":0},'
+        b'{"id":"PAT-02","nom":"Beta","service":"pediatrie","urgency":5,"stay_duration":5,"arrival_day":1,"max_wait":0}'
+        b'],"lits":[{"id":"L-PED-01","service":"pediatrie","care_level":3,"available":true,"occupied":false}]}'
+    )
+    resp_wait = client.post(
+        "/m7/resultats",
+        data={
+            "mode": "upload",
+            "horizon_jours": "5",
+            "data_file": (BytesIO(payload), "test_wait.json"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert resp_wait.status_code == 200
+    wait_html = resp_wait.data.decode("utf-8")
+    assert "PAT-02 (Beta)" in wait_html
+    assert "Pédiatrie" in wait_html
+
+    # 4. Page /m7/affectation : validation urgence (0 <= age <= 120) présente
+    aff_html = client.get("/m7/affectation").data.decode("utf-8")
+    assert 'max="120"' in aff_html
+    assert "validateEmergencyForm" in aff_html
+
+
+
 
 
 
