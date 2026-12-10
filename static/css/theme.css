@@ -1,0 +1,1459 @@
+/* ==========================================================================
+   Santé RO — Charte unifiée inspirée de M3 (Clair par défaut + Mode sombre)
+   Chargée APRÈS {% block extra_css %} dans base.html pour harmoniser toutes
+   les pages (Accueil + M1 à M8) avec la couleur principale de chaque module.
+   ========================================================================== */
+
+:root,
+html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f5f7fb;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --surface-3: #f1f5f9;
+    --border: #dbe4ef;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --shadow-sm: 0 2px 6px rgba(15, 23, 42, .05);
+    --shadow-md: 0 12px 30px rgba(15, 23, 42, .07);
+    --radius: 18px;
+    --nav-bg: rgba(5, 14, 26, .95);
+    --nav-text: #cbd7e6;
+    --grid-line: rgba(15, 23, 42, .04);
+    --hero-surface:
+        linear-gradient(108deg, rgba(255, 255, 255, .99) 0%, rgba(248, 250, 252, .96) 58%, rgba(var(--accent-rgb), .09) 100%),
+        repeating-linear-gradient(0deg, transparent 0 31px, rgba(var(--accent-rgb), .045) 32px),
+        repeating-linear-gradient(90deg, transparent 0 31px, rgba(var(--accent-rgb), .045) 32px);
+    --hero-border: rgba(var(--accent-rgb), .26);
+    --table-head: #f1f5f9;
+    --table-even: #f8fafc;
+    --table-hover: rgba(var(--accent-rgb), .06);
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #071321;
+    --surface: #101f33;
+    --surface-2: #152840;
+    --surface-3: #1b314d;
+    --border: #2b405a;
+    --border-strong: #3c5575;
+    --text: #edf4fb;
+    --text-2: #cbd7e6;
+    --muted: #9aadc2;
+    --shadow-sm: 0 4px 12px rgba(0, 0, 0, .28);
+    --shadow-md: 0 16px 38px rgba(0, 0, 0, .34);
+    --nav-bg: rgba(5, 14, 26, .94);
+    --nav-text: #b6c6d8;
+    --grid-line: rgba(105, 151, 198, .06);
+    --hero-surface:
+        linear-gradient(105deg, rgba(7, 18, 33, .98) 0%, rgba(11, 27, 46, .95) 55%, rgba(var(--accent-rgb), .18) 100%),
+        repeating-linear-gradient(0deg, transparent 0 31px, rgba(105, 151, 198, .065) 32px),
+        repeating-linear-gradient(90deg, transparent 0 31px, rgba(105, 151, 198, .065) 32px);
+    --hero-border: rgba(var(--accent-rgb), .38);
+    --table-head: #1a2f4a;
+    --table-even: #13253c;
+    --table-hover: rgba(var(--accent-rgb), .12);
+}
+
+/* ==========================================================================
+   1. FOND AMBIANT STYLE M3 + BARRE DE NAVIGATION UNIFIÉE (TOUS MODULES)
+   ========================================================================== */
+html { scroll-behavior: smooth; }
+
+html body {
+    background-color: var(--bg);
+    background-image:
+        radial-gradient(ellipse at 10% 10%, rgba(var(--accent-rgb), .09), transparent 34rem),
+        radial-gradient(ellipse at 90% 15%, rgba(var(--accent-rgb), .06), transparent 30rem),
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+    color: var(--text);
+    transition: background-color .22s ease, color .22s ease;
+}
+
+::selection { background: rgba(var(--accent-rgb), .26); }
+
+:where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+    accent-color: var(--accent);
+}
+
+/* Navbar unifiée — toujours sombre en mode clair et en mode sombre */
+html body header.navbar {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 1000 !important;
+    min-height: 62px !important;
+    padding: 0.6rem clamp(1rem, 3vw, 2.2rem) !important;
+    background: var(--nav-bg) !important;
+    color: var(--nav-text) !important;
+    border-bottom: 2px solid var(--accent) !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .28) !important;
+    backdrop-filter: blur(16px) saturate(1.2) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.2) !important;
+}
+html body header.navbar .brand {
+    color: #edf4fb !important;
+    font-size: 1.12rem !important;
+    font-weight: 800 !important;
+}
+html body header.navbar .brand b {
+    color: var(--accent) !important;
+}
+html body header.navbar .nav-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.22rem;
+}
+html body header.navbar .nav-links a {
+    padding: 0.42rem 0.78rem !important;
+    border-radius: 999px !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    color: var(--nav-text) !important;
+    background: transparent;
+    transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+html body header.navbar .nav-links a:hover,
+html body header.navbar .nav-links a:focus-visible {
+    background: rgba(var(--accent-rgb), .24) !important;
+    color: #ffffff !important;
+}
+html body header.navbar .nav-links a.active {
+    background: var(--accent) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 14px rgba(var(--accent-rgb), .42) !important;
+}
+html[data-theme="dark"] body header.navbar .nav-links a.active {
+    color: #071321 !important;
+}
+html body header.navbar .nav-toggle {
+    border-color: rgba(255, 255, 255, .24) !important;
+}
+html body header.navbar .nav-toggle span {
+    background: #edf4fb !important;
+}
+@media (max-width: 1000px) {
+    html body header.navbar .nav-links { display: none; width: 100%; flex-direction: column; align-items: stretch; padding-top: .5rem; }
+    html body header.navbar .nav-links.open { display: flex; }
+}
+
+.brand-logo { transition: transform .22s ease; }
+.brand:hover .brand-logo { transform: rotate(-5deg) scale(1.06); }
+
+/* Bouton bascule Clair / Sombre (intégré sur la navbar toujours sombre) */
+.theme-toggle {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    margin-left: .45rem;
+    padding: 0;
+    color: #edf4fb;
+    background: rgba(255, 255, 255, .08);
+    border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform .2s ease, border-color .2s ease, background-color .2s ease;
+}
+.theme-toggle:hover { transform: rotate(14deg); border-color: var(--accent); background: rgba(var(--accent-rgb), .24); }
+.theme-toggle svg { grid-area: 1 / 1; width: 18px; height: 18px; transition: transform .3s ease, opacity .22s ease; }
+.theme-toggle .icon-sun { opacity: 0; transform: rotate(-90deg) scale(.5); color: var(--accent); }
+.theme-toggle .icon-moon { opacity: 1; transform: none; color: #e2e8f0; }
+html[data-theme="dark"] .theme-toggle .icon-sun { opacity: 1; transform: none; }
+html[data-theme="dark"] .theme-toggle .icon-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+
+/* ==========================================================================
+   2. COMPOSANTS GÉNÉRIQUES STYLE M3 (HERO, CARTES SECTION, BOUTONS)
+   ========================================================================== */
+.ro-m3-hero {
+    position: relative;
+    overflow: hidden;
+    padding: clamp(1.5rem, 3vw, 2.3rem);
+    margin-bottom: 1.35rem;
+    background: var(--hero-surface);
+    border: 1px solid var(--hero-border);
+    border-top: 3px solid var(--accent);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+}
+.ro-m3-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(var(--accent-rgb), .35);
+    color: var(--accent-ink);
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+}
+.ro-m3-badge i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+}
+.ro-m3-hero h1 {
+    margin: 0 0 .55rem;
+    color: var(--text);
+    font-size: clamp(1.75rem, 3.6vw, 2.7rem);
+    font-weight: 850;
+    letter-spacing: -.04em;
+    line-height: 1.08;
+}
+.ro-m3-hero h1 span { color: var(--accent); }
+.ro-m3-hero p { margin: 0; max-width: 780px; color: var(--text-2); font-size: .94rem; }
+
+/* Sections .module-zone hors M3 (ex. M1, M4) : même style de carte M3 */
+body:not(.mod-m3) .module-zone {
+    position: relative;
+    overflow: hidden;
+    margin: 1.15rem 0;
+    padding: clamp(1.15rem, 2.4vw, 1.8rem);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-style: solid;
+    border-top: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+}
+body:not(.mod-m3) .module-zone > h2 {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    color: var(--text);
+    font-weight: 800;
+    margin-bottom: .85rem;
+}
+body:not(.mod-m3) .module-zone > h2::before {
+    content: "✦";
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: linear-gradient(145deg, var(--accent), var(--accent-strong));
+    color: #fff;
+    font-size: .82rem;
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), .26);
+}
+body:not(.mod-m3) .module-zone code {
+    padding: .14em .42em;
+    border-radius: 5px;
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    color: var(--accent-ink);
+}
+
+/* ==========================================================================
+   3. PAGE D'ACCUEIL (/) — CLAIR PAR DÉFAUT + SOMBRE + COULEURS DES 8 MODULES
+   ========================================================================== */
+body.mod-home {
+    --ro-teal: var(--accent);
+    --ro-teal-dark: var(--accent-strong);
+    --ro-border: var(--border);
+    --ro-muted: var(--muted);
+}
+body.mod-home .home-hero {
+    color: #ffffff;
+    background:
+        radial-gradient(60% 60% at 80% 20%, rgba(13, 148, 136, .35), transparent 70%),
+        radial-gradient(50% 50% at 10% 90%, rgba(15, 61, 94, .9), transparent 70%),
+        #0f172a;
+    border-bottom: 1px solid rgba(94, 234, 212, .18);
+}
+body.mod-home .home-hero .hero-title { color: #ffffff; }
+body.mod-home .home-hero .hero-eyebrow { color: #5eead4; }
+body.mod-home .home-hero .hero-sub { color: #cbd5e1; }
+body.mod-home .home-hero .hero-stats strong { color: #5eead4; }
+body.mod-home .home-hero .hero-stats span { color: #94a3b8; }
+body.mod-home .home-hero .btn-ghost { color: #ffffff; border-color: rgba(255, 255, 255, .35); background: transparent; }
+body.mod-home .home-hero .btn-ghost:hover { background: rgba(255, 255, 255, .1); color: #ffffff; border-color: rgba(255, 255, 255, .55); }
+body.mod-home .home-hero .scroll-hint { border-color: rgba(255, 255, 255, .4); }
+body.mod-home .home-hero .scroll-hint span { background: #ffffff; }
+
+body.mod-home .home-section-alt { background: var(--surface); border-color: var(--border); }
+body.mod-home .section-head h2,
+body.mod-home .card h3,
+body.mod-home .flow-step h3,
+body.mod-home .journey-step h3 { color: var(--text); }
+body.mod-home .section-head p,
+body.mod-home .card p,
+body.mod-home .flow-step p,
+body.mod-home .journey-step p { color: var(--muted); }
+body.mod-home .card,
+body.mod-home .flow-step,
+body.mod-home .journey-step {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--card-accent, var(--accent)) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+}
+/* Couleur propre à chaque module sur les 8 cartes de la page d'accueil */
+body.mod-home .card[href*="/m1"] { --card-accent: #4f46e5; }
+body.mod-home .card[href*="/m2"] { --card-accent: #ea580c; }
+body.mod-home .card[href*="/m3"] { --card-accent: #e11d48; }
+body.mod-home .card[href*="/m4"] { --card-accent: #7c3aed; }
+body.mod-home .card[href*="/m5"] { --card-accent: #0284c7; }
+body.mod-home .card[href*="/m6"] { --card-accent: #16a34a; }
+body.mod-home .card[href*="/m7"] { --card-accent: #0891b2; }
+body.mod-home .card[href*="/m8"] { --card-accent: #d97706; }
+body.mod-home .card .card-tag,
+body.mod-home .card .card-link { color: var(--card-accent, var(--accent)) !important; }
+html[data-theme="dark"] body.mod-home .home-footer { background: #050e1a; border-top: 1px solid var(--border); color: var(--muted); }
+
+/* ==========================================================================
+   3bis. MODULE M1 (/m1/ — INDIGO) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m1 .m1 {
+    --m1-green: var(--accent);
+    --m1-deep: var(--text);
+    --m1-sage: var(--accent-soft);
+    --m1-violet: var(--accent);
+    --m1-muted: var(--muted);
+    --m1-line: var(--border);
+    color: var(--text);
+}
+body.mod-m1 .m1-hero {
+    margin: 0 0 1.35rem;
+    padding: clamp(1.35rem, 2.8vw, 2.1rem);
+    background: var(--hero-surface);
+    border: 1px solid var(--hero-border);
+    border-top: 3px solid var(--accent);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+}
+body.mod-m1 .m1-hero h1 {
+    color: var(--text);
+    font-weight: 850;
+    letter-spacing: -.035em;
+}
+body.mod-m1 .m1-hero p { color: var(--text-2); margin-bottom: 0; }
+body.mod-m1 .m1-eyebrow { color: var(--accent-ink); }
+body.mod-m1 .m1-badge {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border: 1px solid rgba(var(--accent-rgb), .34);
+}
+body.mod-m1 :is(.m1 h2, .m1 h3, .m1 h4, .m1-field, .m1-manage-launch strong, .m1-geography-note > div > strong, .m1-selection-recap strong, .m1-loading strong, .m1-scenario-card-heading > strong, .m1-chart-row > strong, .m1-distance-observations > article > strong, .m1-distance-interpretation h4, .m1-clinic-result h4, .m1-clinic-facts strong, .m1-model-summary strong, .m1-secondary-metrics strong, .m1-manager-stats strong) {
+    color: var(--text);
+}
+body.mod-m1 :is(.m1 p, .m1-sub, .m1-result-intro, .m1-choice small, .m1-site-meta, .m1-selection-recap ul, .m1-loading span:not(.m1-spinner), .m1-manager-footer, .m1-scenario-card > p, .m1-scenario-card > small, .m1-chart-row > span, .m1-distance-observations > article header > span:last-child, .m1-distance-observations > article > small, .m1-distance-interpretation p, .m1-cost-explanation p, .m1-coordinate-legend, .m1-clinic-facts span, .m1-model-summary > span, .m1-secondary-metrics span, .m1-manager-stats span, .m1-muted) {
+    color: var(--text-2);
+}
+
+/* Panneaux et cartes */
+body.mod-m1 .m1-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+}
+body.mod-m1 .m1-config-step { border-top-color: var(--border); }
+body.mod-m1 .m1-wizard-actions,
+body.mod-m1 .m1-result-heading,
+body.mod-m1 .m1-manager-header,
+body.mod-m1 .m1-scenario-header {
+    border-color: var(--border);
+}
+body.mod-m1 .m1-kpi {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+}
+body.mod-m1 .m1-kpi > span { color: var(--muted); }
+body.mod-m1 .m1-kpi > strong { color: var(--accent-ink); }
+body.mod-m1 .m1-kpi strong small,
+body.mod-m1 .m1-kpi > small { color: var(--muted); }
+body.mod-m1 .m1-multicriteria-kpis .m1-kpi-score {
+    background: linear-gradient(145deg, var(--accent-soft), var(--surface-2) 82%);
+    border-color: rgba(var(--accent-rgb), .38);
+}
+body.mod-m1 .m1-multicriteria-kpis .m1-kpi-score > strong { color: var(--accent); }
+body.mod-m1 .m1-multicriteria-details {
+    background: var(--surface-2);
+    border-color: var(--border);
+}
+body.mod-m1 .m1-multicriteria-details > summary { color: var(--text); }
+body.mod-m1 .m1-multicriteria-details > summary::after {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+}
+body.mod-m1 .m1-multicriteria-details[open] > summary { border-bottom-color: var(--border); }
+body.mod-m1 .m1-multicriteria-weights > strong,
+body.mod-m1 .m1-multicriteria-extra strong { color: var(--text); }
+body.mod-m1 .m1-multicriteria-weights > span {
+    background: var(--accent-soft);
+    border-color: rgba(var(--accent-rgb), .32);
+    color: var(--accent-ink);
+}
+body.mod-m1 .m1-multicriteria-detail-grid { background: var(--surface); }
+body.mod-m1 .m1-multicriteria-formula {
+    background: var(--surface-3);
+    border-color: var(--border);
+}
+body.mod-m1 .m1-multicriteria-formula > span,
+body.mod-m1 .m1-multicriteria-extra { color: var(--muted); }
+body.mod-m1 .m1-multicriteria-formula code { color: var(--accent-ink); }
+
+body.mod-m1 :is(
+    .m1-clinic, .m1-clinic-result, .m1-manage-launch, .m1-selection-recap > div,
+    .m1-secondary-metrics, .m1-distance-observations > article,
+    .m1-model-summary > span, .m1-manager-stats article,
+    .m1-scenario-editor, .m1-scenario-card, .m1-scenario-chart-block
+) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+}
+body.mod-m1 .m1-secondary-metrics > div + div { border-color: var(--border); }
+
+body.mod-m1 :is(
+    .m1-decision-box, .m1-distance-interpretation, .m1-loading,
+    .m1-geography-note, .m1-scenario-final-banner
+) {
+    background: var(--accent-soft);
+    border: 1px solid rgba(var(--accent-rgb), .32);
+    color: var(--text);
+}
+body.mod-m1 :is(
+    .m1-understand, .m1-distance-method, .m1-objective-note,
+    .m1-note, .m1-cost-explanation
+) {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    color: var(--text-2) !important;
+}
+body.mod-m1 :is(
+    .m1-step-number, .m1-decision-mark, .m1-clinic-icon,
+    .m1-distance-icon, .m1-interpretation-icon, .m1-geo-icon,
+    .m1-upload-icon, .m1-info-icon
+) {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+}
+body.mod-m1 .m1-distance-icon.far {
+    background: rgba(217, 119, 6, .14);
+    color: #d97706;
+}
+html[data-theme="dark"] body.mod-m1 .m1-distance-icon.far { color: #fbbf24; }
+
+/* Stepper et sélection */
+body.mod-m1 .m1-wizard-progress button { color: var(--muted); }
+body.mod-m1 .m1-wizard-progress li.is-current button { color: var(--text); }
+body.mod-m1 .m1-wizard-progress li.is-complete button { color: var(--accent-ink); }
+body.mod-m1 .m1-progress-index {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--muted);
+}
+body.mod-m1 .m1-wizard-progress li.is-current .m1-progress-index {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .22);
+}
+html[data-theme="dark"] body.mod-m1 .m1-wizard-progress li.is-current .m1-progress-index { color: #071321; }
+body.mod-m1 .m1-wizard-progress li.is-complete .m1-progress-index {
+    border-color: rgba(var(--accent-rgb), .45);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+}
+body.mod-m1 .m1-progress-track { background: var(--border); }
+body.mod-m1 .m1-progress-track span { background: var(--accent); }
+
+body.mod-m1 .m1-count-badge {
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-color: var(--border);
+}
+body.mod-m1 :is(
+    .m1-count-badge.selected, .m1-id-badge, .m1-type-badge,
+    .m1-site-pill, .m1-final-choice-note, .m1-scenario-final-badge,
+    .m1-scenario-initial-badge, .m1-status
+) {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border: 1px solid rgba(var(--accent-rgb), .3);
+}
+body.mod-m1 .m1-status.optimal {
+    background: rgba(22, 163, 74, .14);
+    color: #15803d;
+    border-color: rgba(22, 163, 74, .32);
+}
+html[data-theme="dark"] body.mod-m1 .m1-status.optimal { color: #86efac; }
+body.mod-m1 .m1-status.feasible {
+    background: rgba(217, 119, 6, .14);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, .32);
+}
+html[data-theme="dark"] body.mod-m1 .m1-status.feasible { color: #fcd34d; }
+body.mod-m1 .m1-status.infeasible {
+    background: rgba(239, 68, 68, .14);
+    color: #dc2626;
+    border-color: rgba(239, 68, 68, .35);
+}
+html[data-theme="dark"] body.mod-m1 .m1-status.infeasible { color: #fecaca; }
+
+body.mod-m1 :is(.m1-choice, .m1-choice-large) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+}
+body.mod-m1 .m1-choice input { accent-color: var(--accent); }
+body.mod-m1 .m1-choice-large:hover {
+    border-color: rgba(var(--accent-rgb), .55);
+    box-shadow: var(--shadow-sm);
+}
+body.mod-m1 .m1-choice-large.is-selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+body.mod-m1 .m1-spinner {
+    border-color: rgba(var(--accent-rgb), .25);
+    border-top-color: var(--accent);
+}
+body.mod-m1 .m1-scenario-loading { color: var(--accent-ink); }
+
+/* Boutons */
+body.mod-m1 .m1-btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    border: 1px solid var(--accent);
+    color: #fff;
+    border-radius: 10px;
+    box-shadow: 0 6px 16px rgba(var(--accent-rgb), .25);
+}
+html[data-theme="dark"] body.mod-m1 .m1-btn { color: #071321; font-weight: 750; }
+body.mod-m1 .m1-btn:hover {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    filter: brightness(1.06);
+}
+body.mod-m1 .m1-btn.secondary,
+html[data-theme="dark"] body.mod-m1 .m1-btn.secondary {
+    background: var(--surface-2);
+    color: var(--accent-ink);
+    border: 1px solid var(--border-strong);
+    box-shadow: none;
+}
+body.mod-m1 .m1-btn.secondary:hover,
+html[data-theme="dark"] body.mod-m1 .m1-btn.secondary:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    filter: none;
+}
+body.mod-m1 .m1-btn.danger,
+html[data-theme="dark"] body.mod-m1 .m1-btn.danger {
+    background: rgba(239, 68, 68, .12);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, .32);
+    box-shadow: none;
+}
+html[data-theme="dark"] body.mod-m1 .m1-btn.danger { color: #fca5a5; }
+body.mod-m1 .m1-text-button { color: var(--accent-ink); }
+
+/* Champs de saisie et tableaux */
+body.mod-m1 :is(.m1 input:not([type=checkbox]):not([type=file]), .m1 select, .m1-assignment-heading select) {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+}
+html[data-theme="dark"] body.mod-m1 :is(.m1 input:not([type=checkbox]):not([type=file]), .m1 select, .m1-assignment-heading select) {
+    background: #0c1b2e;
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+body.mod-m1 :is(.m1 input:not([type=checkbox]):not([type=file]), .m1 select):focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2);
+}
+
+body.mod-m1 :is(.m1-table-wrap, .m1-manager-table-wrap) { border-color: var(--border); }
+body.mod-m1 .m1-table th,
+body.mod-m1 .m1-table td { border-color: var(--border); color: var(--text); }
+body.mod-m1 .m1-table th { background: var(--table-head); color: var(--text); }
+body.mod-m1 .m1-table tbody tr:nth-child(even) td { background: var(--table-even); }
+body.mod-m1 .m1-table tbody tr:hover td { background: var(--table-hover); }
+body.mod-m1 .m1-result-table th[data-sort]:hover { color: var(--accent-ink); }
+body.mod-m1 :is(.m1-table tr.m1-far, .m1-result-table .m1-far) { background: rgba(245, 158, 11, .11); }
+html[data-theme="dark"] body.mod-m1 :is(.m1-table tr.m1-far, .m1-result-table .m1-far) { background: rgba(245, 158, 11, .16); }
+body.mod-m1 .m1-result-table .m1-far td:first-child:before { background: var(--accent); }
+
+/* Modales, menus, alertes et légendes */
+body.mod-m1 .m1-manager-shell {
+    width: min(1000px, calc(100vw - 28px));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    box-shadow: var(--shadow-md);
+}
+body.mod-m1 :is(.m1-scenario-shell, .m1-confirm-dialog, .m1-row-menu-pop) {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    box-shadow: var(--shadow-md);
+}
+body.mod-m1 :is(.m1-dialog-close, .m1-row-menu summary, .m1-manager-search, .m1-file-selection, .m1-scenario-picker label, .m1-dropzone, .m1-chart-track, .m1-comparison-map) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+}
+body.mod-m1 .m1-dropzone:hover,
+body.mod-m1 .m1-dropzone.is-dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+body.mod-m1 .m1-dropzone > strong,
+body.mod-m1 .m1-file-name { color: var(--text); }
+body.mod-m1 .m1-dropzone > small { color: var(--muted); }
+body.mod-m1 .m1-scenario-picker { border-color: var(--border); }
+body.mod-m1 .m1-scenario-picker legend { color: var(--text); }
+body.mod-m1 .m1-scenario-picker label:hover { background: var(--accent-soft); }
+body.mod-m1 .m1-scenario-picker input { accent-color: var(--accent); }
+body.mod-m1 .m1-row-menu-pop button {
+    background: transparent;
+    color: var(--text);
+}
+body.mod-m1 .m1-row-menu-pop button:hover {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+}
+body.mod-m1 .m1-row-menu-pop button.danger-text { color: #dc2626; }
+html[data-theme="dark"] body.mod-m1 .m1-row-menu-pop button.danger-text { color: #fca5a5; }
+body.mod-m1 .m1-coordinate-legend code {
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    color: var(--accent-ink);
+}
+
+html[data-theme="dark"] body.mod-m1 :is(.m1-alert, .m1-scenario-error, .m1-scenario-map-error) {
+    background: rgba(239, 68, 68, .15);
+    border-color: rgba(239, 68, 68, .4);
+    color: #fecaca;
+}
+html[data-theme="dark"] body.mod-m1 .m1-alert.success {
+    background: rgba(34, 197, 94, .15);
+    border-color: rgba(34, 197, 94, .38);
+    color: #bbf7d0;
+}
+html[data-theme="dark"] body.mod-m1 :is(.m1-p-error, .m1-upload-error) { color: #fca5a5 !important; }
+
+body.mod-m1 .m1-legend,
+body.mod-m1 .m1-map-symbol-legend,
+body.mod-m1 .m1-comparison-legend-item { color: var(--text-2); }
+body.mod-m1 .m1-dot,
+body.mod-m1 .m1-dot.link,
+body.mod-m1 .m1-map-symbol-legend i.link-symbol { background: var(--accent); }
+body.mod-m1 .m1-map-symbol-legend i.clinic-symbol { border-color: var(--accent); background: var(--surface); }
+body.mod-m1 .m1-map-symbol-legend i.zone-symbol { border-color: var(--accent); background: rgba(var(--accent-rgb), .14); }
+body.mod-m1 .m1-advanced-options {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+}
+body.mod-m1 .m1-advanced-options summary { color: var(--accent-ink); }
+
+/* ==========================================================================
+   4. MODULE M2 (/m2/ — ORANGE) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m2 .m2-entete {
+    padding: clamp(1.35rem, 2.8vw, 2.1rem);
+    margin-bottom: 1.25rem;
+    background: var(--hero-surface);
+    border: 1px solid var(--hero-border);
+    border-top: 3px solid var(--accent);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+}
+body.mod-m2 .m2-entete h1 { color: var(--text); font-weight: 850; letter-spacing: -.035em; }
+body.mod-m2 .m2-entete p { color: var(--text-2); margin-bottom: 0; }
+body.mod-m2 .m2-badge {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border: 1px solid rgba(var(--accent-rgb), .34);
+}
+body.mod-m2 .m2-carte {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+}
+body.mod-m2 .m2-carte h2 {
+    color: var(--text);
+    border-left-color: var(--accent);
+    font-weight: 800;
+}
+body.mod-m2 .m2-donnees > summary { color: var(--accent-ink); }
+body.mod-m2 .m2-champ { color: var(--text); }
+body.mod-m2 .m2-champ input,
+body.mod-m2 .m2-champ select,
+body.mod-m2 .m2-table input {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+}
+body.mod-m2 .m2-champ input:focus,
+body.mod-m2 .m2-champ select:focus,
+body.mod-m2 .m2-table input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2);
+}
+body.mod-m2 .m2-bouton {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    border-color: var(--accent);
+    color: #fff;
+    border-radius: 10px;
+    box-shadow: 0 6px 16px rgba(var(--accent-rgb), .25);
+}
+html[data-theme="dark"] body.mod-m2 .m2-bouton { color: #071321; font-weight: 750; }
+body.mod-m2 .m2-bouton:hover { filter: brightness(1.06); }
+body.mod-m2 .m2-secondaire {
+    background: var(--surface-2);
+    color: var(--accent-ink);
+    border-color: var(--border-strong);
+    border-radius: 10px;
+}
+body.mod-m2 .m2-secondaire:hover { background: var(--accent-soft); border-color: var(--accent); }
+body.mod-m2 .m2-ajouter { background: var(--accent-soft); color: var(--accent-ink); }
+body.mod-m2 .m2-nav {
+    top: 64px;
+    background: var(--surface);
+    backdrop-filter: blur(10px);
+    padding: .55rem .65rem;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+}
+body.mod-m2 .m2-nav a { background: var(--accent-soft); color: var(--accent-ink); }
+body.mod-m2 .m2-nav a:hover { background: var(--accent); color: #fff; }
+body.mod-m2 .m2-tuile {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: 14px !important;
+    color: var(--text) !important;
+}
+body.mod-m2 .m2-tuile span { color: var(--muted); }
+body.mod-m2 .m2-gros { color: var(--accent-ink) !important; }
+body.mod-m2 .m2-table th,
+body.mod-m2 .m2-table td { border-color: var(--border); color: var(--text); }
+body.mod-m2 .m2-table th { background: var(--table-head); color: var(--text); }
+body.mod-m2 .m2-table tr:nth-child(even) td { background: var(--table-even); }
+body.mod-m2 .m2-table tr:hover td { background: var(--table-hover); }
+body.mod-m2 .m2-aide { color: var(--muted) !important; }
+body.mod-m2 .m2-titre-resultats { border-top-color: var(--border); color: var(--text); }
+body.mod-m2 .m2-relay-box {
+    margin-top: 1rem;
+    padding: .9rem 1.05rem;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(var(--accent-rgb), .36);
+    border-left: 4px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+body.mod-m2 .m2-relay-text { font-size: .9rem; color: var(--text); }
+html[data-theme="dark"] body.mod-m2 .m2-alerte,
+html[data-theme="dark"] body.mod-m2 .m2-erreur {
+    background: rgba(239, 68, 68, .15);
+    border-color: rgba(239, 68, 68, .4);
+    color: #fecaca;
+}
+
+/* ==========================================================================
+   5. MODULE M4 (/m4/ — VIOLET) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m4 .m4 {
+    --ink: var(--text);
+    --muted: var(--muted);
+    --teal: var(--accent);
+    --line: var(--border);
+    color: var(--text);
+}
+body.mod-m4 .m4-hero {
+    background: var(--hero-surface);
+    border: 1px solid var(--hero-border);
+    border-top: 3px solid var(--accent);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+}
+body.mod-m4 .m4-hero h1 { color: var(--text); font-weight: 850; }
+body.mod-m4 .m4-hero p { color: var(--text-2); }
+body.mod-m4 .m4 input {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+    border-radius: 9px;
+}
+body.mod-m4 .m4 input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2);
+}
+body.mod-m4 .m4 button {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    border-color: var(--accent);
+    color: #fff;
+    border-radius: 10px;
+}
+html[data-theme="dark"] body.mod-m4 .m4 button { color: #071321; }
+body.mod-m4 .m4 button.m4-secondary,
+html[data-theme="dark"] body.mod-m4 .m4 button.m4-secondary {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border-color: rgba(var(--accent-rgb), .35);
+}
+body.mod-m4 .m4 button.m4-supprimer {
+    background: rgba(239, 68, 68, .12);
+    color: #dc2626;
+    border-color: rgba(239, 68, 68, .3);
+}
+html[data-theme="dark"] body.mod-m4 .m4 button.m4-supprimer { color: #fca5a5; }
+body.mod-m4 .m4 thead th { background: var(--table-head); color: var(--text); }
+body.mod-m4 .m4 tbody tr:nth-child(even) { background: var(--table-even); }
+body.mod-m4 .m4-result-grid div {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 12px;
+}
+body.mod-m4 .m4 article {
+    background: var(--surface-2);
+    border-color: var(--border);
+    border-radius: 14px;
+}
+body.mod-m4 .m4-road-pin { background: var(--accent); }
+html[data-theme="dark"] body.mod-m4 .m4-road-map {
+    background: radial-gradient(ellipse at 10% 10%, rgba(var(--accent-rgb), .18), transparent 45%), #0f2136;
+    border-color: var(--border);
+}
+html[data-theme="dark"] body.mod-m4 .m4-notice { background: var(--surface-2); color: var(--text); }
+html[data-theme="dark"] body.mod-m4 .m4-error { background: rgba(239, 68, 68, .16); color: #fecaca; }
+
+/* ==========================================================================
+   6. MODULE M5 (/m5/ — BLEU CIEL) — STYLE M3 + CLAIR / SOMBRE SYNCHRONISÉ
+   ========================================================================== */
+body.mod-m5 #m5-theme-toggle { display: none !important; }
+body.mod-m5 .m5-hero {
+    background: var(--hero-surface) !important;
+    border: 1px solid var(--hero-border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--shadow-md) !important;
+    color: var(--text) !important;
+}
+body.mod-m5 .m5-hero h1 { color: var(--text) !important; }
+body.mod-m5 .m5-hero p { color: var(--text-2) !important; }
+body.mod-m5 .m5-hero-tag,
+body.mod-m5 .m5-status-live {
+    background: var(--accent-soft) !important;
+    color: var(--accent-ink) !important;
+    border-color: rgba(var(--accent-rgb), .34) !important;
+}
+body.mod-m5 .m5-hero-pill {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+body.mod-m5 .m5-hero-pill span { color: var(--muted) !important; }
+body.mod-m5 .m5-hero-pill strong { color: var(--text) !important; }
+body.mod-m5 .m5-card {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: var(--shadow-md) !important;
+}
+body.mod-m5 .m5-kpi {
+    border-top: 3px solid var(--accent) !important;
+}
+body.mod-m5 .m5-step-tab.actif {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .2) !important;
+}
+body.mod-m5 .m5-step-tab.actif .m5-step-num {
+    background: var(--accent) !important;
+    color: #fff !important;
+}
+
+/* ==========================================================================
+   7. MODULE M6 (/m6/ — VERT ÉMERAUDE) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m6 .m6-app {
+    --blue: var(--accent);
+    --blue-dark: var(--accent-strong);
+    --ink: var(--text);
+    --muted: var(--muted);
+    --line: var(--border);
+    --canvas: var(--surface-2);
+    color: var(--text);
+}
+body.mod-m6 .m6-heading {
+    padding: clamp(1.3rem, 2.6vw, 2rem);
+    margin-bottom: 1.25rem;
+    background: var(--hero-surface);
+    border: 1px solid var(--hero-border);
+    border-top: 3px solid var(--accent);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+}
+body.mod-m6 .m6-heading h1 { color: var(--text); }
+body.mod-m6 .m6-eyebrow { color: var(--accent-ink); }
+body.mod-m6 .m6-card {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: var(--shadow-md) !important;
+    color: var(--text);
+}
+body.mod-m6 .m6-button.m6-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
+    border-color: var(--accent) !important;
+    color: #fff !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-button.m6-primary { color: #071321 !important; font-weight: 750; }
+body.mod-m6 .m6-button.m6-secondary {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+body.mod-m6 .m6-button.m6-secondary:hover {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-ink) !important;
+}
+html[data-theme="dark"] body.mod-m6 :is(
+    .m6-step, .m6-people-panel, .m6-person-option, .m6-selected-card,
+    .m6-shift-card, .m6-day-input, .m6-pref-row, .m6-review > div,
+    .m6-review span, .m6-period-badge, .m6-metrics > div, .m6-calendar,
+    .m6-choice, .m6-schema, dialog
+) {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-step.active {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+}
+html[data-theme="dark"] body.mod-m6 :is(input, select, textarea) {
+    background: #0c1b2e !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-result-table th,
+html[data-theme="dark"] body.mod-m6 .m6-result-table td {
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-result-table thead th,
+html[data-theme="dark"] body.mod-m6 .m6-result-table tbody th {
+    background: var(--table-head) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-result-repos { background: var(--surface-2) !important; color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-result-matin { background: rgba(14, 165, 233, .2) !important; color: #7dd3fc !important; }
+html[data-theme="dark"] body.mod-m6 .m6-result-soir { background: rgba(245, 158, 11, .2) !important; color: #fcd34d !important; }
+html[data-theme="dark"] body.mod-m6 .m6-result-nuit { background: rgba(139, 92, 246, .24) !important; color: #ddd6fe !important; }
+html[data-theme="dark"] body.mod-m6 .m6-alert-info { background: var(--surface-2) !important; border-color: var(--border-strong) !important; color: var(--text) !important; }
+
+/* ==========================================================================
+   8. MODULE M7 (/m7/* — CYAN, 7 PAGES) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m7 .m7-cc-shell {
+    --m7-bg: var(--bg);
+    --m7-surface: var(--surface);
+    --m7-surface-subtle: var(--surface-2);
+    --m7-navy: var(--text);
+    --m7-navy-mid: var(--text);
+    --m7-slate: var(--text-2);
+    --m7-muted: var(--muted);
+    --m7-border: var(--border);
+    --m7-border-strong: var(--border-strong);
+    --m7-teal: var(--accent);
+    --m7-teal-dark: var(--accent-strong);
+    --m7-teal-soft: var(--accent-soft);
+    color: var(--text);
+    padding-top: 1.5rem !important;
+}
+body.mod-m7 .m7-page-hero {
+    width: auto !important;
+    max-width: 1440px !important;
+    margin: 0 auto 1.35rem !important;
+    padding: clamp(1.35rem, 2.8vw, 2.1rem) !important;
+    background: var(--hero-surface) !important;
+    border: 1px solid var(--hero-border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--shadow-md) !important;
+}
+body.mod-m7 .m7-page-hero-inner {
+    max-width: none !important;
+    margin: 0 !important;
+}
+body.mod-m7 .m7-page-hero h1 {
+    color: var(--text) !important;
+    font-size: clamp(1.55rem, 2.8vw, 2.2rem) !important;
+    font-weight: 850 !important;
+    letter-spacing: -.035em !important;
+    line-height: 1.12 !important;
+}
+body.mod-m7 .m7-page-hero p {
+    color: var(--text-2) !important;
+    font-size: .92rem !important;
+    margin-top: .4rem !important;
+}
+
+body.mod-m7 :is(
+    .m7-panel, .m7-vigilance-banner, .m7-patients-card, .m7-prg-card,
+    .m7-filter-bar, .m7-allocation-banner, .m7-whatif-bar, .m7-card-clean,
+    .m7-confirm-sheet
+) {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: var(--shadow-md) !important;
+    color: var(--text) !important;
+}
+body.mod-m7 :is(.m7-panel, .m7-vigilance-banner, .m7-prg-card) :is(h2, h3) {
+    color: var(--text) !important;
+}
+body.mod-m7 :is(.m7-panel p, .m7-hint) { color: var(--text-2) !important; }
+body.mod-m7 .m7-kpi-tile {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    color: var(--text) !important;
+}
+body.mod-m7 .m7-kpi-number { color: var(--text) !important; }
+body.mod-m7 .m7-kpi-label,
+body.mod-m7 .m7-kpi-foot { color: var(--muted) !important; }
+
+body.mod-m7 .m7-btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
+    border-color: var(--accent) !important;
+    color: #fff !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-btn-primary { color: #071321 !important; font-weight: 750; }
+body.mod-m7 .m7-btn-navy {
+    background: var(--surface-3) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border-strong) !important;
+}
+body.mod-m7 .m7-btn-navy:hover {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-ink) !important;
+}
+body.mod-m7 .m7-btn-outline {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+body.mod-m7 .m7-btn-outline:hover {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-ink) !important;
+}
+
+body.mod-m7 :is(.m7-table, .m7-patients-table, .m7-hcal-table, .m7-comp-table) {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+}
+body.mod-m7 :is(.m7-table, .m7-patients-table, .m7-hcal-table, .m7-comp-table) th,
+body.mod-m7 .m7-modal-table-wrap .m7-comp-table thead th {
+    background: var(--table-head) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+    box-shadow: none !important;
+}
+body.mod-m7 :is(.m7-table, .m7-patients-table, .m7-hcal-table, .m7-comp-table) td {
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+body.mod-m7 .m7-cal-table th:first-child,
+body.mod-m7 .m7-cal-table td:first-child,
+body.mod-m7 .m7-hcal-table th:first-child,
+body.mod-m7 .m7-hcal-table td:first-child {
+    background: var(--surface-2) !important;
+    border-right-color: var(--border-strong) !important;
+}
+body.mod-m7 :is(.m7-cc-shell input, .m7-cc-shell select, .m7-cc-shell textarea) {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+html[data-theme="dark"] body.mod-m7 :is(
+    .m7-choice-card, .m7-params-grid, .m7-upload, .m7-tab, .m7-horizon-pill,
+    .m7-chip-toggle, .m7-month-pill:not(.active), .m7-year-switcher, .m7-year-btn,
+    .m7-patients-card-head, .m7-hospital-department, .m7-hospital-room,
+    .m7-bed-choice-card:not(.selected), .m7-unavail-item, .m7-diff-item,
+    .m7-chart-card, .m7-ba-card, .m7-alert-item, dialog.m7-editor-dialog,
+    .m7-builder-section, .m7-modal-header
+) {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-tab[aria-selected="true"],
+html[data-theme="dark"] body.mod-m7 .m7-month-pill.active {
+    background: var(--accent) !important;
+    color: #071321 !important;
+    border-color: var(--accent) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-choice-card :is(strong, span),
+html[data-theme="dark"] body.mod-m7 .m7-field label,
+html[data-theme="dark"] body.mod-m7 .m7-urg-field label,
+html[data-theme="dark"] body.mod-m7 .m7-prg-field label {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m7 .hcal-free {
+    background: var(--surface-2) !important;
+    color: var(--muted) !important;
+    border-color: var(--border) !important;
+}
+
+/* ==========================================================================
+   9. MODULE M8 (/m8/ — AMBRE) — STYLE M3 + CLAIR / SOMBRE
+   ========================================================================== */
+body.mod-m8 { background-color: var(--bg) !important; }
+body.mod-m8 .m8 {
+    --m8-navy: var(--text);
+    --m8-slate: var(--text-2);
+    --m8-muted: var(--muted);
+    --m8-border: var(--border);
+    --m8-border-strong: var(--border-strong);
+    --m8-surface: var(--surface);
+    --m8-subtle: var(--surface-2);
+    --m8-teal: var(--accent);
+    --m8-teal-dark: var(--accent-strong);
+    --m8-teal-soft: var(--accent-soft);
+    color: var(--text);
+}
+body.mod-m8 .m8-hero {
+    background: var(--hero-surface) !important;
+    border: 1px solid var(--hero-border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--shadow-md) !important;
+    color: var(--text) !important;
+}
+body.mod-m8 .m8-hero :is(h1, p, strong) { color: var(--text) !important; }
+body.mod-m8 .m8-hero-tag,
+body.mod-m8 .m8-hero-live {
+    background: var(--accent-soft) !important;
+    color: var(--accent-ink) !important;
+    border-color: rgba(var(--accent-rgb), .35) !important;
+}
+body.mod-m8 .m8-hero-pill {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+body.mod-m8 .m8-hero-pill span { color: var(--muted) !important; }
+
+body.mod-m8 :is(.m8-card, .m8-panneau, .m8-viz-carte, .m8-bref, .m8-nav) {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: var(--shadow-md) !important;
+    color: var(--text) !important;
+}
+body.mod-m8 .m8-kpi {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    border-top: 3px solid var(--accent) !important;
+}
+body.mod-m8 .m8-button-run {
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong)) !important;
+    border-color: var(--accent) !important;
+    color: #fff !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-button-run { color: #071321 !important; font-weight: 800; }
+html[data-theme="dark"] body.mod-m8 :is(
+    .m8-dock, .m8-groupe, .m8-onglet, .m8-bascule, .m8-scenario,
+    .m8-button-secondaire, .m8-button-reset, .m8-mode-bouton, .m8-metric,
+    .m8-mode
+) {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 :is(.m8-onglet-actif, .m8-bascule .m8-bascule-actif, .m8-scenario-actif) {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-ink) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-onglet-actif * {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 :is(.m8 input, .m8 select, .m8 textarea) {
+    background: #0c1b2e !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-table th {
+    background: var(--table-head) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-table td {
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-table tr:nth-child(even) td {
+    background: var(--table-even) !important;
+}
+
+/* ==========================================================================
+   10. PLOTLY & IMPRESSION
+   ========================================================================== */
+html[data-theme="dark"] .js-plotly-plot .plotly .main-svg { background: transparent !important; }
+html[data-theme="dark"] .js-plotly-plot .plotly .bg { fill: transparent !important; }
+html[data-theme="dark"] .js-plotly-plot .plot-container { background: transparent !important; }
+html[data-theme="dark"] .js-plotly-plot .plotly text { fill: var(--text-2) !important; }
+html[data-theme="dark"] .js-plotly-plot .plotly .gridlayer path,
+html[data-theme="dark"] .js-plotly-plot .plotly .zerolinelayer path { stroke: var(--border) !important; }
+
+@media print {
+    .theme-toggle { display: none !important; }
+}
+
+/* ==========================================================================
+   QA FULL-PLATFORM FIXES — CONTRASTES MODE SOMBRE, RESPONSIVE & FINITIONS
+   ========================================================================== */
+
+/* Accueil : pastille d'icône et barre inférieure accordées à chaque module */
+body.mod-home .card .card-icon {
+    background: linear-gradient(135deg, var(--card-accent, var(--accent)), color-mix(in srgb, var(--card-accent, var(--accent)) 68%, #0f172a)) !important;
+}
+body.mod-home .card::after {
+    background: var(--card-accent, var(--accent)) !important;
+}
+
+/* M2 : contrastes Mode Sombre (KPIs, légende, relais M2->M3, badges) */
+html[data-theme="dark"] body.mod-m2 .m2-tuile strong { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m2 .m2-legende { color: var(--text-2) !important; }
+html[data-theme="dark"] body.mod-m2 .m2-oui { color: #4ade80 !important; }
+html[data-theme="dark"] body.mod-m2 .m2-non,
+html[data-theme="dark"] body.mod-m2 .m2-moins { color: #fca5a5 !important; }
+html[data-theme="dark"] body.mod-m2 .m2-hausse { color: #fbbf24 !important; }
+body.mod-m2 .m2-secondaire.m2-relay-link {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    border-color: var(--accent) !important;
+    color: var(--accent-ink) !important;
+    font-weight: 700;
+}
+
+/* M3 : en-tête DISTANCE non tronqué et KPIs mobiles lisibles */
+body.mod-m3 .m3-table th { white-space: nowrap; }
+@media (max-width: 600px) {
+    body.mod-m3 .m3-kpi b,
+    body.mod-m3 .m3-kpi strong,
+    body.mod-m3 .m3-kpi-val {
+        font-size: clamp(0.95rem, 4.1vw, 1.35rem) !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* M4 : barre de presets en tête & cartes d'arrêts en Mode Sombre */
+body.mod-m4 .m4-presets-bar {
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+}
+html[data-theme="dark"] body.mod-m4 .m4-route-stop {
+    background: var(--surface-2) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m4 .m4-route-stop small {
+    color: var(--muted) !important;
+}
+
+/* M6 : Mode Sombre Étape 1 (période sélectionnée, sous-cartes, compteur, boutons jours) & Étape 5 (échanges, absences) */
+html[data-theme="dark"] body.mod-m6 .m6-choice span {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-choice input:checked + span {
+    background: rgba(74, 222, 128, .20) !important;
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 2px rgba(74, 222, 128, .28) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-choice strong,
+html[data-theme="dark"] body.mod-m6 .m6-choice span { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-choice small { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-calendar-days button {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-calendar-days button.unavailable {
+    background: rgba(239, 68, 68, .25) !important;
+    border-color: #f87171 !important;
+    color: #fecaca !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-profile-readonly div {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-profile-readonly span { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-profile-readonly strong { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-count,
+html[data-theme="dark"] body.mod-m6 .m6-period-badge {
+    background: rgba(74, 222, 128, .18) !important;
+    color: #86efac !important;
+    border: 1px solid rgba(74, 222, 128, .35) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-exchange-section,
+html[data-theme="dark"] body.mod-m6 .m6-absence-tools,
+html[data-theme="dark"] body.mod-m6 .m6-candidate-card {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-exchange-section summary,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-card,
+html[data-theme="dark"] body.mod-m6 .m6-absence-card {
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-exchange-message,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-filter,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-card time,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-events {
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-exchange-section select,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-section input,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-section textarea {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+
+/* M7 : Mode Sombre /m7/affectation (formulaire urgence + badges Choix 1 / Choix 2) & libellés plan */
+html[data-theme="dark"] body.mod-m7 .m7-urg-box,
+html[data-theme="dark"] body.mod-m7 .m7-choice-card {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-urg-box h2,
+html[data-theme="dark"] body.mod-m7 .m7-urg-box label,
+html[data-theme="dark"] body.mod-m7 .m7-choice-card strong {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-urg-box p,
+html[data-theme="dark"] body.mod-m7 .m7-choice-card span:not(.m7-choice-tag) {
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-choice-tag {
+    background: rgba(34, 211, 238, .18) !important;
+    color: #67e8f9 !important;
+    border: 1px solid rgba(34, 211, 238, .35) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-preset-badge {
+    background: rgba(244, 63, 94, .22) !important;
+    color: #fda4af !important;
+    border: 1px solid rgba(244, 63, 94, .35) !important;
+}
+html[data-theme="dark"] body.mod-m7 .m7-urg-box input:disabled {
+    background: var(--surface-2) !important;
+    color: var(--muted) !important;
+}
+body.mod-m7 .m7-bed-card,
+body.mod-m7 .m7-bed-tile {
+    min-width: 78px;
+}
+
+/* M8 : Mode Sombre (EN BREF, légende fournisseurs, badges onglets, cadres graphiques Plotly) */
+html[data-theme="dark"] body.mod-m8 .m8-chart,
+html[data-theme="dark"] body.mod-m8 .m8-viz-carte {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-viz-carte figcaption strong { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m8 .m8-viz-carte figcaption small { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m8 .m8-bascule { background: var(--surface-2) !important; }
+html[data-theme="dark"] body.mod-m8 .m8-bascule button { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m8 .m8-bascule .m8-bascule-actif {
+    background: var(--accent) !important;
+    color: #071321 !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-bref {
+    background: rgba(251, 191, 36, .10) !important;
+    border-color: rgba(251, 191, 36, .32) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-bref p,
+html[data-theme="dark"] body.mod-m8 .m8-bref strong {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-bref-titre {
+    color: #fcd34d !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-legende {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-legende span {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-legende-titre {
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-onglet-badge,
+html[data-theme="dark"] body.mod-m8 .m8-compte {
+    background: rgba(251, 191, 36, .20) !important;
+    color: #fde68a !important;
+}
+html[data-theme="dark"] body.mod-m8 .m8-onglet-actif .m8-onglet-badge {
+    background: rgba(7, 19, 33, .25) !important;
+    color: #071321 !important;
+}

@@ -371,16 +371,16 @@ def _diagnostic_remplacement(plan, absence, candidat):
     try:
         verification = solve({}, contexte)
     except (ValueError, RuntimeError) as exc:
-        return incompatible(f"V\u00e9rification M6 impossible : {exc}")
+        return incompatible(f"V\u00e9rification impossible : {exc}")
     if not verification.get("solution"):
-        return incompatible("Une autre contrainte obligatoire du planning M6 rend ce remplacement impossible.")
+        return incompatible("Une autre contrainte obligatoire du planning rend ce remplacement impossible.")
     preference_penalite = 0.0
     for preference in contexte.get("preferences", []) or []:
         if (preference.get("infirmier") == identifiant and preference.get("jour") == jour
                 and preference.get("service") == service):
             if bool(preference.get("souhaite", True)) is False:
                 preference_penalite += float(preference.get("penalite", contexte.get("penalite_preferences", 10)))
-    return {"status": "compatible", "reason": "Toutes les contraintes obligatoires M6 sont respect\u00e9es.",
+    return {"status": "compatible", "reason": "Toutes les contraintes obligatoires sont respect\u00e9es.",
             "hours": heures_actuelles, "nights": nuits_actuelles,
             "contract": personne.get("contrat", ""), "objective": verification.get("objectif", 0),
             "preference_penalty": preference_penalite,
@@ -558,7 +558,7 @@ def _traiter_demande_echange(demandeur_action, formulaire):
             _evenement(demande, "rejected_system", demande["message"])
             _ecrire_echanges(contenu)
             return "rejected_system"
-        _evenement(demande, "accepted", "Le destinataire a accepté ; validation des contraintes M6 en cours.")
+        _evenement(demande, "accepted", "Le destinataire a accepté ; validation des contraintes en cours.")
         solution = plan["result"]["solution"]
         jours_a, jours_b = offer["requester_shift"]["day"], offer["recipient_shift"]["day"]
         svc_a, svc_b = offer["requester_shift"]["service"], offer["recipient_shift"]["service"]
@@ -596,7 +596,7 @@ def _traiter_demande_echange(demandeur_action, formulaire):
             })
         except RuntimeError as exc:
             demande["status"] = "rejected_system"
-            demande["message"] = f"La validation M6 n’a pas pu conclure dans le délai imparti ({exc}). Aucune affectation n’a été modifiée."
+            demande["message"] = f"La validation n’a pas pu conclure dans le délai imparti ({exc}). Aucune affectation n’a été modifiée."
             _evenement(demande, "rejected_system", demande["message"])
             _ecrire_echanges(contenu)
             return "rejected_system"
@@ -604,7 +604,7 @@ def _traiter_demande_echange(demandeur_action, formulaire):
             resultat_valide = {"statut": "infaisable", "detail": str(exc)}
         if resultat_valide.get("statut") not in {"optimal", "faisable"}:
             demande["status"] = "rejected_system"
-            demande["message"] = "Échange impossible : le planning échangé enfreint au moins une contrainte M6 (maximum de jours ou d’heures, indisponibilités, repos obligatoire après une nuit ou besoins minimums). Aucune affectation n’a été modifiée."
+            demande["message"] = "Échange impossible : le planning échangé enfreint au moins une contrainte (maximum de jours ou d’heures, indisponibilités, repos obligatoire après une nuit ou besoins minimums). Aucune affectation n’a été modifiée."
             _evenement(demande, "rejected_system", demande["message"])
             _ecrire_echanges(contenu)
             return "rejected_system"
@@ -801,9 +801,23 @@ def page_m6():
                 etat["besoins_min"][s] = [request.form.get(f"besoin_{s}_{j}", "0") for j in range(28)]
     echanges = _charger_etat_echanges()
     plan_actif = echanges.get("active_plan")
+    afficher_resultat = bool(
+        resultat is not None
+        or request.args.get("echange")
+        or request.args.get("absence")
+        or erreur_echange
+        or erreur_absence
+    )
     if resultat is None and plan_actif:
         resultat = plan_actif["result"]
     contexte_actif = plan_actif.get("context", {}) if plan_actif else {}
+    if request.method == "GET" and afficher_resultat and contexte_actif:
+        if contexte_actif.get("infirmiers"):
+            etat["infirmiers"] = contexte_actif["infirmiers"]
+        if contexte_actif.get("nb_jours"):
+            etat["nb_jours"] = contexte_actif["nb_jours"]
+        if contexte_actif.get("preferences") is not None:
+            etat["preferences_json"] = json.dumps(contexte_actif["preferences"], ensure_ascii=False)
     resultat_actif = plan_actif.get("result") if plan_actif else None
     absences = echanges.get("absences", [])
     absence_active = next((a for a in absences if a.get("id") == request.args.get("absence")), None)
@@ -855,7 +869,7 @@ def page_m6():
                           "modifie": "Les informations de l’infirmier ont été mises à jour."}
     messages_echange = {
         "created": "Demande envoyée au destinataire.",
-        "validated": "Échange accepté et validé par toutes les contraintes M6.",
+        "validated": "Échange accepté et validé par toutes les contraintes.",
         "declined": "Demande refusée.", "cancelled": "Demande annulée.",
         "rejected_system": "Échange rejeté par le contrôle automatique. Consultez la demande pour le motif.",
     }
@@ -863,7 +877,8 @@ def page_m6():
     erreur = _libelliser_ids(erreur, erreurs_personnel) if erreur else None
     erreur_personnel = _libelliser_ids(erreur_personnel, registre) if erreur_personnel else None
     erreur_echange = _libelliser_ids(erreur_echange, contexte_actif.get("infirmiers", [])) if erreur_echange else None
-    return render_template("m6_personnel.html", etat=etat, resultat=resultat, erreur=erreur,
+    return render_template("m6_personnel.html", etat=etat, resultat=resultat,
+                           afficher_resultat=afficher_resultat, erreur=erreur,
                            erreur_personnel=erreur_personnel, formulaire_personnel=formulaire_personnel,
                            ouvrir_dialogue=ouvrir_dialogue,
                            succes_personnel=messages_personnel.get(request.args.get("personnel")),

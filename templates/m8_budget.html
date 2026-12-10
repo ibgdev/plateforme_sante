@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}M8 — Budget et achats de médicaments{% endblock %}
+{% block title %}Budget et achats de médicaments{% endblock %}
 
 {% macro nombre(v, d=2) -%}
 {%- if v is none or v == "" -%}—{%- else -%}{{ "{:,.{}f}".format(v|float, d).replace(",", " ") }}{%- endif -%}
@@ -21,7 +21,7 @@
 {%- endmacro %}
 
 {% macro choix(nom, options, valeur) -%}
-<select name="{{ nom }}">
+<select name="{{ nom }}" aria-label="{{ nom|replace('[]', '')|replace('_', ' ') }}">
     {% for cle, libelle in options.items() %}
     <option value="{{ cle }}" {% if (valeur|string) == cle %}selected{% endif %}>{{ libelle }}</option>
     {% endfor %}
@@ -383,7 +383,7 @@
 <header class="m8-hero">
     <div class="m8-hero-content">
         <div class="m8-hero-top">
-            <span class="m8-hero-tag"><i class="fa-solid fa-pills" aria-hidden="true"></i> Module M8 · Achats pharmaceutiques</span>
+            <span class="m8-hero-tag"><i class="fa-solid fa-pills" aria-hidden="true"></i> Achats pharmaceutiques</span>
             <span class="m8-hero-live"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Optimisation Gurobi (PLNE)</span>
         </div>
         <h1>Budget et achats de médicaments</h1>
@@ -408,7 +408,7 @@
     <span class="m8-onglet-texte">{{ libelle }}{% if etat %}<small class="m8-onglet-etat">{{ etat }}</small>{% endif %}</span>{{ badge|safe }}</button>
 {%- endmacro %}
 <div class="m8-layout">
-<nav class="m8-nav" aria-label="Sous-menu du module M8" data-mode="preparer">
+<nav class="m8-nav" aria-label="Sous-menu Budget et achats" data-mode="preparer">
     {# Deux modes séparés : on saisit (Préparer), puis on lit le plan (Résultats, disponible après « Résoudre »). #}
     {% set sol_crise = sol_nav and sol_nav.mode_automatique and sol_nav.mode_automatique.mode_retenu == 'demande_maximale' %}
     <div class="m8-mode" role="group" aria-label="Mode">
@@ -484,7 +484,7 @@
                     capacités ne le permettent pas, il recherche automatiquement la meilleure couverture possible.</p>
                 {{ champ("budget_max", "Budget du marché", "Vide = sans limite", placeholder="Illimité") }}
                 <div class="m8-field">
-                    <label>Taux de service minimal (%) par priorité 1 → 5</label>
+                    <span class="m8-field-label" style="font-weight:600;font-size:0.86rem;">Taux de service minimal (%) par priorité 1 → 5</span>
                     <div class="m8-semaines">
                         {% for k in range(1, 6) %}
                         <input name="taux_service_p{{ k }}" type="number" min="0" max="100" step="1" title="Priorité {{ k }}"
@@ -497,9 +497,9 @@
             <div class="m8-groupe">
                 <h3><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Demande</h3>
                 {{ champ("facteur_demande", "Facteur de scénario", "1 = normal, 1.3 = épidémie…", step="0.05") }}
-                {{ champ("nb_patients_hospitalises", "Patients hospitalisés (sortie M7)", "Demande × patients / " ~ nb_patients_reference, step="1", placeholder="Optionnel") }}
+                {{ champ("nb_patients_hospitalises", "Patients hospitalisés (Gestion des lits)", "Demande × patients / " ~ nb_patients_reference, step="1", placeholder="Optionnel") }}
                 <div class="m8-field">
-                    <label>Stock de sécurité (semaines) par priorité 1 → 5</label>
+                    <span class="m8-field-label" style="font-weight:600;font-size:0.86rem;">Stock de sécurité (semaines) par priorité 1 → 5</span>
                     <div class="m8-semaines">
                         {% for k in range(1, 6) %}
                         <input name="semaines_securite_p{{ k }}" type="number" min="0" step="0.5" title="Priorité {{ k }}"
@@ -736,10 +736,11 @@
 <section class="m8-card" id="resultats">
     <div class="m8-resultats-titre">
         {{ entete("fa-clipboard-check", "Plan d'achat recommandé", libelles_modes[sol.mode]) }}
-        <span class="m8-status m8-status-{{ resultat.statut }}">{{ libelles_statut.get(resultat.statut, resultat.statut) }}</span>
+        <span class="m8-status m8-status-{{ resultat.statut }}">{{ libelles_statut.get(resultat.statut, resultat.statut) }}{% if resultat.temps is defined and resultat.temps is not none %} · {{ '%.3f'|format(resultat.temps) }} s{% endif %}</span>
     </div>
 
-    {% if sol.plancher_garanti is not none and sol.plancher_garanti < 0.9995 %}
+    {% set crise_severe = sol.plancher_garanti is not none and sol.plancher_garanti < 0.9995 %}
+    {% if crise_severe %}
         <div class="m8-warning"><strong>Crise sévère : les taux de service minimaux ne peuvent pas tous être garantis.</strong>
             L'outil garantit à chaque lot la même part de son plancher, la plus grande possible :
             <strong>{{ (100 * sol.plancher_garanti)|round(1) }} %</strong> (équité max-min). Exemple : un plancher de 90 % devient
@@ -753,12 +754,12 @@
             {% if sol.budget and sol.budget.max is not none %}, soit <strong>{{ fr(necessaire - sol.budget.max) }} de plus</strong>
             que le budget de {{ fr(sol.budget.max) }}{% endif %}. C'est le montant à demander à la direction.
             {% if sol.couts %}<br><strong>Plan de repli</strong>, si le budget ne peut pas être augmenté : couverture maximale
-            pondérée par la priorité médicale (taux de service minimal respectés), puis coût minimal.{% endif %}</div>
+            pondérée par la priorité médicale{% if not crise_severe %} (taux de service minimal respectés){% endif %}, puis coût minimal.{% endif %}</div>
         {% else %}
         <div class="m8-warning"><strong>Les offres ne suffisent pas à couvrir tout le besoin, quel que soit le budget</strong>
             (capacités des fournisseurs ou règles fixées).
             {% if sol.couts %}<br><strong>Répartition de la pénurie</strong> selon la priorité médicale : les médicaments vitaux
-            sont servis d'abord, chaque lot garde au moins son taux de service minimal.{% endif %}
+            sont servis d'abord{% if not crise_severe %}, chaque lot garde au moins son taux de service minimal{% endif %}.{% endif %}
             {% set crise = sol.mode_automatique.credits_crise %}
             {% if crise %}<br><strong>Le budget est lui aussi entièrement consommé.</strong> Avec des crédits exceptionnels de
                 <strong>{{ fr(crise.supplement) }}</strong> (budget total {{ fr(crise.cout) }}), la couverture pondérée passerait
@@ -1362,28 +1363,40 @@
     (function () {
         const config = { responsive: true, displaylogo: false };
         const etroit = window.innerWidth < 640;
-        const police = { size: etroit ? 10 : 12, family: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: '#334155' };
+        const estSombre = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
+        const paletteTheme = function () {
+            const dark = estSombre();
+            return {
+                encre: dark ? '#e2e8f0' : '#334155',
+                titre: dark ? '#f8fafc' : '#0f172a',
+                discret: dark ? '#94a3b8' : '#64748b',
+                grille: dark ? 'rgba(148, 163, 184, 0.16)' : '#eef2f6',
+                bordure: dark ? '#0f172a' : '#ffffff',
+                margeAnneau: dark ? '#1e293b' : '#e2e8f0'
+            };
+        };
+        const th = paletteTheme();
+        const police = { size: etroit ? 10 : 12, family: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', color: th.encre };
         // Hauteur explicite : sinon Plotly dessine 450 px et déborde du cadre.
-        const fond = { paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', separators: ', ', height: window.innerWidth < 640 ? 330 : 370 };
+        const fond = { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', separators: ', ', height: window.innerWidth < 640 ? 330 : 370 };
         const c = {{ courbe|tojson }};
         if (c) {
             const pts = c.points.filter(function (p) { return p.couverture !== null; });
             Plotly.newPlot('m8-graph-courbe', [{
                 type: 'scatter', mode: 'lines+markers', x: pts.map(function (p) { return p.budget; }),
-                y: pts.map(function (p) { return p.couverture; }), line: { color: '#0d9488', width: 3 },
-                marker: { size: 8, color: '#0d9488' }, fill: 'tozeroy', fillcolor: 'rgba(13, 148, 136, 0.08)',
+                y: pts.map(function (p) { return p.couverture; }), line: { color: '#d97706', width: 3 },
+                marker: { size: 8, color: '#d97706' }, fill: 'tozeroy', fillcolor: 'rgba(217, 119, 6, 0.10)',
                 text: pts.map(function (p) { return (p.lots_incomplets || []).join(', '); }),
                 hovertemplate: 'Budget %{x:,.0f}<br>Couverture %{y:.1f} %<br>Lots incomplets : %{text}<extra></extra>'
-            }], Object.assign({ title: { text: 'Couverture selon le budget', font: { size: etroit ? 13 : 15 } }, font: police,
+            }], Object.assign({ title: { text: 'Couverture selon le budget', font: { size: etroit ? 13 : 15, color: th.titre } }, font: police,
                   margin: { t: 45, l: 50, r: 15, b: 45 }, autosize: true,
-                  xaxis: { title: 'Budget', gridcolor: '#eef2f6' }, yaxis: { title: 'Couverture (%)', range: [0, 105], gridcolor: '#eef2f6' } }, fond), config);
+                  xaxis: { title: 'Budget', gridcolor: th.grille }, yaxis: { title: 'Couverture (%)', range: [0, 105], gridcolor: th.grille } }, fond), config);
         }
         const g = {{ graphiques|tojson }};
         if (!g) return;
-        // Style commun, accordé à la plateforme : texte ardoise, grille discrète, infobulle sombre.
-        const encre = '#334155', discret = '#94a3b8', grille = '#eef2f6';
+        const encre = th.encre, discret = th.discret, grille = th.grille;
         const commun = {
-            font: police, paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', separators: ', ', showlegend: false,
+            font: police, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', separators: ', ', showlegend: false,
             hoverlabel: { bgcolor: '#0f172a', bordercolor: '#0f172a', font: { color: '#ffffff', family: police.family, size: 12 } },
             barcornerradius: 4
         };
@@ -1402,9 +1415,9 @@
             hovertemplate: '<b>%{label}</b><br>%{value:,.0f} · %{percent}<extra></extra>'
         }], mise({
             height: etroit ? 260 : 300, margin: { t: 10, b: 10, l: 10, r: 10 },
-            annotations: [{ showarrow: false, x: 0.5, y: 0.55, font: { size: etroit ? 24 : 30, color: '#0f172a', family: police.family },
+            annotations: [{ showarrow: false, x: 0.5, y: 0.55, font: { size: etroit ? 24 : 30, color: th.titre, family: police.family },
                             text: '<b>' + (g.budget.max ? Math.round(100 * total / g.budget.max) + ' %' : court(total)) + '</b>' },
-                          { showarrow: false, x: 0.5, y: 0.4, font: { size: 12, color: '#64748b' },
+                          { showarrow: false, x: 0.5, y: 0.4, font: { size: 12, color: th.discret },
                             text: g.budget.max ? 'du budget de ' + court(g.budget.max) : 'coût net payé' }]
         }), config);
 
@@ -1474,6 +1487,33 @@
                 shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 100, y1: 100, line: { color: '#64748b', width: 1, dash: 'dot' } }]
             }), config);
         }
+        // Synchronisation temps réel lors du basculement Clair / Sombre
+        window.addEventListener('theme-change', function () {
+            const nt = paletteTheme();
+            const relayoutCommun = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                'font.color': nt.encre,
+                'xaxis.gridcolor': nt.grille,
+                'yaxis.gridcolor': nt.grille,
+                'xaxis.tickfont.color': nt.encre,
+                'yaxis.tickfont.color': nt.encre
+            };
+            ['m8-graph-courbe', 'm8-graph-fournisseurs', 'm8-graph-quantites', 'm8-graph-couverture'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el && el.data) Plotly.relayout(el, relayoutCommun);
+            });
+            const elBudget = document.getElementById('m8-graph-budget');
+            if (elBudget && elBudget.data) {
+                Plotly.relayout(elBudget, {
+                    paper_bgcolor: 'rgba(0,0,0,0)',
+                    plot_bgcolor: 'rgba(0,0,0,0)',
+                    'font.color': nt.encre,
+                    'annotations[0].font.color': nt.titre,
+                    'annotations[1].font.color': nt.discret
+                });
+            }
+        });
     })();
 </script>
 {% endif %}

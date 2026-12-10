@@ -1,20 +1,124 @@
 {% extends "base.html" %}
 
-{% block title %}Accueil — Plateforme Santé Régionale (RO){% endblock %}
+{% block title %}Santé RO — Plateforme d'aide à la décision pour le système de santé régional{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">{% endblock %}
+{% block main_class %} home-main{% endblock %}
 
 {% block content %}
-<section class="hero">
-    <h1>Plateforme d'aide à la décision — Système de santé régional</h1>
-    <p>Accès centralisé aux 8 modules de Recherche Opérationnelle (M1 à M8).</p>
+{# Descriptions orientées usage, associées aux modules par leur identifiant technique (non affiché) #}
+{% set infos = {
+    'M1': {'verbe': 'Implanter', 'desc': "Choisissez où ouvrir cliniques et centres de vaccination pour minimiser la distance moyenne pondérée des habitants.", 'icone': 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zm0-8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z'},
+    'M2': {'verbe': 'Couvrir', 'desc': "Positionnez les ambulances pour couvrir un maximum de population dans les temps d'intervention cibles.", 'icone': 'M3 16V8h11v8M14 11h4l3 3v2h-2M7 18.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm10 0a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM8.5 10v3m-1.5-1.5H10'},
+    'M3': {'verbe': 'Acheminer', 'desc': "Calculez les tournées d'urgence les plus courtes pour chaque ambulance et réduisez les délais de prise en charge.", 'icone': 'M5 19a2 2 0 100-4 2 2 0 000 4zm14-10a2 2 0 100-4 2 2 0 000 4zM7 17h6a3 3 0 000-6h-2a3 3 0 010-6h6'},
+    'M4': {'verbe': 'Visiter', 'desc': "Planifiez les visites d'infirmiers à domicile en respectant capacités, fenêtres horaires et compétences.", 'icone': 'M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z'},
+    'M5': {'verbe': 'Ordonnancer', 'desc': "Remplissez les salles et créneaux du bloc opératoire pour maximiser l'activité tout en respectant les contraintes.", 'icone': 'M4 5h16v14H4zM4 10h16M9 5v14'},
+    'M6': {'verbe': 'Planifier', 'desc': "Générez un planning équilibré du personnel : couverture des besoins, repos réglementaires et préférences.", 'icone': 'M8 3v4m8-4v4M4 9h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zm4 8l2 2 4-4'},
+    'M7': {'verbe': 'Affecter', 'desc': "Affectez dynamiquement les patients aux lits sur plusieurs jours, gérez urgences, attente et saturation.", 'icone': 'M3 18V8m0 6h18v4M21 14v-2a3 3 0 00-3-3h-7v5M7 12.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z'},
+    'M8': {'verbe': 'Budgéter', 'desc': "Optimisez achats et budget de médicaments sous contraintes de stocks, de fournisseurs et de dépenses.", 'icone': 'M12 3v18M16 7c-1-1.5-2.4-2-4-2-2 0-3.5 1-3.5 2.6S10 10 12 10.5s3.5 1 3.5 2.9S14 16.5 12 16.5c-1.7 0-3.2-.6-4-1.5'},
+} %}
+
+<section class="home-hero" id="accueil">
+    <svg class="hero-network" aria-hidden="true" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+        <g class="net-links" stroke="#5eead4" stroke-opacity=".28" stroke-width="1.2" fill="none">
+            <path d="M120 540 L330 380 L560 450 L760 260 L1010 330 L1100 140"/>
+            <path d="M330 380 L280 170 L560 120 L760 260"/>
+            <path d="M560 450 L690 600 L930 560 L1010 330"/>
+            <path d="M120 540 L230 640 L690 600"/>
+        </g>
+        <path class="net-route" d="M120 540 L330 380 L560 450 L760 260 L1010 330 L1100 140" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <g class="net-nodes" fill="#0f172a" stroke="#5eead4" stroke-width="2.5">
+            <circle cx="120" cy="540" r="9"/><circle cx="330" cy="380" r="9"/><circle cx="560" cy="450" r="9"/>
+            <circle cx="760" cy="260" r="9"/><circle cx="1010" cy="330" r="9"/><circle cx="1100" cy="140" r="9"/>
+            <circle cx="280" cy="170" r="6"/><circle cx="560" cy="120" r="6"/><circle cx="690" cy="600" r="6"/>
+            <circle cx="930" cy="560" r="6"/><circle cx="230" cy="640" r="6"/>
+        </g>
+        <circle class="net-pulse" cx="120" cy="540" r="7" fill="#5eead4"/>
+    </svg>
+
+    <div class="hero-inner">
+        <img class="hero-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="Logo Santé RO" width="84" height="84">
+        <p class="hero-eyebrow">Recherche opérationnelle · Santé régionale</p>
+        <h1 class="hero-title">
+            <span class="line"><span>Décidez mieux,</span></span>
+            <span class="line"><span>soignez <em>plus vite.</em></span></span>
+        </h1>
+        <p class="hero-sub">Une plateforme unique pour localiser, acheminer, planifier et affecter les ressources de santé d'un territoire — du centre de vaccination au lit d'hôpital.</p>
+        <div class="hero-cta">
+            <a class="btn btn-primary" href="#modules">Explorer les modules</a>
+            <a class="btn btn-ghost" href="#methode">Comment ça marche</a>
+        </div>
+        <ul class="hero-stats">
+            <li><strong data-count="{{ modules|length }}">{{ modules|length }}</strong><span>modules métier</span></li>
+            <li><strong data-count="4">4</strong><span>familles d'optimisation</span></li>
+            <li><strong data-count="1">1</strong><span>plateforme unifiée</span></li>
+        </ul>
+    </div>
+    <a class="scroll-hint" href="#parcours" aria-label="Descendre"><span></span></a>
 </section>
 
-<section class="modules-grid">
-    {% for module in modules %}
-    <a class="module-card" href="{{ module.url }}/">
-        <span class="module-badge">{{ module.id }}</span>
-        <h2>{{ module.titre }}</h2>
-        <p>{{ module.type }}</p>
-    </a>
-    {% endfor %}
+<section class="home-section" id="parcours">
+    <header class="section-head reveal">
+        <span class="kicker">Le parcours de soin, optimisé</span>
+        <h2>De la prévention à l'hospitalisation</h2>
+        <p>Chaque étape du système de santé régional dispose de son outil d'aide à la décision.</p>
+    </header>
+    <ol class="journey">
+        <li class="journey-step reveal"><span class="step-dot"></span><h3>Prévenir</h3><p>Implanter cliniques et centres de vaccination.</p></li>
+        <li class="journey-step reveal"><span class="step-dot"></span><h3>Intervenir</h3><p>Positionner et router les ambulances.</p></li>
+        <li class="journey-step reveal"><span class="step-dot"></span><h3>Soigner</h3><p>Soins à domicile, blocs et équipes.</p></li>
+        <li class="journey-step reveal"><span class="step-dot"></span><h3>Hospitaliser</h3><p>Lits, budgets et approvisionnements.</p></li>
+    </ol>
 </section>
+
+<section class="home-section home-section-alt" id="modules">
+    <header class="section-head reveal">
+        <span class="kicker">Vos outils</span>
+        <h2>Les modules de la plateforme</h2>
+        <p>Sélectionnez un module pour paramétrer, résoudre et analyser vos scénarios.</p>
+    </header>
+    <div class="cards">
+        {% for module in modules %}
+        {% set info = infos.get(module.id, {}) %}
+        <a class="card" href="{{ module.url }}/">
+            <span class="card-icon">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ info.get('icone', 'M12 5v14M5 12h14') }}"/></svg>
+            </span>
+            <span class="card-tag">{{ module.type }}</span>
+            <h3>{{ module.titre }}</h3>
+            <p>{{ info.get('desc', '') }}</p>
+            <span class="card-link">{{ info.get('verbe', 'Ouvrir') }} <i aria-hidden="true">→</i></span>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="home-section" id="methode">
+    <header class="section-head reveal">
+        <span class="kicker">Méthode</span>
+        <h2>Un même flux, quel que soit le module</h2>
+    </header>
+    <div class="flow">
+        <div class="flow-step reveal"><b>1</b><h3>Saisir</h3><p>Importez ou modifiez vos données (CSV, tableaux).</p></div>
+        <div class="flow-step reveal"><b>2</b><h3>Résoudre</h3><p>Un solveur d'optimisation calcule la meilleure solution.</p></div>
+        <div class="flow-step reveal"><b>3</b><h3>Visualiser</h3><p>Cartes, plannings et indicateurs clairs.</p></div>
+        <div class="flow-step reveal"><b>4</b><h3>Décider</h3><p>Comparez les scénarios et exportez les résultats.</p></div>
+    </div>
+</section>
+
+<section class="home-cta reveal">
+    <h2>Prêt à optimiser votre territoire ?</h2>
+    <a class="btn btn-primary" href="#modules">Choisir un module</a>
+</section>
+
+<footer class="home-footer">
+    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="28" height="28">
+    <span>Santé RO — Plateforme d'aide à la décision pour un système de santé régional</span>
+</footer>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/vendor/gsap.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/ScrollTrigger.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/home.js') }}"></script>
 {% endblock %}
