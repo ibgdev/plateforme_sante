@@ -1209,7 +1209,7 @@ def page_m6():
                 _desactiver_planning_infaisable()
                 _terminer_generation(generation_id, "infeasible", configuration=params,
                                      resultat=resultat,
-                                     erreur="Aucun planning ne satisfait les contraintes M6.")
+                                     erreur="Aucun planning ne satisfait les contraintes.")
                 heures_demandees = sum(besoins[s][j] * heures[s] for s in SERVICES for j in range(nb_jours))
                 heures_capacite = 0.0
                 for personne in personnel:
@@ -1263,6 +1263,13 @@ def page_m6():
                 etat["besoins_min"][s] = [request.form.get(f"besoin_{s}_{j}", "0") for j in range(28)]
     echanges = _charger_etat_echanges()
     plan_actif = echanges.get("active_plan")
+    afficher_resultat = bool(
+        resultat is not None
+        or request.args.get("echange")
+        or request.args.get("absence")
+        or erreur_echange
+        or erreur_absence
+    )
     etat_generation = ("generated" if plan_actif
                        and plan_actif.get("result", {}).get("solution") else "not_generated")
     demandes_plan = [demande for demande in echanges.get("requests", [])
@@ -1407,6 +1414,7 @@ def page_m6():
             len((resultat_actif or {}).get("solution", {}).get("jours", [])),
         )
     return render_template("m6_personnel.html", etat=etat, resultat=resultat, erreur=erreur,
+                           afficher_resultat=afficher_resultat,
                            etat_generation=etat_generation,
                            erreur_personnel=erreur_personnel, formulaire_personnel=formulaire_personnel,
                            ouvrir_dialogue=ouvrir_dialogue,

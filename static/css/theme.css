@@ -1480,3 +1480,261 @@ html[data-theme="dark"] body.mod-m8 .m8-onglet-actif .m8-onglet-badge {
     background: rgba(7, 19, 33, .25) !important;
     color: #071321 !important;
 }
+
+/* ==========================================================================
+   M6 POST-MERGE PR #21 — AUDIT UI STRICT (LIGHT, DARK, CHARTE VERTE & ALIGNEMENT)
+   ========================================================================== */
+
+/* Masquer strictement toute alerte/status avec attribut [hidden] */
+body.mod-m6 .m6-alert[hidden] { display: none !important; }
+
+/* Hero Mode Clair & Mode Sombre : sous-titre toujours contrasté */
+body.mod-m6 .m6-heading p { color: var(--text-2) !important; }
+body.mod-m6 .m6-heading h1 { color: var(--text) !important; }
+body.mod-m6 .m6-eyebrow { color: var(--accent-ink) !important; }
+
+/* Historique des générations : espacement propre des métadonnées */
+body.mod-m6 .m6-generation-meta {
+    display: flex !important;
+    align-items: center;
+    gap: .65rem;
+    flex-wrap: wrap;
+}
+
+/* Charte Vert émeraude unifiée (suppression des vestiges violets PR #21) */
+body.mod-m6 .m6-app {
+    --blue: var(--accent);
+    --blue-dark: var(--accent-strong);
+}
+body.mod-m6 .m6-button.m6-new-planning {
+    background: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: #fff !important;
+}
+body.mod-m6 .m6-button.m6-new-planning:hover {
+    background: var(--accent-strong) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-button.m6-new-planning {
+    color: #071321 !important;
+    font-weight: 750;
+}
+body.mod-m6 .m6-avatar,
+body.mod-m6 .m6-calendar-avatar {
+    background: var(--accent-soft) !important;
+    color: var(--accent-ink) !important;
+}
+body.mod-m6 .m6-load-preview progress { accent-color: var(--accent) !important; }
+body.mod-m6 .m6-choice input:checked + span {
+    border-color: var(--accent) !important;
+    background: var(--accent-soft) !important;
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .22) !important;
+}
+body.mod-m6 .m6-person-dialog::backdrop { background: rgba(15, 23, 42, .58) !important; }
+
+/* Barre d'outils Centre de coordination Échanges (alignement desktop & mobile) */
+body.mod-m6 .m6-exchange-toolbar {
+    display: flex;
+    align-items: flex-end;
+    gap: .85rem;
+    flex-wrap: wrap;
+}
+body.mod-m6 .m6-exchange-filter { margin: 0 !important; }
+body.mod-m6 .m6-exchange-search {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    padding: 0 .8rem !important;
+}
+body.mod-m6 .m6-exchange-search > span {
+    flex: 0 0 auto;
+    line-height: 1;
+}
+@media (max-width: 760px) {
+    body.mod-m6 .m6-exchange-filter,
+    body.mod-m6 .m6-exchange-filter select { width: 100% !important; text-align: left; }
+}
+
+/* Mode Sombre complet pour tous les composants PR #21 */
+html[data-theme="dark"] body.mod-m6 .m6-card h2,
+html[data-theme="dark"] body.mod-m6 .m6-card h3,
+html[data-theme="dark"] body.mod-m6 .m6-section-title h3,
+html[data-theme="dark"] body.mod-m6 .m6-selected-panel > h3,
+html[data-theme="dark"] body.mod-m6 .m6-analysis-heading h3,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-title strong,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-page-head h2,
+html[data-theme="dark"] body.mod-m6 .m6-solver-copy h2,
+html[data-theme="dark"] body.mod-m6 .m6-planning-summary-lead strong,
+html[data-theme="dark"] body.mod-m6 .m6-review-needs h3,
+html[data-theme="dark"] body.mod-m6 .m6-review-preferences strong {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-card p,
+html[data-theme="dark"] body.mod-m6 .m6-solver-copy p,
+html[data-theme="dark"] body.mod-m6 .m6-analysis-heading span,
+html[data-theme="dark"] body.mod-m6 .m6-planning-summary-lead small,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-page-head p,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-legend span,
+html[data-theme="dark"] body.mod-m6 .m6-generation-action p {
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-summary-kicker {
+    color: var(--accent-ink) !important;
+}
+
+/* Stepper actif en Mode Sombre */
+html[data-theme="dark"] body.mod-m6 .m6-stepper {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-step {
+    color: var(--muted) !important;
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-step.active {
+    background: rgba(74, 222, 128, .18) !important;
+    color: #bbf7d0 !important;
+    border-color: var(--accent) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-step.active .m6-step-number {
+    background: #16a34a !important;
+    border-color: #16a34a !important;
+    color: #ffffff !important;
+}
+
+/* Étape 2 : en-têtes Matin / Soir / Nuit, onglets semaines, total requis, charge prévisionnelle */
+html[data-theme="dark"] body.mod-m6 .m6-demand-row {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-demand-matin .m6-demand-title {
+    background: rgba(245, 158, 11, .16) !important;
+    color: #fde68a !important;
+    border-bottom-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-demand-soir .m6-demand-title {
+    background: rgba(249, 115, 22, .16) !important;
+    color: #fed7aa !important;
+    border-bottom-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-demand-nuit .m6-demand-title {
+    background: rgba(139, 92, 246, .18) !important;
+    color: #ddd6fe !important;
+    border-bottom-color: var(--border) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-demand-title strong { color: inherit !important; }
+html[data-theme="dark"] body.mod-m6 .m6-summary,
+html[data-theme="dark"] body.mod-m6 .m6-note,
+html[data-theme="dark"] body.mod-m6 .m6-load-preview {
+    background: var(--surface-2) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-load-preview strong { color: var(--accent-ink) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-week-tabs { border-bottom-color: var(--border) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-week-tabs button { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-week-tabs button.active {
+    color: var(--accent-ink) !important;
+    border-bottom-color: var(--accent) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-stepper-input {
+    border-color: var(--border-strong) !important;
+    background: var(--surface-2) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-stepper-input button {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+}
+
+/* Étape 5 : Historique des générations, Récap, Action, Solver Hero, KPIs, Analyse d'équipe */
+html[data-theme="dark"] body.mod-m6 .m6-generation-history,
+html[data-theme="dark"] body.mod-m6 .m6-generation-entry,
+html[data-theme="dark"] body.mod-m6 .m6-generation-archive,
+html[data-theme="dark"] body.mod-m6 .m6-generation-action,
+html[data-theme="dark"] body.mod-m6 .m6-solver-hero,
+html[data-theme="dark"] body.mod-m6 .m6-analysis-section,
+html[data-theme="dark"] body.mod-m6 .m6-planning-summary,
+html[data-theme="dark"] body.mod-m6 .m6-planning-stat,
+html[data-theme="dark"] body.mod-m6 .m6-review-overview span,
+html[data-theme="dark"] body.mod-m6 .m6-review-needs span,
+html[data-theme="dark"] body.mod-m6 .m6-review-preferences,
+html[data-theme="dark"] body.mod-m6 .m6-metrics > div,
+html[data-theme="dark"] body.mod-m6 .m6-metrics-result > div {
+    background: var(--surface-2) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-metrics strong,
+html[data-theme="dark"] body.mod-m6 .m6-metrics-result strong,
+html[data-theme="dark"] body.mod-m6 .m6-planning-stat strong,
+html[data-theme="dark"] body.mod-m6 .m6-review-overview strong,
+html[data-theme="dark"] body.mod-m6 .m6-review-needs strong {
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-metrics span,
+html[data-theme="dark"] body.mod-m6 .m6-metrics-result span,
+html[data-theme="dark"] body.mod-m6 .m6-metrics-result small,
+html[data-theme="dark"] body.mod-m6 .m6-planning-stat span {
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-metric-primary {
+    background: rgba(74, 222, 128, .14) !important;
+    border-color: rgba(74, 222, 128, .35) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-metric-primary strong { color: #86efac !important; }
+
+/* Étape 5 : Contrôles & Grille Calendrier en Mode Sombre */
+html[data-theme="dark"] body.mod-m6 .m6-calendar-controls,
+html[data-theme="dark"] body.mod-m6 .m6-period-switch,
+html[data-theme="dark"] body.mod-m6 .m6-result-week-tabs,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-grid,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-corner,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-day-heading,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-person,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-slot,
+html[data-theme="dark"] body.mod-m6 .m6-rest-card {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-calendar-day-heading strong,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-person strong { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-calendar-day-heading span,
+html[data-theme="dark"] body.mod-m6 .m6-calendar-person small,
+html[data-theme="dark"] body.mod-m6 .m6-rest-card strong { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-period-switch button,
+html[data-theme="dark"] body.mod-m6 .m6-result-week-tabs button {
+    background: transparent !important;
+    color: var(--muted) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-period-switch button.active,
+html[data-theme="dark"] body.mod-m6 .m6-result-week-tabs button.active {
+    background: var(--accent) !important;
+    color: #071321 !important;
+}
+
+/* Étape 5 : Centre de coordination Échanges & Modales en Mode Sombre */
+html[data-theme="dark"] body.mod-m6 .m6-exchange-tools,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-kpis article,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-toolbar,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-search,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-pair,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-person,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-card-readonly,
+html[data-theme="dark"] body.mod-m6 .m6-person-dialog,
+html[data-theme="dark"] body.mod-m6 .m6-absence-day-card {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+html[data-theme="dark"] body.mod-m6 .m6-exchange-kpis strong,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-person strong,
+html[data-theme="dark"] body.mod-m6 .m6-absence-day-card h3 strong { color: var(--text) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-exchange-kpis span,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-filter label,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-search { color: var(--muted) !important; }
+html[data-theme="dark"] body.mod-m6 .m6-exchange-search input,
+html[data-theme="dark"] body.mod-m6 .m6-exchange-filter select {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}

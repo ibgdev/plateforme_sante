@@ -8,7 +8,7 @@
   const selected = document.getElementById('m6-selected');
   const hiddenPrefs = document.getElementById('preferences_json');
   let planningState = app.dataset.planningState || (app.dataset.result === 'true' ? 'generated' : 'not_generated');
-  let current = planningState === 'generated' ? 4 : 0;
+  let current = app.dataset.result === 'true' ? 4 : 0;
   let preferences = [];
   try { preferences = JSON.parse(hiddenPrefs.value || '[]'); if (!Array.isArray(preferences)) preferences = []; } catch (_) { preferences = []; }
 
@@ -58,6 +58,13 @@
         <input type="hidden" name="infirmier_id[]" value="${esc(id)}">`;
       selected.appendChild(card);
     });
+    const prevPrefLen = preferences.length;
+    preferences = preferences.filter(p => ids.includes(String(p.infirmier)));
+    if (preferences.length !== prevPrefLen) renderPreferences();
+    if (ids.length > 0) {
+      const noticeBox = document.getElementById('m6-client-notice');
+      if (noticeBox) noticeBox.hidden = true;
+    }
     refreshPreferencePeople();updateLoadPreview();
   }
   document.querySelectorAll('.m6-person-check').forEach(c => c.addEventListener('change',()=>{renderSelected();invalidateDisplayedResult()}));

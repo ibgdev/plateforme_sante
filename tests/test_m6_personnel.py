@@ -1,4 +1,4 @@
-﻿"""Tests du modèle et de l'interface Flask du module M6."""
+"""Tests du modèle et de l'interface Flask du module M6."""
 
 import json
 
@@ -1270,7 +1270,8 @@ def test_planning_sauvegarde_est_recharge_dans_le_formulaire(tmp_path, monkeypat
     )
     monkeypatch.setattr(routes_m6, "_charger_personnel", lambda: routes_m6._lire_echanges()["active_plan"]["context"]["infirmiers"])
     page = client.get("/m6/").get_data(as_text=True)
-    assert f'data-result="true"' in page
+    assert 'data-result="false"' in page
+    assert 'data-planning-state="generated"' in page
     assert 'data-days="7"' in page
     import re
     assert re.search(r'value="A"[^>]*checked', page)
