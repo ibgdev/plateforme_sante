@@ -686,45 +686,64 @@ def classe_priorite(priorite: float) -> int:
 
 
 def lire_parametres(params: dict) -> dict[str, Any]:
-    """Normalise les paramètres ; les valeurs par défaut désactivent les extensions."""
+    """Normalise les paramètres ; les valeurs par défaut désactivent les extensions.
+
+    Toutes les saisies sont contrôlées avant de signaler un problème : l'utilisateur reçoit en une fois
+    la liste complète des erreurs (une par ligne) au lieu de les découvrir une à une."""
     params = params or {}
+    erreurs: list[str] = []
+
+    def lire(fonction, *args, repli=None, **options):
+        try:
+            return fonction(*args, **options)
+        except ValueError as exc:
+            erreurs.append(str(exc))
+            return repli
+
     mode = params.get("mode") or "cout_minimal"
     if mode not in MODES:
-        raise ValueError(f"Mode inconnu « {mode} » (attendu : {', '.join(MODES)}).")
-    facteur = _nombre(params.get("facteur_demande"), "facteur_demande", "Paramètre", 1)
-    nb_patients = _optionnel(params, "nb_patients_hospitalises")
+        erreurs.append(f"Mode inconnu « {mode} » (attendu : {', '.join(MODES)}).")
+        mode = "cout_minimal"
+    facteur = lire(_nombre, params.get("facteur_demande"), "facteur_demande", "Paramètre", 1, repli=1.0)
+    nb_patients = lire(_optionnel, params, "nb_patients_hospitalises")
     if nb_patients is not None:
-        reference = _nombre(params.get("nb_patients_reference"), "nb_patients_reference", "Paramètre",
-                            NB_PATIENTS_REFERENCE)
+        reference = lire(_nombre, params.get("nb_patients_reference"), "nb_patients_reference", "Paramètre",
+                         NB_PATIENTS_REFERENCE, repli=float(NB_PATIENTS_REFERENCE))
         if reference <= 0:
-            raise ValueError("Le nombre de patients de référence doit être strictement positif.")
-        facteur *= nb_patients / reference
+            erreurs.append("Le nombre de patients de référence doit être strictement positif.")
+        else:
+            facteur *= nb_patients / reference
     p = {
         "mode": mode,
-        "budget": _optionnel(params, "budget_max"),
+        "budget": lire(_optionnel, params, "budget_max"),
         "facteur_demande": facteur,
-        "taux_securite": _pourcentage(params, "taux_securite", 0, maximum=1000),
-        "semaines_securite": _semaines_securite(params),
-        "marge_capacite": _pourcentage(params, "marge_capacite", 0, maximum=1000),
-        "priorite_min_marge": _nombre(params.get("priorite_min_marge"), "priorite_min_marge", "Paramètre", 4),
+        "taux_securite": lire(_pourcentage, params, "taux_securite", 0, maximum=1000, repli=0.0),
+        "semaines_securite": lire(_semaines_securite, params),
+        "marge_capacite": lire(_pourcentage, params, "marge_capacite", 0, maximum=1000, repli=0.0),
+        "priorite_min_marge": lire(_nombre, params.get("priorite_min_marge"), "priorite_min_marge", "Paramètre", 4,
+                                   repli=4.0),
         "courbe_budget": _booleen(params.get("courbe_budget")),
-        "taux_service_min": _pourcentage(params, "taux_service_min", 0),
-        "taux_service": _taux_service_par_priorite(params),
-        "part_max": _pourcentage(params, "part_max_fournisseur", 100),
-        "validite_residuelle": _pourcentage(params, "validite_residuelle", VALIDITE_RESIDUELLE_DEFAUT),
-        "nb_max_titulaires_lot": _entier_optionnel(params, "nb_max_titulaires_lot"),
-        "nb_livraisons": _optionnel(params, "nb_livraisons", minimum=1),
+        "taux_service_min": lire(_pourcentage, params, "taux_service_min", 0, repli=0.0),
+        "taux_service": lire(_taux_service_par_priorite, params),
+        "part_max": lire(_pourcentage, params, "part_max_fournisseur", 100, repli=1.0),
+        "validite_residuelle": lire(_pourcentage, params, "validite_residuelle", VALIDITE_RESIDUELLE_DEFAUT,
+                                    repli=VALIDITE_RESIDUELLE_DEFAUT / 100),
+        "nb_max_titulaires_lot": lire(_entier_optionnel, params, "nb_max_titulaires_lot"),
+        "nb_livraisons": lire(_optionnel, params, "nb_livraisons", minimum=1),
         "ignorer_fiabilite": _booleen(params.get("ignorer_fiabilite")),
         # Crise sévère (mode automatique) : planchers de service garantis en fraction commune maximale (max-min).
         "planchers_adaptatifs": _booleen(params.get("planchers_adaptatifs")),
         "achats_entiers": _booleen(params.get("achats_entiers")),
-        "limite_temps": _nombre(params.get("limite_temps"), "limite_temps", "Paramètre", 30, minimum=0.1),
-        **{cle: _optionnel(params, cle) for cle in PARAMETRE_ZONE.values()},
+        "limite_temps": lire(_nombre, params.get("limite_temps"), "limite_temps", "Paramètre", 30, minimum=0.1,
+                             repli=30.0),
+        **{cle: lire(_optionnel, params, cle) for cle in PARAMETRE_ZONE.values()},
     }
     if p["part_max"] <= 0:
-        raise ValueError("La part maximale par fournisseur doit être strictement positive.")
+        erreurs.append("La part maximale par fournisseur doit être strictement positive.")
     if p["validite_residuelle"] <= 0:
-        raise ValueError("La validité résiduelle exigée à la livraison doit être comprise entre 0 et 100 %.")
+        erreurs.append("La validité résiduelle exigée à la livraison doit être comprise entre 0 et 100 %.")
+    if erreurs:
+        raise ValueError("\n".join(erreurs))
     return p
 
 
@@ -1158,7 +1177,8 @@ def modele_de_base(ctx: dict, env) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 def _format(valeur: float, decimales: int = 2) -> str:
-    return f"{valeur:,.{decimales}f}".replace(",", " ")
+    """Nombre à la française : espace pour les milliers, virgule décimale (1 234,50)."""
+    return f"{valeur:,.{decimales}f}".replace(",", " ").replace(".", ",")
 
 
 def analyse_pl_fiche(ctx: dict, env) -> dict[str, Any]:
@@ -1548,8 +1568,8 @@ def _expliquer_infaisabilite(env, ctx: dict) -> tuple[str, list[str], str, float
             else:
                 objet = f"garantir {100 * p['taux_service_min']:.0f} % de service minimal"
             conseil = "ou baissez les taux de service minimaux"
-        return ((f"Budget insuffisant : {objet} coûte au minimum {minimum:,.2f} alors que le budget "
-                 f"est de {p['budget']:,.2f}. Augmentez le budget {conseil}.").replace(",", " "), [], "budget", minimum)
+        return (f"Budget insuffisant : {objet} coûte au minimum {_format(minimum)} alors que le budget "
+                f"est de {_format(p['budget'])}. Augmentez le budget {conseil}.", [], "budget", minimum)
     if modele.Status in (GRB.INFEASIBLE, GRB.INF_OR_UNBD):
         modele.computeIIS()
         conflit = sorted({_libelle_contrainte(c.ConstrName, ctx) for c in modele.getConstrs() if c.IISConstr})
@@ -1594,7 +1614,7 @@ def _diagnostic_prealable(ctx: dict) -> list[str]:
         if capacite is None or zone not in requis:
             continue
         if initial[zone] > capacite + TOLERANCE or (p["mode"] == "cout_minimal" and requis[zone] > capacite + TOLERANCE):
-            messages.append(f"{LIBELLES_ZONES[zone]} : capacité {capacite:.1f} L < volume nécessaire {requis[zone]:.1f} L.")
+            messages.append(f"{LIBELLES_ZONES[zone]} : capacité {_format(capacite, 1)} L < volume nécessaire {_format(requis[zone], 1)} L.")
     return messages
 
 
@@ -1882,7 +1902,7 @@ def _solve_automatique(data: dict, params: dict) -> dict:
 
     if solution["cause"] == "budget":
         raison = (f"Budget insuffisant pour couvrir tout le besoin : il faudrait au minimum "
-                  f"{solution['budget_minimal']:,.2f}.").replace(",", " ")
+                  f"{_format(solution['budget_minimal'])}.")
     else:
         raison = "Les offres disponibles et les règles fixées ne permettent pas de couvrir tout le besoin."
     resultat = couverture["solution"]
@@ -2173,7 +2193,7 @@ def _resoudre(env, ctx: dict, data: dict, params: dict, debut: float) -> dict:
                                            / quantite_totale, 1) if quantite_totale > TOLERANCE else None
     messages = []
     if not cout_mode and servi_total + 1e-4 < besoin_total:
-        messages.append(f"Ressources limitantes : {100 * servi_total / besoin_total:.1f} % du besoin net est couvert.")
+        messages.append(f"Ressources limitantes : {_format(100 * servi_total / besoin_total, 1)} % du besoin net est couvert.")
     if statut == "faisable":
         messages.append(f"Limite de temps atteinte : solution réalisable, écart à l'optimum ≤ {indicateurs['ecart_mip']} %.")
 
