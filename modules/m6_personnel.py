@@ -8,6 +8,7 @@ de contrat. Les préférences sont facultatives et interviennent comme pénalit�
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import logging
 from math import isfinite
 from time import perf_counter
 from typing import Any
@@ -16,6 +17,20 @@ from typing import Any
 SERVICES = ("matin", "soir", "nuit")
 COUTS_PAR_DEFAUT = {"matin": 1.0, "soir": 1.15, "nuit": 1.5}
 HEURES_PAR_DEFAUT = {service: 8 for service in SERVICES}
+logger = logging.getLogger(__name__)
+
+
+def _log_diagnostic(message: str, *args) -> None:
+    """Écrit les traces M6 dans Flask en production locale et dans le logger test sinon."""
+    try:
+        from flask import current_app, has_app_context
+        if has_app_context():
+            current_app.logger.setLevel(logging.INFO)
+            current_app.logger.info(message, *args)
+            return
+    except ImportError:
+        pass
+    logger.info(message, *args)
 
 
 def _enregistrements_personnel(data: dict, params: dict) -> list[dict]:
@@ -137,6 +152,7 @@ def solve(data: dict, params: dict) -> dict:
     nb_jours = params.get("nb_jours", 7)
     if not isinstance(nb_jours, int) or isinstance(nb_jours, bool) or nb_jours not in (7, 28):
         raise ValueError("nb_jours doit être égal à 7 ou 28.")
+    _log_diagnostic("[M6 diagnostic] solve reçu: horizon=%s jours", nb_jours)
     personnel = _enregistrements_personnel(data, params)
     identifiants = [personne["id"] for personne in personnel]
     if len(set(identifiants)) != len(identifiants):
@@ -260,6 +276,16 @@ def solve(data: dict, params: dict) -> dict:
         objectif.append(penalite * (1 - variable if preference["souhaite"] else variable))
     modele.Minimize(sum(objectif))
 
+    # Traces de diagnostic non sensibles : tailles du modèle, sans données personnelles.
+    nombre_variables = len(modele.Proto().variables)
+    nombre_contraintes = len(modele.Proto().constraints)
+    _log_diagnostic(
+        "[M6 diagnostic] modèle construit: horizon=%s jours, infirmiers=%s, "
+        "variables_decision=%s (attendu=%s), contraintes=%s",
+        nb_jours, len(personnel), nombre_variables, len(personnel) * nb_jours * len(SERVICES),
+        nombre_contraintes,
+    )
+
     solveur = cp_model.CpSolver()
     limite_temps = params.get("limite_temps", 30.0)
     if not isinstance(limite_temps, (int, float)) or isinstance(limite_temps, bool) or not isfinite(limite_temps) or limite_temps <= 0:
@@ -274,6 +300,7 @@ def solve(data: dict, params: dict) -> dict:
     temps = perf_counter() - debut
 
     if statut_modele == cp_model.INFEASIBLE:
+        _log_diagnostic("[M6 diagnostic] solve terminé: statut=infaisable, jours_retournés=0")
         return {"statut": "infaisable", "objectif": 0.0, "solution": {}, "temps": temps}
     if statut_modele not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         # Le contrat commun ne distingue pas « inconnu » de « infaisable ».
@@ -314,5 +341,10 @@ def solve(data: dict, params: dict) -> dict:
         "equite": {"moyenne_heures": moyenne, "ecart_max_min_heures": ecart},
     }
     statut = "optimal" if statut_modele == cp_model.OPTIMAL else "faisable"
+    _log_diagnostic(
+        "[M6 diagnostic] solve terminé: statut=%s, jours_retournés=%s, "
+        "longueur_lignes=%s",
+        statut, len(solution["jours"]), sorted({len(row["jours"]) for row in planning}),
+    )
     return {"statut": statut, "objectif": solveur.ObjectiveValue() / echelle,
             "solution": solution, "temps": temps}

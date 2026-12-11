@@ -2,27 +2,45 @@
   const app = document.querySelector('.m6-app');
   if (!app) return;
   const form = document.getElementById('m6-form');
+  form.addEventListener('input',event=>{if(event.target.matches('[name^="besoin_"],[name^="cout_"],[name^="heures_"],#limite_temps,#penalite_preferences,#pref-penalty'))invalidateDisplayedResult()});
   const panels = [...document.querySelectorAll('.m6-panel')];
   const steps = [...document.querySelectorAll('.m6-step')];
   const selected = document.getElementById('m6-selected');
   const hiddenPrefs = document.getElementById('preferences_json');
-  const absenceTools = document.querySelector('.m6-absence-tools');
-  let current = app.dataset.result === 'true' ? 4 : 0;
+  let planningState = app.dataset.planningState || (app.dataset.result === 'true' ? 'generated' : 'not_generated');
+  let current = planningState === 'generated' ? 4 : 0;
   let preferences = [];
   try { preferences = JSON.parse(hiddenPrefs.value || '[]'); if (!Array.isArray(preferences)) preferences = []; } catch (_) { preferences = []; }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let resultInvalidated = false;
+  function invalidateDisplayedResult(){
+    if(planningState!=='generated'||resultInvalidated)return;
+    resultInvalidated=true;
+    planningState='configuration_modified';
+    app.dataset.planningState=planningState;
+    app.dataset.result='false';
+    const actionButton=document.getElementById('m6-submit');
+    if(actionButton){actionButton.removeAttribute('name');actionButton.removeAttribute('value');actionButton.classList.remove('m6-new-planning');actionButton.classList.add('m6-primary');actionButton.textContent='Générer le planning';}
+    const result=document.getElementById('m6-result');
+    if(result)result.innerHTML='<div class="m6-alert m6-alert-info" role="status"><strong>Configuration modifiée</strong><span>Le résultat précédent ne correspond plus à la configuration actuelle. Générez un nouveau planning pour consulter les résultats à jour.</span></div>';
+    document.querySelectorAll('.m6-exchange-tools').forEach(section=>section.hidden=true);
+    const absences=document.getElementById('m6-absence-section');if(absences)absences.hidden=true;
+  }
   const optionFor = id => [...document.querySelectorAll('.m6-person-option')].find(o => o.dataset.id === id);
   const selectedIds = () => [...document.querySelectorAll('.m6-person-check:checked')].map(c => c.value);
   function renderSelected() {
-    selected.innerHTML = '';
+    const previousUnavailable = new Map([...selected.querySelectorAll('.m6-selected-card')].map(card => [
+      card.querySelector('[name="infirmier_id[]"]')?.value,
+      card.querySelector('[name="indisponibilites[]"]')?.value ?? '',
+    ]));
+    selected.replaceChildren();
     const ids = selectedIds();
     document.getElementById('m6-selected-empty').hidden = ids.length > 0;
     document.getElementById('m6-selected-count').textContent = `${ids.length} sélectionné${ids.length > 1 ? 's' : ''}`;
     ids.forEach(id => {
       const o = optionFor(id); if (!o) return;
-      const existing = [...document.querySelectorAll('[name="infirmier_id[]"]')].find(x => x.value === id)?.closest('.m6-selected-card');
-      const prior = existing?.querySelector('[name="indisponibilites[]"]')?.value;
+      const prior = previousUnavailable.get(id);
       const abs = prior ?? o.dataset.selAbsences ?? o.dataset.absences ?? '';
       const unavailable = new Set(abs.split(',').filter(Boolean).map(Number));
       const periodDays = Number(document.getElementById('nb_jours').value);
@@ -40,14 +58,15 @@
         <input type="hidden" name="infirmier_id[]" value="${esc(id)}">`;
       selected.appendChild(card);
     });
-    refreshPreferencePeople();
+    refreshPreferencePeople();updateLoadPreview();
   }
-  document.querySelectorAll('.m6-person-check').forEach(c => c.addEventListener('change', renderSelected));
+  document.querySelectorAll('.m6-person-check').forEach(c => c.addEventListener('change',()=>{renderSelected();invalidateDisplayedResult()}));
+  document.getElementById('m6-select-all').addEventListener('click', e => { const boxes=[...document.querySelectorAll('.m6-person-check')]; const select=boxes.some(box=>!box.checked); boxes.forEach(box=>box.checked=select); e.currentTarget.textContent=select?'Tout désélectionner':'Tout sélectionner'; renderSelected(); updateLoadPreview();invalidateDisplayedResult(); });
   selected.addEventListener('click', e => {
     const remove = e.target.closest('.m6-remove-person');
-    if (remove) { const id = remove.closest('.m6-selected-card').querySelector('[name="infirmier_id[]"]').value; const cb = document.querySelector(`.m6-person-check[value="${CSS.escape(id)}"]`); if(cb) cb.checked = false; renderSelected(); return; }
+    if (remove) { const id = remove.closest('.m6-selected-card').querySelector('[name="infirmier_id[]"]').value; const cb = document.querySelector(`.m6-person-check[value="${CSS.escape(id)}"]`); if(cb) cb.checked = false; renderSelected();invalidateDisplayedResult(); return; }
     const dayButton = e.target.closest('[data-calendar-day]');
-    if(dayButton){ dayButton.classList.toggle('unavailable'); dayButton.setAttribute('aria-pressed',dayButton.classList.contains('unavailable')); const card=dayButton.closest('.m6-selected-card'); const vals=[...card.querySelectorAll('[data-calendar-day].unavailable')].map(b=>b.dataset.calendarDay); card.querySelector('[name="indisponibilites[]"]').value=vals.join(','); }
+    if(dayButton){ dayButton.classList.toggle('unavailable'); dayButton.setAttribute('aria-pressed',dayButton.classList.contains('unavailable')); const card=dayButton.closest('.m6-selected-card'); const vals=[...card.querySelectorAll('[data-calendar-day].unavailable')].map(b=>b.dataset.calendarDay); card.querySelector('[name="indisponibilites[]"]').value=vals.join(',');invalidateDisplayedResult() }
   });
   document.getElementById('m6-search').addEventListener('input', e => { const q=e.target.value.trim().toLocaleLowerCase(); document.querySelectorAll('.m6-person-option').forEach(o=>o.hidden=!o.dataset.search.includes(q)); });
 
@@ -56,20 +75,33 @@
   function renderPreferences(){ hiddenPrefs.value=JSON.stringify(preferences); const list=document.getElementById('m6-pref-list'), count=document.getElementById('m6-pref-count'); count.textContent=`${preferences.length} préférence${preferences.length>1?'s':''}`; if(!preferences.length){list.innerHTML='<p class="m6-empty">Aucune préférence ajoutée.</p>';return} list.innerHTML=preferences.map((p,i)=>{const o=optionFor(String(p.infirmier));const fullName=o?`${o.dataset.first} ${o.dataset.last}`.trim():'';const name=fullName?`${p.infirmier} – ${fullName}`:p.infirmier; return `<div class="m6-pref-row"><strong>${esc(name)}</strong><span>Jour ${Number(p.jour)+1}</span><span>${({matin:'Matin',soir:'Soir',nuit:'Nuit'})[p.service]}</span><span>${p.souhaite?'Souhaite ce poste':'Préfère éviter'}</span><span>Pénalité ${p.penalite??document.getElementById('penalite_preferences').value}</span><button type="button" data-remove-pref="${i}" aria-label="Supprimer la préférence">Supprimer</button></div>`}).join(''); }
   function showNotice(msg){let box=document.getElementById('m6-client-notice');if(!box){box=document.createElement('div');box.id='m6-client-notice';box.className='m6-alert m6-alert-info';box.setAttribute('role','alert');box.style.marginBottom='1rem';form.prepend(box)}box.textContent=msg;box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'nearest'})}
   function clearNotice(){const box=document.getElementById('m6-client-notice');if(box)box.hidden=true}
-  document.getElementById('m6-add-pref').addEventListener('click',()=>{const id=document.getElementById('pref-person').value;if(!id){showNotice('Choisissez un infirmier pour cette préférence.');return} clearNotice();const penalty=document.getElementById('pref-penalty').value;const p={infirmier:id,jour:Number(document.getElementById('pref-day').value),service:document.getElementById('pref-service').value,souhaite:document.querySelector('[name="pref-type"]:checked').value==='true'};if(penalty!=='')p.penalite=Number(penalty); preferences.push(p);renderPreferences();});
-  document.getElementById('m6-pref-list').addEventListener('click',e=>{const b=e.target.closest('[data-remove-pref]');if(b){preferences.splice(Number(b.dataset.removePref),1);renderPreferences()}});
-  document.querySelectorAll('[name="period_choice"]').forEach(r=>r.addEventListener('change',()=>{document.getElementById('nb_jours').value=r.value;app.dataset.days=r.value;refreshDays();renderSelected();updatePeriod();updateSummary()}));
-  function updatePeriod(){const days=Number(document.getElementById('nb_jours').value);const tabs=document.getElementById('m6-week-tabs');tabs.hidden=days===7;document.querySelectorAll('.m6-day-input').forEach(el=>{const d=Number(el.dataset.day);el.hidden=days===7?d>=7:Math.floor(d/7)!==0});document.querySelectorAll('.m6-calendar-days').forEach(grid=>[...grid.children].forEach((b,i)=>b.hidden=i>=days));}
-  document.getElementById('m6-week-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-week]');if(!b)return;document.querySelectorAll('#m6-week-tabs button').forEach(x=>x.classList.toggle('active',x===b));const week=Number(b.dataset.week);document.querySelectorAll('.m6-day-input').forEach(el=>el.hidden=Math.floor(Number(el.dataset.day)/7)!==week);updateSummary()});
+  document.getElementById('m6-add-pref').addEventListener('click',()=>{const id=document.getElementById('pref-person').value;if(!id){document.getElementById('m6-pref-feedback').textContent='Sélectionnez un infirmier avant d’ajouter cette préférence.';return} const penalty=document.getElementById('pref-penalty').value;const p={infirmier:id,jour:Number(document.getElementById('pref-day').value),service:document.getElementById('pref-service').value,souhaite:document.querySelector('[name="pref-type"]:checked').value==='true'};if(penalty!=='')p.penalite=Number(penalty); preferences.push(p);invalidateDisplayedResult();document.getElementById('m6-pref-feedback').textContent='Préférence ajoutée. Elle influence l’objectif sans devenir une contrainte obligatoire.';renderPreferences();});
+  document.getElementById('m6-pref-list').addEventListener('click',e=>{const b=e.target.closest('[data-remove-pref]');if(b){preferences.splice(Number(b.dataset.removePref),1);invalidateDisplayedResult();renderPreferences()}});
+  document.querySelectorAll('[name="period_choice"]').forEach(r=>r.addEventListener('change',()=>{const days=Number(r.value),adjustments=[];document.getElementById('nb_jours').value=r.value;app.dataset.days=r.value;invalidateDisplayedResult();console.info('[M6 diagnostic] période sélectionnée:',{radio:r.value,hiddenNbJours:document.getElementById('nb_jours').value});const incompatiblePreferences=preferences.filter(p=>!Number.isInteger(Number(p.jour))||Number(p.jour)>=days);if(incompatiblePreferences.length){preferences=preferences.filter(p=>Number.isInteger(Number(p.jour))&&Number(p.jour)<days);adjustments.push(`${incompatiblePreferences.length} préférence(s) située(s) hors période retirée(s)`)}let removedUnavailable=0;document.querySelectorAll('#m6-selected [name="indisponibilites[]"]').forEach(input=>{const all=input.value.split(',').filter(Boolean).map(Number),kept=all.filter(day=>Number.isInteger(day)&&day>=0&&day<days);removedUnavailable+=all.length-kept.length;input.value=[...new Set(kept)].sort((a,b)=>a-b).join(',')});if(removedUnavailable)adjustments.push(`${removedUnavailable} indisponibilité(s) hors période retirée(s)`);const notice=document.getElementById('m6-period-adjustments');notice.hidden=adjustments.length===0;notice.textContent=adjustments.length?`Période mise à jour : ${adjustments.join(' ; ')}. Les autres paramètres, le personnel et les besoins des jours conservés sont maintenus. Vérifiez la configuration avant de générer.`:'';refreshDays();renderSelected();renderPreferences();updatePeriod();updateSummary();updateLoadPreview()}));
+  document.querySelectorAll('[data-result-period]').forEach(button=>button.addEventListener('click',()=>{const radio=document.querySelector(`[name="period_choice"][value="${button.dataset.resultPeriod}"]`);if(!radio)return;const currentPlanDays=Number(document.getElementById('m6-calendar-grid')?.dataset.days||document.getElementById('nb_jours').value);radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));document.querySelectorAll('[data-result-period]').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active))});if(Number(button.dataset.resultPeriod)!==currentPlanDays)showStep(1)}));
+  function updatePeriod(){const days=Number(document.getElementById('nb_jours').value);const tabs=document.getElementById('m6-week-tabs');tabs.hidden=days===7;document.querySelectorAll('#m6-week-tabs button').forEach((b,i)=>b.hidden=days===7&&i>0);document.querySelectorAll('.m6-day-input').forEach(el=>{const d=Number(el.dataset.day);el.hidden=days===7?d>=7:Math.floor(d/7)!==Number(document.querySelector('#m6-week-tabs button.active')?.dataset.week||0)});document.querySelectorAll('.m6-calendar-days').forEach(grid=>[...grid.children].forEach((b,i)=>b.hidden=i>=days));}
+  document.getElementById('m6-week-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-week]');if(!b)return;document.querySelectorAll('#m6-week-tabs button').forEach(x=>x.classList.toggle('active',x===b));const week=Number(b.dataset.week);document.querySelectorAll('.m6-day-input').forEach(el=>el.hidden=Number(document.getElementById('nb_jours').value)===7?Number(el.dataset.day)>=7:Math.floor(Number(el.dataset.day)/7)!==week);updateSummary()});
+  document.getElementById('m6-duplicate-weeks').addEventListener('click',()=>{for(const service of ['matin','soir','nuit'])for(let d=7;d<28;d++)document.querySelector(`[name="besoin_${service}_${d}"]`).value=document.querySelector(`[name="besoin_${service}_${d%7}"]`).value;invalidateDisplayedResult();updateSummary();updateLoadPreview()});
+  document.getElementById('m6-copy-week').addEventListener('click',()=>{const week=Number(document.querySelector('#m6-week-tabs button.active')?.dataset.week||0),start=week*7;for(const service of ['matin','soir','nuit']){const value=document.querySelector(`[name="besoin_${service}_${start}"]`).value;for(let d=start+1;d<Math.min(start+7,Number(document.getElementById('nb_jours').value));d++)document.querySelector(`[name="besoin_${service}_${d}"]`).value=value}invalidateDisplayedResult();updateSummary();updateLoadPreview()});
   document.getElementById('m6-demand-grid').addEventListener('click',e=>{const b=e.target.closest('[data-delta]');if(!b)return;const input=b.parentElement.querySelector('input');input.value=Math.max(0,Number(input.value||0)+Number(b.dataset.delta));input.dispatchEvent(new Event('input',{bubbles:true}))});
   document.getElementById('m6-demand-grid').addEventListener('input',updateSummary);
-  function updateSummary(){const days=Number(document.getElementById('nb_jours').value),week=Number(document.querySelector('#m6-week-tabs button.active')?.dataset.week||0),items=[];for(let d=0;d<days;d++){if(days===28&&Math.floor(d/7)!==week)continue;const total=['matin','soir','nuit'].reduce((a,s)=>a+Number(document.querySelector(`[name="besoin_${s}_${d}"]`).value||0),0);items.push(`J${d+1} : ${total}`)}document.getElementById('m6-day-summary').textContent=`Total d’infirmiers requis par jour · ${items.join('  |  ')}`}
-  function showStep(n){clearNotice();current=Math.max(0,Math.min(4,n));panels.forEach((p,i)=>p.hidden=i!==current);if(absenceTools)absenceTools.hidden=current!==4;steps.forEach((s,i)=>{s.classList.toggle('active',i===current);s.classList.toggle('done',i<current);s.setAttribute('aria-current',i===current?'step':'false')});if(current===3)refreshDays();if(current===4){renderReview();renderPreferences()}window.scrollTo({top:0,behavior:'smooth'})}
-  function validateStep(n){if(n===0&&selectedIds().length===0){showNotice('Sélectionnez au moins un infirmier pour continuer.');return false}const panel=panels[n];if(panel){const inputs=[...panel.querySelectorAll('input,select,textarea')].filter(el=>!el.disabled&&!el.closest('[hidden]'));for(const el of inputs){if(!el.checkValidity()){el.reportValidity();showNotice(`Valeur invalide détectée à l’étape ${n+1} : corrigez le champ en surbrillance.`);return false}}}clearNotice();return true}
-  document.querySelectorAll('[data-next]').forEach(b=>b.addEventListener('click',()=>{if(validateStep(current)){if(current===3)renderPreferences();showStep(current+1)}}));document.querySelectorAll('[data-prev]').forEach(b=>b.addEventListener('click',()=>showStep(current-1)));steps.forEach((s,i)=>s.addEventListener('click',()=>{if(i<=current||(i===4&&document.querySelector('#m6-result .m6-metrics'))||validateStep(current))showStep(i)}));
-  function renderReview(){document.getElementById('m6-review').innerHTML=`<span>${document.getElementById('nb_jours').value} jours</span><span>${selectedIds().length} infirmier(s)</span><span>${preferences.length} préférence(s)</span><span>Calcul limité à ${esc(document.getElementById('limite_temps').value)} s</span>`}
-  form.addEventListener('submit',e=>{for(let s=0;s<panels.length;s++){const prevHidden=panels[s].hidden;if(s===0&&selectedIds().length===0){e.preventDefault();showStep(0);validateStep(0);return}const inputs=[...panels[s].querySelectorAll('input,select,textarea')].filter(el=>!el.disabled&&(s===1?!el.closest('.m6-day-input[hidden]'):true));const bad=inputs.find(el=>!el.checkValidity());if(bad){e.preventDefault();showStep(s);bad.reportValidity();showNotice(`Valeur invalide à l’étape ${s+1} : corrigez le champ avant de générer le planning.`);return}panels[s].hidden=prevHidden}clearNotice();hiddenPrefs.value=JSON.stringify(preferences);const submit=document.getElementById('m6-submit');submit.disabled=true;submit.textContent='Calcul du planning…';submit.setAttribute('aria-busy','true')});
-  document.getElementById('m6-print')?.addEventListener('click',()=>window.print());document.getElementById('m6-csv')?.addEventListener('click',()=>{const rows=[...document.querySelectorAll('.m6-result-table tr')].map(tr=>[...tr.children].map(td=>'"'+td.innerText.replaceAll('"','""')+'"').join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows],{type:'text/csv;charset=utf-8'}));a.download='planning-personnel.csv';a.click();URL.revokeObjectURL(a.href)});
+  ['matin','soir','nuit'].forEach(s=>document.getElementById(`heures_${s}`)?.addEventListener('input',updateLoadPreview));
+  const resultWeekTabs=document.getElementById('m6-result-week-tabs');
+  if(resultWeekTabs){const grid=document.getElementById('m6-calendar-grid'),totalDays=Number(grid.dataset.days),weekCount=Math.ceil(totalDays/7);let activeWeek=0;const showResultWeek=week=>{activeWeek=Math.max(0,Math.min(weekCount-1,week));resultWeekTabs.querySelectorAll('[data-result-week]').forEach(tab=>{const active=Number(tab.dataset.resultWeek)===activeWeek;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active))});grid.querySelectorAll('[data-day]').forEach(cell=>{cell.hidden=Math.floor(Number(cell.dataset.day)/7)!==activeWeek});const daysThisWeek=Math.min(7,totalDays-activeWeek*7);grid.style.gridTemplateColumns=`minmax(175px,1.35fr) repeat(${daysThisWeek},minmax(108px,1fr))`;document.getElementById('m6-calendar-week-label').textContent=`Semaine ${activeWeek+1} sur ${weekCount}`;const prev=document.getElementById('m6-result-week-prev'),next=document.getElementById('m6-result-week-next');prev.disabled=activeWeek===0;next.disabled=activeWeek===weekCount-1;console.info('[M6 diagnostic] calendrier rendu:',{joursDansResultat:totalDays,semaineVisible:activeWeek+1,joursVisibles:grid.querySelectorAll('[data-day-header]:not([hidden])').length,infirmiersAffiches:grid.querySelectorAll('[data-person-row]').length,affectationsDansLeModele:grid.querySelectorAll('.m6-calendar-slot').length})};resultWeekTabs.addEventListener('click',event=>{const tab=event.target.closest('[data-result-week]');if(tab)showResultWeek(Number(tab.dataset.resultWeek))});document.getElementById('m6-result-week-prev').addEventListener('click',()=>showResultWeek(activeWeek-1));document.getElementById('m6-result-week-next').addEventListener('click',()=>showResultWeek(activeWeek+1));showResultWeek(0)}
+  function updateSummary(){const days=Number(document.getElementById('nb_jours').value),week=Number(document.querySelector('#m6-week-tabs button.active')?.dataset.week||0),items=[];for(let d=0;d<days;d++){if(days===28&&Math.floor(d/7)!==week)continue;const total=['matin','soir','nuit'].reduce((a,s)=>a+Number(document.querySelector(`[name="besoin_${s}_${d}"]`).value||0),0);items.push(`J${d+1} : ${total}`)}document.getElementById('m6-day-summary').textContent=`Total d’infirmiers requis par jour · ${items.join('  |  ')}`;updateLoadPreview()}
+  function updateLoadPreview(){const days=Number(document.getElementById('nb_jours').value),staff=selectedIds().map(id=>optionFor(id)),demand=['matin','soir','nuit'].reduce((sum,s)=>sum+Array.from({length:days},(_,d)=>Number(document.querySelector(`[name="besoin_${s}_${d}"]`)?.value||0)*Number(document.getElementById(`heures_${s}`)?.value||8)).reduce((a,b)=>a+b,0),0),weeks=days/7,capacity=staff.reduce((sum,o)=>sum+Math.min(Number(o.dataset.hoursMax||40),Number(o.dataset.daysMax||5)*Math.max(...['matin','soir','nuit'].map(s=>Number(document.getElementById(`heures_${s}`)?.value||8))))*weeks,0),ratio=capacity?Math.round(demand/capacity*100):0;document.querySelectorAll('[data-load-preview]').forEach(el=>{el.innerHTML=`<strong>Charge prévisionnelle</strong><span>Demande : ${demand.toLocaleString('fr-FR')} h</span><span>Capacité contractuelle estimée : ${capacity.toLocaleString('fr-FR')} h</span><progress max="100" value="${Math.min(ratio,100)}" aria-label="Charge prévisionnelle ${ratio}%"></progress><span>${staff.length} infirmier(s) · ${ratio}% de la capacité contractuelle</span>`})}
+  function showStep(n,scroll=true){clearNotice();current=Math.max(0,Math.min(4,n));panels.forEach((p,i)=>p.hidden=i!==current);const abs=document.getElementById('m6-absence-section');if(abs)abs.hidden=current!==4;steps.forEach((s,i)=>{s.classList.toggle('active',i===current);s.classList.toggle('done',i<current);s.setAttribute('aria-current',i===current?'step':'false')});if(current===3)refreshDays();if(current===4){renderReview();renderPreferences()}if(scroll)window.scrollTo({top:0,behavior:'smooth'})}
+  function validateStep(n){if(n===0&&selectedIds().length===0){document.getElementById('m6-selected-empty').textContent='Sélectionnez au moins un infirmier pour continuer.';showNotice('Sélectionnez au moins un infirmier pour continuer.');return false}const panel=panels[n];if(panel){const inputs=[...panel.querySelectorAll('input,select,textarea')].filter(el=>!el.disabled&&!el.closest('[hidden]'));for(const el of inputs){if(!el.checkValidity()){el.reportValidity();showNotice(`Valeur invalide détectée à l’étape ${n+1} : corrigez le champ en surbrillance.`);return false}}}clearNotice();return true}
+  document.querySelectorAll('[data-next]').forEach(b=>b.addEventListener('click',()=>{if(validateStep(current)){if(current===3)renderPreferences();showStep(current+1)}}));document.querySelectorAll('[data-prev]').forEach(b=>b.addEventListener('click',()=>showStep(current-1)));steps.forEach((s,i)=>s.addEventListener('click',()=>{if(i<=current||validateStep(current))showStep(i)}));
+  function renderReview(){
+    const days=Number(document.getElementById('nb_jours').value), shifts=['matin','soir','nuit'], labels={matin:'Matin',soir:'Soir',nuit:'Nuit'};
+    const needs=shifts.map(shift=>{const count=Array.from({length:days},(_,day)=>Number(document.querySelector(`[name="besoin_${shift}_${day}"]`)?.value||0)).reduce((a,b)=>a+b,0);return `<span><strong>${labels[shift]}</strong>${count} poste(s) requis · ${esc(document.getElementById(`heures_${shift}`).value)} h/poste · coût ${esc(document.getElementById(`cout_${shift}`).value)}</span>`}).join('');
+    const prefSummary=preferences.length?preferences.map(pref=>{const person=optionFor(String(pref.infirmier)),name=person?`${person.dataset.first} ${person.dataset.last}`.trim():String(pref.infirmier);return `${esc(name)} · J${Number(pref.jour)+1} · ${labels[pref.service]} · ${pref.souhaite?'souhaité':'à éviter'}`}).join(' ; '):'Aucune préférence';
+    document.getElementById('m6-review').innerHTML=`<div class="m6-review-overview"><span><strong>${days} jours</strong>Horizon du nouveau cycle</span><span><strong>${selectedIds().length}</strong>Infirmiers sélectionnés</span><span><strong>${preferences.length}</strong>Préférences configurées</span><span><strong>${esc(document.getElementById('limite_temps').value)} s</strong>Limite de calcul</span></div><div class="m6-review-needs"><h3>Besoins et paramètres par poste</h3>${needs}</div><div class="m6-review-preferences"><strong>Préférences</strong><p>${prefSummary}</p></div>`
+  }
+  const prefKpi=document.getElementById('m6-pref-kpi');if(prefKpi){let kept=0;for(const p of preferences){const cell=[...document.querySelectorAll('[data-pref-person]')].find(td=>td.dataset.prefPerson===String(p.infirmier)&&Number(td.dataset.prefDay)===Number(p.jour));const matched=cell?.dataset.prefService===p.service;const satisfied=p.souhaite?matched:!matched;if(satisfied)kept++;if(cell){const marker=document.createElement('span');marker.className=`m6-pref-marker ${satisfied?'satisfied':'missed'}`;marker.setAttribute('aria-label',satisfied?'Préférence respectée':'Préférence non respectée');marker.textContent=satisfied?'★':'○';cell.append(marker)}}prefKpi.textContent=preferences.length?`${kept}/${preferences.length} · ${Math.round(kept/preferences.length*100)}%`:'Aucune préférence'}
+  form.addEventListener('submit',e=>{const submit=e.submitter||document.getElementById('m6-submit');if(submit?.value==='generation_new'){return}for(let s=0;s<panels.length;s++){if(s===0&&selectedIds().length===0){e.preventDefault();showStep(0);validateStep(0);return}const inputs=[...panels[s].querySelectorAll('input,select,textarea')].filter(el=>!el.disabled&&(s===1?!el.closest('.m6-day-input[hidden]'):true));const bad=inputs.find(el=>!el.checkValidity());if(bad){e.preventDefault();showStep(s);bad.reportValidity();showNotice(`Valeur invalide à l’étape ${s+1} : corrigez le champ avant de générer le planning.`);return}}clearNotice();hiddenPrefs.value=JSON.stringify(preferences);const payload=new FormData(form),selectedPeriod=document.querySelector('[name="period_choice"]:checked')?.value;console.info('[M6 diagnostic] requête de génération envoyée:',{périodeSélectionnée:selectedPeriod,nbJoursDansPayload:payload.get('nb_jours'),infirmiersSélectionnés:selectedIds().length,infirmiersDansPayload:payload.getAll('infirmier_id[]').length,besoinsEnvoyés:[...payload.keys()].filter(key=>key.startsWith('besoin_')).length});submit.disabled=true;submit.textContent='Calcul du planning…';submit.setAttribute('aria-busy','true')});
+  document.getElementById('m6-print')?.addEventListener('click',()=>window.print());document.getElementById('m6-csv')?.addEventListener('click',()=>{const grid=document.getElementById('m6-calendar-grid'),days=Number(grid.dataset.days),quote=value=>'"'+String(value??'').replaceAll('"','""')+'"',rows=[['Infirmier',...Array.from({length:days},(_,day)=>`J${day+1}`),'Heures','Nuits']];grid.querySelectorAll('[data-person-row]').forEach(person=>{const assignments=[...grid.querySelectorAll('.m6-calendar-slot')].filter(cell=>cell.dataset.prefPerson===person.dataset.personId).sort((a,b)=>Number(a.dataset.day)-Number(b.dataset.day)).map(cell=>cell.innerText.replaceAll('\n',' ').trim());rows.push([person.dataset.personName,...assignments,person.dataset.personHours,person.dataset.personNights])});const csv=rows.map(row=>row.map(quote).join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='planning-personnel.csv';a.click();URL.revokeObjectURL(a.href)});
   const exchangeDialog=document.getElementById('m6-exchange-dialog');
   const exchangeDataNode=document.getElementById('m6-exchange-data');
   if(exchangeDialog&&exchangeDataNode){
@@ -80,13 +112,17 @@
     const picker=document.getElementById('m6-picker-dialog');
     const cellActions=document.getElementById('m6-cell-action-dialog');
     const absenceDialog=document.getElementById('m6-absence-dialog');
+    const absenceCalendar=document.getElementById('m6-absence-calendar-dialog');
     let selectedCell=null;
     const table=document.getElementById('m6-picker-table');
+    const absenceCalendarGrid=document.getElementById('m6-absence-calendar-grid');
     const requester=document.getElementById('m6-swap-requester');
     const requesterShift=document.getElementById('m6-swap-requester-shift');
     const recipient=document.getElementById('m6-swap-recipient');
     const recipientShift=document.getElementById('m6-swap-recipient-shift');
     const send=exchangeDialog.querySelector('[type="submit"]');
+    const absenceValue=document.getElementById('m6-absence-affectation');
+    const absenceSubmit=document.getElementById('m6-absence-submit');
     let source=null;
     const key=(id,day,service)=>`${id}|${day}|${service}`;
     const shiftLabel=(person,day,service)=>`${people.get(person)||person} / J${day+1} / ${labels[service]} / ${data.heures_services[service]??0} h`;
@@ -123,6 +159,30 @@
         });body.append(tr);
       });table.append(body);
     }
+    function renderAbsenceCalendar(week=0){
+      const tabs=document.getElementById('m6-absence-week-tabs');tabs.replaceChildren();
+      const weekCount=Math.ceil(Number(data.nb_jours)/7);tabs.hidden=weekCount===1;
+      for(let w=0;w<weekCount;w++){const tab=document.createElement('button');tab.type='button';tab.role='tab';tab.dataset.absenceWeek=String(w);tab.classList.toggle('active',w===week);tab.setAttribute('aria-selected',String(w===week));tab.textContent=`Semaine ${w+1}`;tab.addEventListener('click',()=>renderAbsenceCalendar(w));tabs.append(tab)}
+      absenceCalendarGrid.replaceChildren();
+      const start=week*7,end=Math.min(start+7,Number(data.nb_jours));
+      const weekday=['Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.','Dim.'];
+      for(let day=start;day<end;day++){
+        const card=document.createElement('section');card.className='m6-absence-day-card';
+        const heading=document.createElement('h3');heading.innerHTML=`<span>${weekday[day%7]}</span><strong>Jour ${day+1}</strong>`;card.append(heading);
+        let assignments=0;
+        data.planning.forEach(row=>{const service=row.jours[day];if(!service)return;assignments++;
+          const button=document.createElement('button');button.type='button';button.className=`m6-absence-assignment ${service}`;
+          const selected=absenceValue.value===`${row.infirmier}|${day}|${service}`;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));
+          const name=document.createElement('span');name.className='m6-absence-assignment-person';name.textContent=people.get(row.infirmier)||row.infirmier;
+          const shift=document.createElement('span');shift.className='m6-absence-assignment-shift';shift.textContent=labels[service];button.append(name,shift);
+          button.setAttribute('aria-label',`${people.get(row.infirmier)||row.infirmier}, jour ${day+1}, ${labels[service]}`);
+          button.addEventListener('click',()=>{absenceCalendarGrid.querySelectorAll('.m6-absence-assignment.is-selected').forEach(item=>{item.classList.remove('is-selected');item.setAttribute('aria-pressed','false')});button.classList.add('is-selected');button.setAttribute('aria-pressed','true');absenceValue.value=`${row.infirmier}|${day}|${service}`;document.getElementById('m6-absence-selection').textContent=`${shiftLabel(row.infirmier,day,service)} · sélectionné`;absenceSubmit.disabled=false;document.getElementById('m6-absence-calendar-feedback').textContent='Affectation sélectionnée. Confirmez la déclaration pour continuer.';absenceCalendar.close()});
+          card.append(button);
+        });
+        if(!assignments){const empty=document.createElement('p');empty.className='m6-absence-day-empty';empty.textContent='Aucun poste';card.append(empty)}
+        absenceCalendarGrid.append(card);
+      }
+    }
     function startFromCell(cell){
       source={id:cell.dataset.swapPerson,day:Number(cell.dataset.swapDay),service:cell.dataset.swapService};
       requester.value=source.id;requesterShift.value=`${source.day}|${source.service}`;recipient.value='';recipientShift.value='';
@@ -131,6 +191,8 @@
     document.querySelectorAll('[data-swap-person]').forEach(cell=>{
       const chooseAction=()=>{
         selectedCell=cell;
+        document.querySelectorAll('.m6-calendar-slot.is-selected').forEach(item=>item.classList.remove('is-selected'));
+        cell.classList.add('is-selected');
         const item={id:cell.dataset.swapPerson,day:Number(cell.dataset.swapDay),service:cell.dataset.swapService};
         document.getElementById('m6-cell-action-summary').textContent=shiftLabel(item.id,item.day,item.service);
         cellActions.showModal();
@@ -151,7 +213,10 @@
     });
     document.getElementById('m6-close-absence').addEventListener('click',()=>absenceDialog.close());
     document.getElementById('m6-cancel-absence').addEventListener('click',()=>absenceDialog.close());
-    document.getElementById('m6-open-exchange')?.addEventListener('click',()=>showNotice('Cliquez sur une affectation du tableau pour choisir le poste \u00e0 \u00e9changer.'));
+    document.getElementById('m6-open-absence-calendar').addEventListener('click',()=>{const previousDay=Number(absenceValue.value.split('|')[1]||0);renderAbsenceCalendar(Math.floor(previousDay/7));absenceCalendar.showModal()});
+    document.getElementById('m6-close-absence-calendar').addEventListener('click',()=>absenceCalendar.close());
+    document.getElementById('m6-cancel-absence-calendar').addEventListener('click',()=>absenceCalendar.close());
+    document.getElementById('m6-open-exchange')?.addEventListener('click',()=>{document.getElementById('m6-exchange-instruction').hidden=false;document.querySelector('.m6-calendar-grid [data-swap-person]:not([hidden])')?.focus()});
     document.getElementById('m6-close-exchange').addEventListener('click',()=>exchangeDialog.close());
     document.getElementById('m6-cancel-exchange').addEventListener('click',()=>exchangeDialog.close());
     document.getElementById('m6-choose-proposed').addEventListener('click',()=>{if(!source)return;renderPicker();picker.showModal()});
@@ -160,6 +225,11 @@
     exchangeDialog.querySelector('form').addEventListener('submit',e=>{if(!source||!recipient.value){e.preventDefault();return}send.disabled=true});
     updateSummary();
   }
-  document.getElementById('m6-exchange-filter')?.addEventListener('change',e=>document.querySelectorAll('.m6-exchange-card').forEach(card=>{card.hidden=e.target.value!=='all'&&card.dataset.status!==e.target.value}));
-  renderSelected();refreshDays();renderPreferences();updatePeriod();updateSummary();showStep(current);
+  const exchangeFilter=document.getElementById('m6-exchange-filter'),exchangeSearch=document.getElementById('m6-exchange-search');
+  function filterExchanges(){const status=exchangeFilter?.value||'all',query=(exchangeSearch?.value||'').trim().toLocaleLowerCase('fr'),cards=[...document.querySelectorAll('.m6-exchange-card')];let visible=0;cards.forEach(card=>{const matchesStatus=status==='all'||(status==='rejected'?['declined','rejected_system'].includes(card.dataset.status):card.dataset.status===status),matchesSearch=!query||(card.dataset.search||'').includes(query);card.hidden=!(matchesStatus&&matchesSearch);if(!card.hidden)visible++});const empty=document.getElementById('m6-exchange-filter-empty');if(empty)empty.hidden=cards.length===0||visible>0}
+  exchangeFilter?.addEventListener('change',filterExchanges);exchangeSearch?.addEventListener('input',filterExchanges);
+  renderSelected();refreshDays();renderPreferences();updatePeriod();document.querySelectorAll('#m6-week-tabs button').forEach((b,i)=>b.hidden=Number(document.getElementById('nb_jours').value)===7&&i>0);document.querySelectorAll('[data-week="0"]').forEach(b=>b.classList.add('active'));updateSummary();updateLoadPreview();showStep(current,false);
+  if(location.hash.startsWith('#m6-absence-'))requestAnimationFrame(()=>document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({block:'center'}));
+  else if(document.querySelector('#m6-absence-section [role="alert"]'))requestAnimationFrame(()=>document.getElementById('m6-absence-section')?.scrollIntoView({block:'start'}));
+  else if(location.hash==='#m6-first-step')requestAnimationFrame(()=>{showStep(0,false);document.getElementById('m6-first-step')?.scrollIntoView({block:'start',behavior:'smooth'})});
 })();

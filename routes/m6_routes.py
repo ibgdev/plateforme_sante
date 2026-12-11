@@ -5,6 +5,7 @@ import copy
 import errno
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -14,7 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from flask import Blueprint, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, url_for
 
 from modules.m6_personnel import COUTS_PAR_DEFAUT, HEURES_PAR_DEFAUT, SERVICES, solve
 
@@ -29,6 +30,11 @@ JOURS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"
 PERSONNEL_CSV = Path(__file__).resolve().parents[1] / "data" / "personnel_m6.csv"
 COLONNES_PERSONNEL = ("id", "nom", "prenom", "contrat", "max_jours_semaine", "max_heures_semaine")
 EXCHANGE_STORE = PERSONNEL_CSV.with_name("m6_exchange_store.json")
+
+
+def _m6_diagnostic(message, *args):
+    current_app.logger.setLevel(logging.INFO)
+    current_app.logger.info(message, *args)
 
 
 def _libelle_personnel(personne):
@@ -190,7 +196,9 @@ def _verrou_echanges():
 
 def _lire_echanges():
     if not EXCHANGE_STORE.exists():
-        return {"active_plan": None, "requests": [], "absences": []}
+        return {"active_plan": None, "requests": [], "absences": [], "generations": [],
+                "latest_generation_id": None, "last_successful_generation_id": None,
+                "planning_state": "not_generated", "configuration_draft": None}
     with EXCHANGE_STORE.open(encoding="utf-8") as fichier:
         contenu = json.load(fichier)
     if not isinstance(contenu, dict) or not isinstance(contenu.get("requests", []), list):
@@ -198,6 +206,11 @@ def _lire_echanges():
     contenu.setdefault("active_plan", None)
     contenu.setdefault("requests", [])
     contenu.setdefault("absences", [])
+    contenu.setdefault("generations", [])
+    contenu.setdefault("latest_generation_id", None)
+    contenu.setdefault("last_successful_generation_id", None)
+    contenu.setdefault("planning_state", "generated" if contenu.get("active_plan") else "not_generated")
+    contenu.setdefault("configuration_draft", None)
     return contenu
 
 
@@ -222,17 +235,193 @@ def _evenement(demande, statut, message=None):
     })
 
 
-def _perimer_demandes(contenu, ancien_plan_id, sauf_id=None):
+def _perimer_demandes(contenu, ancien_plan_id, sauf_id=None, generation_id=None,
+                      revision_ids=None):
+    plan_ids = set(revision_ids or [])
+    if ancien_plan_id:
+        plan_ids.add(ancien_plan_id)
     for demande in contenu["requests"]:
-        if (demande.get("plan_id") == ancien_plan_id and demande.get("id") != sauf_id
+        appartient = (demande.get("generation_id") == generation_id if
+                      generation_id and demande.get("generation_id") else
+                      demande.get("plan_id") in plan_ids)
+        if (appartient and demande.get("id") != sauf_id
                 and demande.get("status") == "pending"):
             demande["status"] = "rejected_system"
             demande["message"] = "Le planning a changé depuis la création de cette demande."
             _evenement(demande, "rejected_system", demande["message"])
 
 
-def _sauvegarder_planning(contexte, resultat):
+def _instant_utc():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _configuration_generation(contexte):
+    infirmiers = contexte.get("infirmiers", [])
+    return {
+        "period_days": contexte.get("nb_jours"),
+        "staff_count": len(infirmiers),
+        "staff_ids": [personne.get("id") for personne in infirmiers],
+        "needs": copy.deepcopy(contexte.get("besoins_min", {})),
+        "preferences": copy.deepcopy(contexte.get("preferences", [])),
+        "shift_parameters": {
+            "costs": copy.deepcopy(contexte.get("couts_services", {})),
+            "hours": copy.deepcopy(contexte.get("heures_services", {})),
+        },
+        "parameters": copy.deepcopy(contexte),
+    }
+
+
+def _generation_par_id(contenu, generation_id):
+    return next((generation for generation in contenu.get("generations", [])
+                 if generation.get("generation_id") == generation_id), None)
+
+
+def _appartient_cycle(enregistrement, plan):
+    if not plan:
+        return False
+    generation_id = plan.get("generation_id")
+    if generation_id and enregistrement.get("generation_id"):
+        return enregistrement.get("generation_id") == generation_id
+    revisions = set(plan.get("revision_ids", [plan.get("id")]))
+    return enregistrement.get("plan_id") in revisions
+
+
+def _capturer_operations_cycle(contenu, plan):
+    generation_id = plan.get("generation_id") or plan.get("id")
+    revisions = set(plan.get("revision_ids", [plan.get("id")]))
+    operations = {}
+    for cle in ("absences", "requests"):
+        operations[cle] = []
+        for element in contenu.get(cle, []):
+            appartient = (element.get("generation_id") == generation_id
+                          if element.get("generation_id") else element.get("plan_id") in revisions)
+            if appartient:
+                element.setdefault("generation_id", generation_id)
+                operations[cle].append(copy.deepcopy(element))
+    return operations
+
+
+def _mettre_a_jour_configuration_generation(generation_id, contexte):
+    with _verrou_echanges():
+        contenu = _lire_echanges()
+        record = _generation_par_id(contenu, generation_id)
+        if record is None:
+            return
+        record["configuration"] = _configuration_generation(contexte)
+        record.pop("submitted_form", None)
+        _ecrire_echanges(contenu)
+
+
+def _archiver_plan(contenu, plan):
+    if not plan or not plan.get("result"):
+        return None
+    generation_id = plan.get("generation_id") or plan.get("id")
+    record = _generation_par_id(contenu, generation_id)
+    if record is None:
+        record = {
+            "generation_id": generation_id,
+            "requested_at": plan.get("created_at", _instant_utc()),
+            "completed_at": plan.get("created_at", _instant_utc()),
+            "status": "succeeded",
+            "solver_status": plan["result"].get("statut"),
+            "configuration": _configuration_generation(plan.get("context", {})),
+            "result": copy.deepcopy(plan["result"]),
+            "plan_id": plan.get("id"),
+        }
+        contenu.setdefault("generations", []).append(record)
+    record.update(
+        completed_at=plan.get("created_at", record.get("completed_at", _instant_utc())),
+        solver_status=plan["result"].get("statut"),
+        configuration=_configuration_generation(plan.get("context", {})),
+        result=copy.deepcopy(plan["result"]), plan_id=plan.get("id"),
+        revision_ids=list(plan.get("revision_ids", [plan.get("id")])),
+    )
+    record.update(_capturer_operations_cycle(contenu, plan))
+    return generation_id
+
+
+def _commencer_generation(configuration_brute):
+    generation_id = uuid4().hex
+    instant = _instant_utc()
+    with _verrou_echanges():
+        contenu = _lire_echanges()
+        ancien = contenu.get("active_plan")
+        if ancien:
+            _perimer_demandes(contenu, ancien.get("id"),
+                              generation_id=ancien.get("generation_id"),
+                              revision_ids=ancien.get("revision_ids"))
+            ancien_generation = _archiver_plan(contenu, ancien)
+            if ancien_generation:
+                contenu["last_successful_generation_id"] = ancien_generation
+        contenu.setdefault("generations", []).append({
+            "generation_id": generation_id,
+            "requested_at": instant,
+            "completed_at": None,
+            "status": "running",
+            "solver_status": None,
+            "configuration": None,
+            "submitted_form": copy.deepcopy(configuration_brute),
+            "result": None,
+            "error": None,
+            "plan_id": None,
+        })
+        contenu["latest_generation_id"] = generation_id
+        contenu["current_generation_id"] = generation_id
+        contenu["active_plan"] = None
+        contenu["planning_state"] = "not_generated"
+        contenu["configuration_draft"] = copy.deepcopy(configuration_brute)
+        _ecrire_echanges(contenu)
+    return generation_id
+
+
+def _reinitialiser_cycle(configuration_brute):
+    """Supprime les données des anciens cycles et conserve la configuration comme brouillon."""
+    with _verrou_echanges():
+        contenu = _lire_echanges()
+        contenu["active_plan"] = None
+        contenu["requests"] = []
+        contenu["absences"] = []
+        contenu["generations"] = []
+        contenu["latest_generation_id"] = None
+        contenu["current_generation_id"] = None
+        contenu["last_generation_id"] = None
+        contenu["last_successful_generation_id"] = None
+        contenu["planning_state"] = "not_generated"
+        contenu["configuration_draft"] = copy.deepcopy(configuration_brute)
+        _ecrire_echanges(contenu)
+
+
+def _terminer_generation(generation_id, status, *, configuration=None, resultat=None, erreur=None):
+    with _verrou_echanges():
+        contenu = _lire_echanges()
+        record = _generation_par_id(contenu, generation_id)
+        if record is None:
+            return False
+        record["completed_at"] = _instant_utc()
+        record["status"] = status
+        record["solver_status"] = resultat.get("statut") if resultat else None
+        if configuration is not None:
+            record["configuration"] = _configuration_generation(configuration)
+        if resultat is not None:
+            record["result"] = copy.deepcopy(resultat)
+        if erreur:
+            record["error"] = str(erreur)
+        is_latest = contenu.get("latest_generation_id") == generation_id
+        if is_latest:
+            contenu["last_generation_id"] = generation_id
+            contenu["current_generation_id"] = None
+            if not contenu.get("active_plan"):
+                contenu["planning_state"] = "not_generated"
+        else:
+            record["status"] = "superseded"
+            record["error"] = "Une génération plus récente a été demandée."
+        _ecrire_echanges(contenu)
+        return is_latest
+
+
+def _sauvegarder_planning(contexte, resultat, generation_id=None, configuration_utilisee=None):
     """Persiste atomiquement le planning actif et périme ses demandes en attente."""
+    generation_id = generation_id or _commencer_generation(_configuration_generation(contexte))
     plan_id = uuid4().hex
     empreinte = hashlib.sha256(json.dumps(
         {"context": contexte, "result": resultat}, sort_keys=True, ensure_ascii=False
@@ -240,17 +429,50 @@ def _sauvegarder_planning(contexte, resultat):
     with _verrou_echanges():
         contenu = _lire_echanges()
         ancien = contenu.get("active_plan") or {}
+        record = _generation_par_id(contenu, generation_id)
+        if record is None:
+            return None
+        if contenu.get("latest_generation_id") != generation_id:
+            record.update(status="superseded", completed_at=_instant_utc(),
+                          solver_status=resultat.get("statut"),
+                          result=copy.deepcopy(resultat),
+                          error="Une génération plus récente a été demandée.")
+            _ecrire_echanges(contenu)
+            return None
         if ancien.get("id"):
             _perimer_demandes(contenu, ancien["id"])
-            _perimer_absences(contenu, ancien["id"])
+        created_at = _instant_utc()
         contenu["active_plan"] = {
-            "id": plan_id, "fingerprint": empreinte,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "id": plan_id, "generation_id": generation_id, "fingerprint": empreinte,
+            "revision_ids": [plan_id],
+            "created_at": created_at,
             "context": contexte, "result": resultat,
             "original_result": copy.deepcopy(resultat),
         }
+        record.update(status="succeeded", completed_at=created_at,
+                      solver_status=resultat.get("statut"),
+                      configuration=_configuration_generation(configuration_utilisee or contexte),
+                      result=copy.deepcopy(resultat), plan_id=plan_id, error=None)
+        record.update(_capturer_operations_cycle(contenu, contenu["active_plan"]))
+        contenu["last_generation_id"] = generation_id
+        contenu["last_successful_generation_id"] = generation_id
+        contenu["current_generation_id"] = None
+        contenu["planning_state"] = "generated"
+        contenu["configuration_draft"] = None
         _ecrire_echanges(contenu)
     return plan_id
+
+
+def _desactiver_planning_infaisable():
+    """Retire le planning affiché comme actif en conservant ses archives."""
+    with _verrou_echanges():
+        contenu = _lire_echanges()
+        ancien = contenu.get("active_plan") or {}
+        if ancien.get("id"):
+            _perimer_demandes(contenu, ancien["id"])
+            contenu["active_plan"] = None
+            contenu["planning_state"] = "not_generated"
+            _ecrire_echanges(contenu)
 
 
 def _affectation_reelle(plan, infirmier, jour, service):
@@ -264,13 +486,38 @@ def _cle_absence(infirmier, jour, service):
     return f"{infirmier}|{jour}|{service}"
 
 
-def _perimer_absences(contenu, ancien_plan_id, sauf_id=None):
-    for absence in contenu.get("absences", []):
-        if (absence.get("plan_id") == ancien_plan_id and absence.get("id") != sauf_id
-                and absence.get("status") in {"declared", "pending", "no_candidate"}):
-            absence["status"] = "cancelled"
-            absence["message"] = "Le planning a chang\u00e9 ; red\u00e9clarez cette absence sur le planning actif."
-            _evenement(absence, "cancelled", absence["message"])
+def _appliquer_absences_persistantes(contexte, contenu, generation_id=None, plan_id=None):
+    """Applique uniquement les absences du cycle explicitement fourni."""
+    horizon = int(contexte.get("nb_jours", 0))
+    plan_actif = contenu.get("active_plan") or {}
+    generation_id = generation_id or plan_actif.get("generation_id") or contexte.get("generation_id")
+    plan_id = plan_id or plan_actif.get("id")
+    personnes = {personne.get("id"): personne for personne in contexte.get("infirmiers", [])}
+    fixes = []
+    actives = [absence for absence in contenu.get("absences", [])
+               if absence.get("status") in {"declared", "pending", "no_candidate", "confirmed"}
+               and ((generation_id and absence.get("generation_id") == generation_id)
+                    or (not absence.get("generation_id") and plan_id
+                        and absence.get("plan_id") == plan_id))
+               and isinstance(absence.get("jour"), int)
+               and 0 <= absence["jour"] < horizon]
+    for absence in actives:
+        personne = personnes.get(absence.get("infirmier"))
+        if personne is not None:
+            unavailable = list(personne.get("indisponibilites", []) or [])
+            entry = {"jour": absence["jour"], "service": absence["service"]}
+            if entry not in unavailable:
+                unavailable.append(entry)
+            personne["indisponibilites"] = unavailable
+        remplacement = absence.get("replacement_assignment")
+        if absence.get("status") == "confirmed" and remplacement:
+            remplaçant = remplacement.get("infirmier") or absence.get("replacement_id")
+            if remplaçant in personnes:
+                fixes.append({"infirmier": remplaçant, "jour": absence["jour"],
+                              "service": absence["service"]})
+    if fixes:
+        contexte["affectations_fixes"] = fixes
+    return actives
 
 
 def _declarer_absence(contenu, formulaire):
@@ -287,12 +534,18 @@ def _declarer_absence(contenu, formulaire):
         raise ValueError("Cette affectation n'existe plus dans le planning actif.")
     cle = _cle_absence(infirmier, jour, service)
     for existante in contenu.get("absences", []):
-        if (existante.get("plan_id") == plan["id"] and existante.get("status") != "cancelled"
+        if (_appartient_cycle(existante, plan) and existante.get("status") != "cancelled"
                 and _cle_absence(existante["infirmier"], existante["jour"], existante["service"]) == cle):
             raise ValueError("Cette affectation poss\u00e8de d\u00e9j\u00e0 une d\u00e9claration d'absence.")
     personne = next(p for p in plan["context"]["infirmiers"] if p["id"] == infirmier)
     absence = {
         "id": uuid4().hex, "plan_id": plan["id"],
+        "generation_id": plan.get("generation_id", plan["id"]),
+        "original_plan_id": plan["id"],
+        "original_assignment": {"plan_id": plan["id"],
+                                "generation_id": plan.get("generation_id", plan["id"]),
+                                "infirmier": infirmier,
+                                "jour": jour, "service": service},
         "created_at": datetime.now(timezone.utc).isoformat(),
         "infirmier": infirmier, "infirmier_name": _libelle_personnel(personne),
         "jour": jour, "service": service,
@@ -392,6 +645,8 @@ def _rechercher_remplacants(contenu, absence):
     plan = contenu.get("active_plan")
     if not plan or plan.get("id") != absence.get("plan_id"):
         raise ValueError("Le planning a chang\u00e9 depuis la d\u00e9claration. Red\u00e9clarez l'absence.")
+    if absence.get("jour", -1) >= len(plan.get("result", {}).get("solution", {}).get("jours", [])):
+        raise ValueError("Cette absence est hors de la p\u00e9riode du planning actif.")
     candidats = []
     for personne in plan["context"].get("infirmiers", []):
         diagnostic = _diagnostic_remplacement(plan, absence, personne)
@@ -422,21 +677,31 @@ def _confirmer_remplacement(contenu, formulaire):
     if diagnostic["status"] != "compatible":
         raise ValueError(diagnostic["reason"])
     contexte = copy.deepcopy(plan["context"])
+    absences_actives = _appliquer_absences_persistantes(
+        contexte, contenu, generation_id=plan.get("generation_id"), plan_id=plan.get("id"))
     fixes = []
     solution = plan["result"]["solution"]
     for row in solution["planning"]:
         for day, shift in enumerate(row["jours"]):
-            if row["infirmier"] == absence["infirmier"] and day == absence["jour"]:
-                shift = None
-            if row["infirmier"] == identifiant and day == absence["jour"]:
-                shift = absence["service"]
+            for absence_active in absences_actives:
+                if day != absence_active["jour"]:
+                    continue
+                if row["infirmier"] == absence_active["infirmier"]:
+                    shift = None
+                remplacement_actif = absence_active.get("replacement_id")
+                if absence_active["id"] == absence["id"]:
+                    remplacement_actif = identifiant
+                if row["infirmier"] == remplacement_actif:
+                    shift = absence_active["service"]
             fixes.append({"infirmier": row["infirmier"], "jour": day, "service": shift})
     contexte["affectations_fixes"] = fixes
     resultat = solve({}, contexte)
     if not resultat.get("solution"):
         raise ValueError("La v\u00e9rification finale du solveur a refus\u00e9 le remplacement. Le planning reste inchang\u00e9.")
     ancien_id = plan["id"]
+    plan.setdefault("revision_ids", [ancien_id])
     plan["id"] = uuid4().hex
+    plan["revision_ids"].append(plan["id"])
     plan["created_at"] = datetime.now(timezone.utc).isoformat()
     plan["result"] = resultat
     plan["fingerprint"] = hashlib.sha256(json.dumps(
@@ -446,11 +711,27 @@ def _confirmer_remplacement(contenu, formulaire):
     absence.update(status="confirmed", replacement_id=identifiant,
                    replacement_name=_libelle_personnel(personne), confirmed_plan_id=plan["id"],
                    message="Remplacement confirm\u00e9 apr\u00e8s validation compl\u00e8te par OR-Tools.")
+    absence["replacement_assignment"] = {
+        "plan_id": plan["id"], "generation_id": plan.get("generation_id", plan["id"]),
+        "infirmier": identifiant,
+        "jour": absence["jour"], "service": absence["service"],
+        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+    }
     absence["resulting_hours"] = resultat["solution"]["heures_par_infirmier"].get(identifiant, 0)
     absence["resulting_nights"] = resultat["solution"]["nuits_par_infirmier"].get(identifiant, 0)
     _evenement(absence, "confirmed", absence["message"])
+    for autre_absence in contenu.get("absences", []):
+        if (_appartient_cycle(autre_absence, {"generation_id": plan.get("generation_id"),
+                                             "id": plan["id"],
+                                             "revision_ids": plan["revision_ids"]})
+                and autre_absence.get("status") in {"declared", "pending", "no_candidate", "confirmed"}):
+            autre_absence.setdefault("original_plan_id", autre_absence.get("plan_id"))
+            autre_absence["plan_id"] = plan["id"]
+            autre_absence["applied_plan_id"] = plan["id"]
+            if autre_absence.get("replacement_assignment"):
+                autre_absence["replacement_assignment"]["plan_id"] = plan["id"]
     _perimer_demandes(contenu, ancien_id)
-    _perimer_absences(contenu, ancien_id, sauf_id=absence["id"])
+    # Les autres absences actives restent valides malgré le nouvel identifiant de plan.
     return plan
 
 
@@ -458,6 +739,11 @@ def _annuler_absence(contenu, formulaire):
     absence = next((a for a in contenu.get("absences", []) if a.get("id") == formulaire.get("absence_id")), None)
     if not absence or absence.get("status") not in {"declared", "pending", "no_candidate"}:
         raise ValueError("Cette absence ne peut plus \u00eatre annul\u00e9e ; un remplacement confirm\u00e9 n'est pas annulable ici.")
+    # Une recherche de remplacement n'a de sens que tant que la déclaration est active.
+    absence["candidates"] = []
+    for champ in ("selected_candidate_id", "replacement_candidate_id", "search_results",
+                  "compatible_candidates"):
+        absence.pop(champ, None)
     absence["status"] = "cancelled"
     absence["message"] = "La d\u00e9claration d'absence a \u00e9t\u00e9 annul\u00e9e ; le planning n'a pas chang\u00e9."
     _evenement(absence, "cancelled", absence["message"])
@@ -504,6 +790,7 @@ def _creer_demande_echange(contenu, formulaire):
     demande = {
         "id": uuid4().hex,
         "plan_id": plan["id"],
+        "generation_id": plan.get("generation_id", plan["id"]),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "pending",
         "offer": {
@@ -609,7 +896,9 @@ def _traiter_demande_echange(demandeur_action, formulaire):
             _ecrire_echanges(contenu)
             return "rejected_system"
         ancien_plan_id = plan["id"]
+        plan.setdefault("revision_ids", [ancien_plan_id])
         plan["id"] = uuid4().hex
+        plan["revision_ids"].append(plan["id"])
         plan["created_at"] = datetime.now(timezone.utc).isoformat()
         plan["result"] = resultat_valide
         plan["fingerprint"] = hashlib.sha256(json.dumps(
@@ -666,6 +955,25 @@ def _personnel_formulaire(formulaire, registre):
     return personnel
 
 
+def _verifier_resultat_coherent(resultat, nb_jours, personnel):
+    """Refuse un résultat qui ne correspond pas au personnel et à l'horizon demandés."""
+    solution = resultat.get("solution") or {}
+    if not solution:
+        return
+    ids_demandes = [personne["id"] for personne in personnel]
+    planning = solution.get("planning", [])
+    ids_retournes = [ligne.get("infirmier") for ligne in planning]
+    jours_retournes = solution.get("jours", [])
+    longueurs_lignes = [len(ligne.get("jours", [])) for ligne in planning]
+    if (jours_retournes != list(range(nb_jours)) or ids_retournes != ids_demandes
+            or any(longueur != nb_jours for longueur in longueurs_lignes)):
+        raise RuntimeError(
+            "Le solveur a retourné un planning incohérent avec la configuration : "
+            f"{len(ids_demandes)} infirmier(s) et {nb_jours} jour(s) demandés, "
+            f"{len(ids_retournes)} infirmier(s) et {len(jours_retournes)} jour(s) retournés."
+        )
+
+
 def _etat_initial(registre):
     return {
         "nb_jours": 7, "couts_services": dict(COUTS_PAR_DEFAUT),
@@ -674,6 +982,43 @@ def _etat_initial(registre):
         "infirmiers": [], "penalite_preferences": 10, "preferences_json": "[]",
         "limite_temps": 30, "registre": registre,
     }
+
+
+def _restaurer_brouillon(etat, registre, brouillon):
+    """Restaure les champs du formulaire après le démarrage d'un nouveau cycle."""
+    if not isinstance(brouillon, dict):
+        return
+
+    def valeur(cle, defaut=None):
+        contenu = brouillon.get(cle, defaut)
+        return contenu[0] if isinstance(contenu, list) and contenu else (
+            defaut if contenu is None else contenu)
+
+    try:
+        horizon = int(valeur("nb_jours", 7))
+    except (TypeError, ValueError):
+        horizon = 7
+    etat["nb_jours"] = horizon if horizon in (7, 28) else 7
+    etat["limite_temps"] = valeur("limite_temps", etat["limite_temps"])
+    etat["penalite_preferences"] = valeur(
+        "penalite_preferences", etat["penalite_preferences"])
+    etat["preferences_json"] = valeur("preferences_json", "[]")
+    personnes = {personne.get("id"): personne for personne in registre}
+    etat["infirmiers"] = []
+    identifiants = brouillon.get("infirmier_id[]", [])
+    indisponibilites = brouillon.get("indisponibilites[]", [])
+    for index, identifiant in enumerate(identifiants):
+        personne = dict(personnes.get(identifiant, {"id": identifiant}))
+        personne["indisponibilites_texte"] = (
+            indisponibilites[index] if index < len(indisponibilites) else "")
+        etat["infirmiers"].append(personne)
+    for service in SERVICES:
+        etat["couts_services"][service] = valeur(
+            f"cout_{service}", etat["couts_services"][service])
+        etat["heures_services"][service] = valeur(
+            f"heures_{service}", etat["heures_services"][service])
+        etat["besoins_min"][service] = [
+            valeur(f"besoin_{service}_{jour}", 0) for jour in range(28)]
 
 
 @bp.route("/", methods=["GET", "POST"])
@@ -690,14 +1035,53 @@ def page_m6():
         registre = []
         registre_message = f"Le registre du personnel n’a pas pu être lu : {exc}"
     etat = _etat_initial(registre)
+    echanges_initial = _charger_etat_echanges()
+    plan_initial = echanges_initial.get("active_plan")
+    if plan_initial and plan_initial.get("result", {}).get("solution"):
+        contexte_initial = plan_initial.get("context", {})
+        besoins_formulaire = {service: list(etat["besoins_min"][service]) for service in SERVICES}
+        besoins_enregistres = contexte_initial.get("besoins_min", {}) or {}
+        for service in SERVICES:
+            valeurs = besoins_enregistres.get(service, [])
+            if isinstance(valeurs, (list, tuple)):
+                for jour, valeur in enumerate(valeurs[:28]):
+                    besoins_formulaire[service][jour] = valeur
+        etat.update(
+            nb_jours=contexte_initial.get("nb_jours", 7),
+            infirmiers=contexte_initial.get("infirmiers", []),
+            besoins_min=besoins_formulaire,
+            couts_services=contexte_initial.get("couts_services", etat["couts_services"]),
+            heures_services=contexte_initial.get("heures_services", etat["heures_services"]),
+            penalite_preferences=contexte_initial.get("penalite_preferences", 10),
+            preferences_json=json.dumps(contexte_initial.get("preferences", []), ensure_ascii=False),
+            limite_temps=contexte_initial.get("limite_temps", 30),
+        )
+    elif echanges_initial.get("configuration_draft"):
+        _restaurer_brouillon(etat, registre, echanges_initial["configuration_draft"])
     etat["registre_message"] = registre_message
     resultat = erreur = None
+    diagnostic_charge = None
     erreur_personnel = None
     erreur_echange = None
     erreur_absence = None
     formulaire_personnel = {}
     ouvrir_dialogue = False
-    if request.method == "POST" and request.form.get("action") == "enregistrer_personnel":
+    generation_id = None
+    generation_configuration = None
+    if request.method == "POST" and request.form.get("action") == "generation_new":
+        try:
+            configuration_brute = request.form.to_dict(flat=False)
+            _m6_diagnostic(
+                "[M6 diagnostic] réinitialisation demandée: horizon=%s, infirmiers=%s, champs_besoin=%s",
+                request.form.get("nb_jours"), len(request.form.getlist("infirmier_id[]")),
+                sum(key.startswith("besoin_") for key in request.form.keys()),
+            )
+            _reinitialiser_cycle(configuration_brute)
+            return redirect(url_for("m6.page_m6") + "#m6-first-step")
+        except Exception as exc:
+            current_app.logger.exception("[M6] échec de la réinitialisation du cycle")
+            return jsonify(error="cycle_reset_failed", message=str(exc)), 500
+    elif request.method == "POST" and request.form.get("action") == "enregistrer_personnel":
         formulaire_personnel = request.form.to_dict()
         ouvrir_dialogue = True
         try:
@@ -735,7 +1119,8 @@ def page_m6():
                 else:
                     raise ValueError("Action de gestion des absences inconnue.")
                 _ecrire_echanges(contenu)
-            return redirect(url_for("m6.page_m6", absence=absence["id"]))
+            cible_absence = "#m6-absence-section" if action_absence == "absence_cancel" else f"#m6-absence-{absence['id']}"
+            return redirect(url_for("m6.page_m6", absence=absence["id"]) + cible_absence)
         except (OSError, UnicodeError, csv.Error, ValueError, RuntimeError) as exc:
             erreur_absence = str(exc)
     elif request.method == "POST" and request.form.get("action", "").startswith("exchange_"):
@@ -754,11 +1139,21 @@ def page_m6():
         except (OSError, UnicodeError, csv.Error, ValueError) as exc:
             erreur_echange = str(exc)
     elif request.method == "POST":
+        generation_id = _commencer_generation(request.form.to_dict(flat=False))
         try:
+            _m6_diagnostic(
+                "[M6 diagnostic] requête de génération reçue: period_choice=%r, "
+                "nb_jours=%r, infirmiers_reçus=%s, champs_besoin=%s",
+                request.form.get("period_choice"), request.form.get("nb_jours"),
+                len(request.form.getlist("infirmier_id[]")),
+                sum(key.startswith("besoin_") for key in request.form.keys()),
+            )
             nb_jours = _valeur_nombre(request.form, "nb_jours", 7, entier=True)
             if nb_jours not in (7, 28):
                 raise ValueError("Choisissez une période de 7 ou 28 jours.")
             personnel = _personnel_formulaire(request.form, registre)
+            if len(personnel) != len(request.form.getlist("infirmier_id[]")):
+                raise ValueError("Le nombre d’infirmiers reçus ne correspond pas à la sélection du formulaire.")
             besoins = {s: [_valeur_nombre(request.form, f"besoin_{s}_{j}", 0, entier=True)
                            for j in range(nb_jours)] for s in SERVICES}
             couts = {s: _valeur_nombre(request.form, f"cout_{s}", COUTS_PAR_DEFAUT[s]) for s in SERVICES}
@@ -778,11 +1173,78 @@ def page_m6():
                       "besoins_min": besoins, "couts_services": couts, "heures_services": heures,
                       "penalite_preferences": penalite, "preferences": preferences,
                       "limite_temps": limite_temps, "max_jours_semaine": 5, "max_heures_semaine": 40}
-            resultat = solve({}, params)
+            params_solveur = copy.deepcopy(params)
+            absences_persistantes = _appliquer_absences_persistantes(
+                params_solveur, _lire_echanges(), generation_id=generation_id)
+            generation_configuration = params_solveur
+            _mettre_a_jour_configuration_generation(generation_id, params_solveur)
+            _m6_diagnostic(
+                "[M6 diagnostic] paramètres solveur construits: horizon=%s jours, "
+                "infirmiers_reçus=%s, infirmiers_transmis=%s, besoins_par_service=%s, total_besoins=%s, absences_actives=%s",
+                nb_jours, len(personnel), len(params_solveur["infirmiers"]),
+                {service: len(besoins[service]) for service in SERVICES},
+                sum(sum(besoins[service]) for service in SERVICES),
+                len(absences_persistantes),
+            )
+            resultat_nouveau = solve({}, params_solveur)
+            _verifier_resultat_coherent(resultat_nouveau, nb_jours, personnel)
+            resultat = resultat_nouveau
+            _m6_diagnostic(
+                "[M6 diagnostic] résultat solveur reçu par Flask: horizon_demandé=%s, "
+                "jours_retournés=%s, infirmiers_retournés=%s, affectations=%s, heures=%s, statut=%s",
+                nb_jours,
+                len(resultat.get("solution", {}).get("jours", [])),
+                len(resultat.get("solution", {}).get("planning", [])),
+                sum(service is not None for personne in resultat.get("solution", {}).get("planning", [])
+                    for service in personne.get("jours", [])),
+                sum(resultat.get("solution", {}).get("heures_par_infirmier", {}).values()),
+                resultat.get("statut"),
+            )
             if resultat.get("solution"):
-                _sauvegarder_planning(params, resultat)
-        except (ValueError, RuntimeError) as exc:
+                if _sauvegarder_planning(params, resultat, generation_id,
+                                         configuration_utilisee=params_solveur) is None:
+                    resultat = None
+                    erreur = "Cette génération a été remplacée par une demande plus récente."
+            elif resultat.get("statut") == "infaisable":
+                _desactiver_planning_infaisable()
+                _terminer_generation(generation_id, "infeasible", configuration=params,
+                                     resultat=resultat,
+                                     erreur="Aucun planning ne satisfait les contraintes M6.")
+                heures_demandees = sum(besoins[s][j] * heures[s] for s in SERVICES for j in range(nb_jours))
+                heures_capacite = 0.0
+                for personne in personnel:
+                    jours_max = personne.get("max_jours_semaine", 5)
+                    heures_max = personne.get("max_heures_semaine", 40)
+                    indispo = set()
+                    for entree in personne.get("indisponibilites", []) or []:
+                        if isinstance(entree, dict):
+                            indispo.add((entree.get("jour"), entree.get("service")))
+                        else:
+                            indispo.add((entree, None))
+                    for debut in range(0, nb_jours, 7):
+                        plafond_jours = []
+                        for jour in range(debut, min(debut + 7, nb_jours)):
+                            if (jour, None) in indispo:
+                                continue
+                            services_disponibles = [heures[s] for s in SERVICES
+                                                    if (jour, s) not in indispo]
+                            if services_disponibles:
+                                plafond_jours.append(max(services_disponibles))
+                        heures_capacite += min(float(heures_max),
+                                               sum(sorted(plafond_jours, reverse=True)[:jours_max]))
+                postes_demandes = sum(sum(besoins[s][j] for s in SERVICES) for j in range(nb_jours))
+                diagnostic_charge = {"demande": heures_demandees, "capacite": heures_capacite,
+                                     "postes": postes_demandes, "effectif": len(personnel)}
+            else:
+                _terminer_generation(generation_id, "no_solution", configuration=params,
+                                     resultat=resultat,
+                                     erreur="Le solveur n'a retourné aucune solution exploitable.")
+        except Exception as exc:
+            current_app.logger.exception("[M6] échec de la génération %s", generation_id)
             erreur = str(exc)
+            if generation_id:
+                _terminer_generation(generation_id, "failed", configuration=generation_configuration,
+                                     resultat=resultat, erreur=erreur)
             try:
                 etat["nb_jours"] = int(request.form.get("nb_jours", 7))
             except ValueError:
@@ -801,17 +1263,17 @@ def page_m6():
                 etat["besoins_min"][s] = [request.form.get(f"besoin_{s}_{j}", "0") for j in range(28)]
     echanges = _charger_etat_echanges()
     plan_actif = echanges.get("active_plan")
-    afficher_resultat = bool(
-        resultat is not None
-        or request.args.get("echange")
-        or request.args.get("absence")
-        or erreur_echange
-        or erreur_absence
-    )
-    if resultat is None and plan_actif:
+    etat_generation = ("generated" if plan_actif
+                       and plan_actif.get("result", {}).get("solution") else "not_generated")
+    demandes_plan = [demande for demande in echanges.get("requests", [])
+                     if _appartient_cycle(demande, plan_actif)]
+    generations = echanges.get("generations", [])
+    generation_recente = _generation_par_id(echanges, echanges.get("latest_generation_id"))
+    generations_ordonnees = sorted(generations, key=lambda item: item.get("requested_at", ""), reverse=True)
+    if resultat is None and plan_actif and (request.method == "GET" or request.form.get("action")):
         resultat = plan_actif["result"]
     contexte_actif = plan_actif.get("context", {}) if plan_actif else {}
-    if request.method == "GET" and afficher_resultat and contexte_actif:
+    if request.method == "GET" and etat_generation == "generated" and contexte_actif:
         if contexte_actif.get("infirmiers"):
             etat["infirmiers"] = contexte_actif["infirmiers"]
         if contexte_actif.get("nb_jours"):
@@ -819,7 +1281,66 @@ def page_m6():
         if contexte_actif.get("preferences") is not None:
             etat["preferences_json"] = json.dumps(contexte_actif["preferences"], ensure_ascii=False)
     resultat_actif = plan_actif.get("result") if plan_actif else None
-    absences = echanges.get("absences", [])
+    absences = [absence for absence in echanges.get("absences", [])
+                if _appartient_cycle(absence, plan_actif)]
+    horizon_absences = len((resultat_actif or {}).get("solution", {}).get("jours", []))
+    absences_actives = [a for a in absences if a.get("status") in
+                        {"declared", "pending", "no_candidate", "confirmed"}]
+    absences_calendrier = [a for a in absences_actives if a.get("jour", -1) < horizon_absences]
+    absences_par_affectation = {
+        _cle_absence(a["infirmier"], a["jour"], a["service"]): a
+        for a in absences_calendrier
+    }
+    absences_par_jour = {f"{a['infirmier']}|{a['jour']}": a for a in absences_calendrier}
+    remplacements_par_affectation = {
+        f"{a.get('replacement_id')}|{a['jour']}|{a['service']}": {
+            "infirmier": a["infirmier"], "absence_id": a["id"]}
+        for a in absences_calendrier
+        if a.get("status") == "confirmed" and a.get("replacement_id")
+    }
+    stats_planning = None
+    if resultat_actif and resultat_actif.get("solution"):
+        solution_active = resultat_actif["solution"]
+        planning_actif = solution_active.get("planning", [])
+        jours_actifs = len(solution_active.get("jours", []))
+        postes_affectes = sum(service is not None for personne in planning_actif
+                              for service in personne.get("jours", []))
+        repos_total = len(planning_actif) * jours_actifs - postes_affectes
+        preferences = contexte_actif.get("preferences", []) or []
+        planning_par_personne = {personne["infirmier"]: personne.get("jours", [])
+                                 for personne in planning_actif}
+        preferences_satisfaites = sum(
+            (planning_par_personne.get(pref.get("infirmier"), [])[pref["jour"]] == pref.get("service"))
+            == bool(pref.get("souhaite", True))
+            for pref in preferences
+            if pref.get("infirmier") in planning_par_personne
+            and isinstance(pref.get("jour"), int)
+            and 0 <= pref["jour"] < len(planning_par_personne[pref["infirmier"]])
+        )
+        besoins = contexte_actif.get("besoins_min", {}) or {}
+        couverts = demande_totale = 0
+        for service in SERVICES:
+            valeurs = besoins.get(service, 0)
+            for jour in range(jours_actifs):
+                if isinstance(valeurs, dict):
+                    besoin = valeurs.get(jour, valeurs.get(str(jour), 0))
+                elif isinstance(valeurs, (list, tuple)):
+                    besoin = valeurs[jour] if jour < len(valeurs) else 0
+                else:
+                    besoin = valeurs
+                besoin = max(0, int(besoin or 0))
+                affectes = sum(personne.get("jours", [])[jour] == service
+                               for personne in planning_actif
+                               if jour < len(personne.get("jours", [])))
+                demande_totale += besoin
+                couverts += min(affectes, besoin)
+        stats_planning = {
+            "infirmiers": len(planning_actif), "postes": postes_affectes,
+            "heures": sum(solution_active.get("heures_par_infirmier", {}).values()),
+            "repos": repos_total, "preferences_satisfaites": preferences_satisfaites,
+            "preferences_total": len(preferences),
+            "couverture": round(100 * couverts / demande_totale) if demande_totale else None,
+        }
     absence_active = next((a for a in absences if a.get("id") == request.args.get("absence")), None)
     libelles_absences = {
         "declared": "Absence d\u00e9clar\u00e9e", "pending": "En attente de remplacement",
@@ -836,8 +1357,8 @@ def page_m6():
             "heures_services": contexte_actif.get("heures_services", {}),
             "pending_shifts": [
                 f"{person}|{shift['day']}|{shift['service']}"
-                for demande in echanges.get("requests", [])
-                if demande.get("plan_id") == plan_actif["id"] and demande.get("status") == "pending"
+                for demande in demandes_plan
+                if demande.get("status") == "pending"
                 for person, shift in ((demande["offer"]["requester"], demande["offer"]["requester_shift"]),
                                      (demande["offer"]["recipient"], demande["offer"]["recipient_shift"]))
             ],
@@ -846,7 +1367,7 @@ def page_m6():
                           for p in contexte_actif.get("infirmiers", [])],
         }
     exchange_people = {p["id"]: _libelle_personnel(p) for p in contexte_actif.get("infirmiers", [])}
-    for demande in echanges.get("requests", []):
+    for demande in demandes_plan:
         offre = demande.get("offer", {})
         for role in ("requester", "recipient"):
             identifiant = offre.get(role)
@@ -877,8 +1398,16 @@ def page_m6():
     erreur = _libelliser_ids(erreur, erreurs_personnel) if erreur else None
     erreur_personnel = _libelliser_ids(erreur_personnel, registre) if erreur_personnel else None
     erreur_echange = _libelliser_ids(erreur_echange, contexte_actif.get("infirmiers", [])) if erreur_echange else None
-    return render_template("m6_personnel.html", etat=etat, resultat=resultat,
-                           afficher_resultat=afficher_resultat, erreur=erreur,
+    jours_transmis_template = len(resultat.get("solution", {}).get("jours", [])) if resultat else 0
+    if request.method == "POST" and request.form.get("action") is None:
+        _m6_diagnostic(
+            "[M6 diagnostic] préparation template: jours_transmis=%s, "
+            "jours_dans_planning_actif=%s",
+            jours_transmis_template,
+            len((resultat_actif or {}).get("solution", {}).get("jours", [])),
+        )
+    return render_template("m6_personnel.html", etat=etat, resultat=resultat, erreur=erreur,
+                           etat_generation=etat_generation,
                            erreur_personnel=erreur_personnel, formulaire_personnel=formulaire_personnel,
                            ouvrir_dialogue=ouvrir_dialogue,
                            succes_personnel=messages_personnel.get(request.args.get("personnel")),
@@ -887,9 +1416,16 @@ def page_m6():
                            erreur_absence=erreur_absence, succes_absence=succes_absence,
                            absences=absences, absence_active=absence_active,
                            libelles_absences=libelles_absences, absence_people=absence_people,
-                           echanges=echanges.get("requests", []), plan_actif=plan_actif,
+                           echanges=demandes_plan, plan_actif=plan_actif,
+                           generations=generations_ordonnees,
+                           derniere_generation=generation_recente,
                            donnees_echange=donnees_echange, exchange_people=exchange_people,
                            personnel_labels=personnel_labels,
+                           absences_par_jour=absences_par_jour,
+                           remplacements_par_affectation=remplacements_par_affectation,
+                           diagnostic_charge=diagnostic_charge,
+                           absences_par_affectation=absences_par_affectation,
+                           stats_planning=stats_planning,
                            services=SERVICES, libelles_services=LIBELLES_SERVICES, jours=JOURS), 200, {
                                "Content-Type": "text/html; charset=utf-8"
                            }
