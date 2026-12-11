@@ -3,10 +3,14 @@
 {% block title %}Budget et achats de médicaments{% endblock %}
 
 {% macro nombre(v, d=2) -%}
-{%- if v is none or v == "" -%}—{%- else -%}{{ "{:,.{}f}".format(v|float, d).replace(",", " ") }}{%- endif -%}
+{%- if v is none or v == "" -%}—{%- else -%}{{ "{:,.{}f}".format(v|float, d).replace(",", " ").replace(".", ",") }}{%- endif -%}
 {%- endmacro %}
 
 {# Format français pour l'affichage de synthèse : 85,1 % ; 38 320. #}
+{% macro virgule(v) -%}
+{%- if v is none or v == "" -%}—{%- else -%}{{ (v|string).replace(".", ",") }}{%- endif -%}
+{%- endmacro %}
+
 {% macro fr(v, d=0) -%}
 {%- if v is none or v == "" -%}—{%- else -%}{{ "{:,.{}f}".format(v|float, d).replace(",", " ").replace(".", ",") }}{%- endif -%}
 {%- endmacro %}
@@ -313,6 +317,21 @@
     /* Onglets de résultats : lecture seule, la barre « Résoudre » est masquée. */
     .m8-vue-resultats .m8-dock { display: none; }
     .m8-panneau { animation: m8-apparition .18s ease-out; }
+    .m8-gsap .m8-panneau { animation: none; }
+    .m8-export { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0 1rem; padding: .6rem .75rem;
+                 border: 1px dashed var(--m8-border); border-radius: 12px; }
+    .m8-export-titre { font-weight: 700; font-size: .82rem; color: var(--m8-muted, #64748b); margin-right: .25rem; }
+    .m8-export .m8-button { font-size: .8rem; padding: .45rem .8rem; }
+    /* Impression / PDF : uniquement les résultats, tous les onglets à la suite. */
+    @media print {
+        nav.navbar, header.navbar, .navbar, .m8-hero, .m8-nav, .m8-form, .m8-dock, .m8-export, footer { display: none !important; }
+        .m8-layout { display: block !important; }
+        .m8-panneau[data-panneau="synthese"], .m8-panneau[data-panneau="decision"],
+        .m8-panneau[data-panneau="parlot"], .m8-panneau[data-panneau="analyses"] { display: block !important; animation: none !important; }
+        .m8-card { box-shadow: none !important; break-inside: auto; border: 1px solid #cbd5e1; }
+        .m8-kpi, .m8-viz, tr { break-inside: avoid; }
+        body { background: #fff !important; }
+    }
     @keyframes m8-apparition { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
     /* Grand écran : menu à gauche, fixe pendant le défilement. */
@@ -378,6 +397,10 @@
 {% endblock %}
 
 {% block content %}
+{# Budget saisi : vide = illimité ; une saisie négative ou non numérique n'est jamais affichée comme un budget. #}
+{% set budget_brut = '' if etat.budget_max is none else etat.budget_max|string|trim %}
+{% set budget_valeur = (budget_brut|replace(',', '.'))|float(-1) if budget_brut else none %}
+{% set budget_valide = budget_valeur is not none and budget_valeur >= 0 %}
 <div class="m8">
 
 <header class="m8-hero">
@@ -394,11 +417,17 @@
         <div class="m8-hero-pill"><span>Lots</span><strong>{{ etat.medicaments|length }}</strong></div>
         <div class="m8-hero-pill"><span>Offres</span><strong>{{ etat.fournisseurs|length }}</strong></div>
         <div class="m8-hero-pill"><span>Fournisseurs</span><strong>{{ etat.conditions_fournisseurs|length }}</strong></div>
-        <div class="m8-hero-pill"><span>Budget</span><strong>{% if etat.budget_max not in (none, '') %}{{ nombre(etat.budget_max|float / 1000, 0) }} k{% else %}∞{% endif %}</strong></div>
+        <div class="m8-hero-pill"><span>Budget</span><strong>{% if not budget_brut %}∞{% elif budget_valide %}{{ nombre(budget_valeur / 1000, 0) }} k{% else %}<span title="Budget invalide">—</span>{% endif %}</strong></div>
     </div>
 </header>
 
-{% if erreur %}<p class="m8-error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{ erreur }}</p>{% endif %}
+{% if erreur %}{% set lignes_erreur = erreur.split('\n') %}
+{% if lignes_erreur|length > 1 %}
+<div class="m8-error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+    <strong>{{ lignes_erreur|length }} erreurs à corriger :</strong>
+    <ul>{% for ligne in lignes_erreur %}<li>{{ ligne }}</li>{% endfor %}</ul></div>
+{% else %}<p class="m8-error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{ erreur }}</p>{% endif %}
+{% endif %}
 
 {# Sous-menu : « Préparer » (saisie) puis « Résultats ». Une seule partie de la page est affichée à la fois.
    Grand écran : barre latérale à gauche (avec l'état de chaque étape) ; sinon : barre d'onglets en haut. #}
@@ -427,7 +456,7 @@
     <div class="m8-nav-groupe" data-groupe="preparer" role="tablist">
         <span class="m8-nav-titre">Étapes de saisie</span>
         {{ onglet("parametres", '<span class="m8-onglet-num">1</span>', "Paramètres",
-                  ("Budget " ~ nombre(etat.budget_max|float, 0)) if etat.budget_max not in (none, '') else "Budget illimité") }}
+                  ("Budget illimité" if not budget_brut else ("Budget " ~ nombre(budget_valeur, 0)) if budget_valide else "Budget invalide")) }}
         {{ onglet("lots", '<span class="m8-onglet-num">2</span>', "Lots", etat.medicaments|length ~ " lots") }}
         {{ onglet("offres", '<span class="m8-onglet-num">3</span>', "Fournisseurs et offres",
                   etat.conditions_fournisseurs|length ~ " fournisseurs · " ~ etat.fournisseurs|length ~ " offres") }}
@@ -552,21 +581,21 @@
                     <tbody id="m8-medicaments">
                     {% for lot in etat.medicaments %}
                         <tr>
-                            <td><input name="med_id[]" value="{{ lot.id }}" required></td>
-                            <td><input class="m8-large" name="med_nom[]" value="{{ lot.nom }}"></td>
-                            <td><input name="med_demande[]" type="number" min="0" step="any" value="{{ lot.demande }}" required></td>
-                            <td><input name="med_priorite[]" type="number" min="1" max="5" step="1" value="{{ lot.priorite or 1 }}"></td>
+                            <td><input aria-label="Identifiant du lot — lot {{ lot.id or 'nouveau' }}" name="med_id[]" value="{{ lot.id }}" required></td>
+                            <td><input aria-label="Nom du médicament — lot {{ lot.id or 'nouveau' }}" class="m8-large" name="med_nom[]" value="{{ lot.nom }}"></td>
+                            <td><input aria-label="Demande annuelle — lot {{ lot.id or 'nouveau' }}" name="med_demande[]" type="number" min="0" step="any" value="{{ lot.demande }}" required></td>
+                            <td><input aria-label="Priorité — lot {{ lot.id or 'nouveau' }}" name="med_priorite[]" type="number" min="1" max="5" step="1" value="{{ lot.priorite or 1 }}"></td>
                             <td>{{ choix("med_conservation[]", {"ambiante": "Ambiante", "froid": "Froid 2–8 °C", "congele": "Congelé"}, lot.conservation or "ambiante") }}</td>
                             <td class="m8-regle">{{ choix("med_regle_substitution[]", libelles_regles, lot.regle_substitution or "libre") }}</td>
-                            <td><input class="m8-moyen m8-marque-ref" name="med_marque_reference[]" value="{{ lot.marque_reference or '' }}"></td>
-                            <td><input class="m8-part-ref" name="med_part_reference[]" type="number" min="0" max="100" step="any" value="{{ lot.part_reference or 0 }}"></td>
+                            <td><input aria-label="Marque de référence — lot {{ lot.id or 'nouveau' }}" class="m8-moyen m8-marque-ref" name="med_marque_reference[]" value="{{ lot.marque_reference or '' }}"></td>
+                            <td><input aria-label="Part minimale de la marque de référence (%) — lot {{ lot.id or 'nouveau' }}" class="m8-part-ref" name="med_part_reference[]" type="number" min="0" max="100" step="any" value="{{ lot.part_reference or 0 }}"></td>
                             <td><input name="med_nb_max_titulaires[]" type="number" min="1" step="1" value="{{ lot.nb_max_titulaires or '' }}" placeholder="Défaut" aria-label="Titulaires max."></td>
                             <td><input name="med_duree_vie[]" type="number" min="0.1" step="any" value="{{ lot.duree_vie if lot.duree_vie is not none else '' }}" placeholder="—" aria-label="Durée de vie (mois)"></td>
                             <td><input name="med_prix_depannage[]" type="number" min="0" step="any" value="{{ lot.prix_depannage if lot.prix_depannage is not none else '' }}" placeholder="Offre max." aria-label="Prix de dépannage"></td>
-                            <td class="m8-av"><input name="med_stock_initial[]" type="number" min="0" step="any" value="{{ lot.stock_initial or 0 }}"></td>
-                            <td class="m8-av"><input name="med_volume_unitaire[]" type="number" min="0" step="any" value="{{ lot.volume_unitaire or 0 }}"></td>
-                            <td class="m8-av"><input name="med_doses_par_personne[]" type="number" min="0.01" step="any" value="{{ lot.doses_par_personne or 1 }}"></td>
-                            <td class="m8-av"><input name="med_taux_perte[]" type="number" min="0" step="any" value="{{ lot.taux_perte or 0 }}"></td>
+                            <td class="m8-av"><input aria-label="Stock initial — lot {{ lot.id or 'nouveau' }}" name="med_stock_initial[]" type="number" min="0" step="any" value="{{ lot.stock_initial or 0 }}"></td>
+                            <td class="m8-av"><input aria-label="Volume unitaire (L) — lot {{ lot.id or 'nouveau' }}" name="med_volume_unitaire[]" type="number" min="0" step="any" value="{{ lot.volume_unitaire or 0 }}"></td>
+                            <td class="m8-av"><input aria-label="Doses par patient — lot {{ lot.id or 'nouveau' }}" name="med_doses_par_personne[]" type="number" min="0.01" step="any" value="{{ lot.doses_par_personne or 1 }}"></td>
+                            <td class="m8-av"><input aria-label="Taux de perte (%) — lot {{ lot.id or 'nouveau' }}" name="med_taux_perte[]" type="number" min="0" step="any" value="{{ lot.taux_perte or 0 }}"></td>
                             <td><button type="button" class="m8-button m8-button-remove" onclick="m8Supprimer(this)" aria-label="Supprimer"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
                         </tr>
                     {% endfor %}
@@ -601,13 +630,13 @@
                     <tbody id="m8-conditions">
                     {% for c in (etat.conditions_fournisseurs or [{}]) %}
                         <tr>
-                            <td><input name="frn_id[]" value="{{ c.id or '' }}"></td>
-                            <td><input class="m8-large" name="frn_nom[]" value="{{ c.nom or '' }}"></td>
-                            <td><input name="frn_fiabilite[]" type="number" min="0" max="100" step="any" value="{{ c.fiabilite if c.fiabilite not in (none, '') else 100 }}"></td>
-                            <td><input class="m8-moyen" name="frn_seuil_remise[]" value="{{ c.seuil_remise if c.seuil_remise is not none else '' }}" placeholder="ex. 30000/60000"></td>
-                            <td><input class="m8-moyen" name="frn_remise_pct[]" value="{{ c.remise_pct if c.remise_pct is not none else '' }}" placeholder="ex. 2/5"></td>
-                            <td><input name="frn_remise_lots_min[]" value="{{ c.remise_lots_min if c.remise_lots_min is not none else '' }}" placeholder="ex. 2/4"></td>
-                            <td><input name="frn_remise_lots_pct[]" value="{{ c.remise_lots_pct if c.remise_lots_pct is not none else '' }}" placeholder="ex. 1.5/3"></td>
+                            <td><input aria-label="Identifiant du fournisseur — fournisseur {{ c.id or 'nouveau' }}" name="frn_id[]" value="{{ c.id or '' }}"></td>
+                            <td><input aria-label="Nom du fournisseur — fournisseur {{ c.id or 'nouveau' }}" class="m8-large" name="frn_nom[]" value="{{ c.nom or '' }}"></td>
+                            <td><input aria-label="Fiabilité (%) — fournisseur {{ c.id or 'nouveau' }}" name="frn_fiabilite[]" type="number" min="0" max="100" step="any" value="{{ c.fiabilite if c.fiabilite not in (none, '') else 100 }}"></td>
+                            <td><input aria-label="Seuils de remise de fin d'année — fournisseur {{ c.id or 'nouveau' }}" class="m8-moyen" name="frn_seuil_remise[]" value="{{ c.seuil_remise if c.seuil_remise is not none else '' }}" placeholder="ex. 30000/60000"></td>
+                            <td><input aria-label="Taux de remise de fin d'année (%) — fournisseur {{ c.id or 'nouveau' }}" class="m8-moyen" name="frn_remise_pct[]" value="{{ c.remise_pct if c.remise_pct is not none else '' }}" placeholder="ex. 2/5"></td>
+                            <td><input aria-label="Nombre de lots pour la remise — fournisseur {{ c.id or 'nouveau' }}" name="frn_remise_lots_min[]" value="{{ c.remise_lots_min if c.remise_lots_min is not none else '' }}" placeholder="ex. 2/4"></td>
+                            <td><input aria-label="Remise sur le nombre de lots (%) — fournisseur {{ c.id or 'nouveau' }}" name="frn_remise_lots_pct[]" value="{{ c.remise_lots_pct if c.remise_lots_pct is not none else '' }}" placeholder="ex. 1.5/3"></td>
                             <td><button type="button" class="m8-button m8-button-remove" onclick="m8Vider(this)" aria-label="Supprimer"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
                         </tr>
                     {% endfor %}
@@ -636,22 +665,22 @@
                     <tbody id="m8-fournisseurs">
                     {% for off in etat.fournisseurs %}
                         <tr>
-                            <td><input name="off_id[]" value="{{ off.id }}" required></td>
-                            <td><input name="off_medicament_id[]" value="{{ off.medicament_id }}" required></td>
-                            <td><input class="m8-moyen" name="off_marque[]" value="{{ off.marque or '' }}"></td>
+                            <td><input aria-label="Identifiant de l'offre — offre {{ off.id or 'nouvelle' }}" name="off_id[]" value="{{ off.id }}" required></td>
+                            <td><input aria-label="Lot concerné — offre {{ off.id or 'nouvelle' }}" name="off_medicament_id[]" value="{{ off.medicament_id }}" required></td>
+                            <td><input aria-label="Marque — offre {{ off.id or 'nouvelle' }}" class="m8-moyen" name="off_marque[]" value="{{ off.marque or '' }}"></td>
                             <td>{{ choix("off_type[]", types_produits, off.type or "princeps") }}</td>
-                            <td><input name="off_prix[]" type="number" min="0" step="any" value="{{ off.prix }}" required></td>
-                            <td><input name="off_capacite[]" type="number" min="0" step="any" value="{{ off.capacite }}" required></td>
-                            <td><input name="off_frequences[]" value="{{ off.frequences or '' }}" placeholder="ex. 52/12"></td>
+                            <td><input aria-label="Prix unitaire — offre {{ off.id or 'nouvelle' }}" name="off_prix[]" type="number" min="0" step="any" value="{{ off.prix }}" required></td>
+                            <td><input aria-label="Capacité annuelle — offre {{ off.id or 'nouvelle' }}" name="off_capacite[]" type="number" min="0" step="any" value="{{ off.capacite }}" required></td>
+                            <td><input aria-label="Livraisons possibles par an — offre {{ off.id or 'nouvelle' }}" name="off_frequences[]" value="{{ off.frequences or '' }}" placeholder="ex. 52/12"></td>
                             {% for numero in [2, 3] %}
                             {% set qte_palier = off['palier' ~ numero ~ '_qte'] %}{% set prix_palier = off['palier' ~ numero ~ '_prix'] %}
-                            <td class="m8-av"><input name="off_palier{{ numero }}_qte[]" type="number" min="0" step="any" value="{{ qte_palier if qte_palier is not none else '' }}"></td>
-                            <td class="m8-av"><input name="off_palier{{ numero }}_prix[]" type="number" min="0" step="any" value="{{ prix_palier if prix_palier is not none else '' }}"></td>
+                            <td class="m8-av"><input aria-label="Palier {{ numero }} : quantité par livraison — offre {{ off.id or 'nouvelle' }}" name="off_palier{{ numero }}_qte[]" type="number" min="0" step="any" value="{{ qte_palier if qte_palier is not none else '' }}"></td>
+                            <td class="m8-av"><input aria-label="Palier {{ numero }} : prix — offre {{ off.id or 'nouvelle' }}" name="off_palier{{ numero }}_prix[]" type="number" min="0" step="any" value="{{ prix_palier if prix_palier is not none else '' }}"></td>
                             {% endfor %}
-                            <td class="m8-av"><input name="off_minimum_commande[]" type="number" min="0" step="any" value="{{ off.minimum_commande or 0 }}"></td>
-                            <td class="m8-av"><input name="off_conditionnement[]" type="number" min="1" step="any" value="{{ off.conditionnement or off.lot or 1 }}"></td>
-                            <td class="m8-av"><input name="off_delai[]" type="number" min="0" step="any" value="{{ off.delai or 0 }}"></td>
-                            <td class="m8-av"><input name="off_qte_min_remise[]" type="number" min="0" step="any" value="{{ off.qte_min_remise if off.qte_min_remise is not none else '' }}" placeholder="Titulaire"></td>
+                            <td class="m8-av"><input aria-label="Minimum de commande — offre {{ off.id or 'nouvelle' }}" name="off_minimum_commande[]" type="number" min="0" step="any" value="{{ off.minimum_commande or 0 }}"></td>
+                            <td class="m8-av"><input aria-label="Conditionnement — offre {{ off.id or 'nouvelle' }}" name="off_conditionnement[]" type="number" min="1" step="any" value="{{ off.conditionnement or off.lot or 1 }}"></td>
+                            <td class="m8-av"><input aria-label="Délai de livraison (jours) — offre {{ off.id or 'nouvelle' }}" name="off_delai[]" type="number" min="0" step="any" value="{{ off.delai or 0 }}"></td>
+                            <td class="m8-av"><input aria-label="Quantité minimale pour la remise — offre {{ off.id or 'nouvelle' }}" name="off_qte_min_remise[]" type="number" min="0" step="any" value="{{ off.qte_min_remise if off.qte_min_remise is not none else '' }}" placeholder="Titulaire"></td>
                             <td class="m8-av">{{ choix("off_remisable[]", {"oui": "Oui", "non": "Non (prix net)"}, "non" if (off.remisable|string|lower) in ["non", "false", "0", "net"] else "oui") }}</td>
                             <td><button type="button" class="m8-button m8-button-remove" onclick="m8Supprimer(this)" aria-label="Supprimer"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
                         </tr>
@@ -674,9 +703,9 @@
                     <tbody id="m8-groupes">
                     {% for g in (etat.remises_groupees or [{}]) %}
                         <tr>
-                            <td><input name="grp_id[]" value="{{ g.id or '' }}"></td>
-                            <td><input class="m8-moyen" name="grp_lots[]" value="{{ g.lots or '' }}"></td>
-                            <td><input name="grp_remise_pct[]" type="number" min="0" max="99" step="any" value="{{ g.remise_pct if g.remise_pct is not none else '' }}"></td>
+                            <td><input aria-label="Identifiant de la remise groupée — groupe {{ g.id or 'nouveau' }}" name="grp_id[]" value="{{ g.id or '' }}"></td>
+                            <td><input aria-label="Lots du groupe — groupe {{ g.id or 'nouveau' }}" class="m8-moyen" name="grp_lots[]" value="{{ g.lots or '' }}"></td>
+                            <td><input aria-label="Remise groupée (%) — groupe {{ g.id or 'nouveau' }}" name="grp_remise_pct[]" type="number" min="0" max="99" step="any" value="{{ g.remise_pct if g.remise_pct is not none else '' }}"></td>
                             <td><button type="button" class="m8-button m8-button-remove" onclick="m8Vider(this)" aria-label="Supprimer"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
                         </tr>
                     {% endfor %}
@@ -736,22 +765,37 @@
 <section class="m8-card" id="resultats">
     <div class="m8-resultats-titre">
         {{ entete("fa-clipboard-check", "Plan d'achat recommandé", libelles_modes[sol.mode]) }}
-        <span class="m8-status m8-status-{{ resultat.statut }}">{{ libelles_statut.get(resultat.statut, resultat.statut) }}{% if resultat.temps is defined and resultat.temps is not none %} · {{ '%.3f'|format(resultat.temps) }} s{% endif %}</span>
+        <span class="m8-status m8-status-{{ resultat.statut }}">{{ libelles_statut.get(resultat.statut, resultat.statut) }}{% if resultat.temps is defined and resultat.temps is not none %} · {{ fr(resultat.temps, 3) }} s{% endif %}</span>
     </div>
+
+    {% if sol.achats %}
+    <div class="m8-export" role="group" aria-label="Exporter le plan d'achat">
+        <span class="m8-export-titre"><i class="fa-solid fa-file-export" aria-hidden="true"></i> Exporter</span>
+        <button type="submit" form="m8-formulaire" name="action" value="export_csv" formnovalidate class="m8-button m8-button-secondaire"
+                title="Bons de commande par fournisseur, avec sous-totaux (ouvrable dans Excel)">
+            <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Bons de commande (CSV)</button>
+        <button type="submit" form="m8-formulaire" name="action" value="export_json" formnovalidate class="m8-button m8-button-secondaire"
+                title="Plan complet (achats, coûts, couverture) pour un autre module ou un archivage">
+            <i class="fa-solid fa-file-code" aria-hidden="true"></i> Plan (JSON)</button>
+        <button type="button" class="m8-button m8-button-secondaire" onclick="window.print()"
+                title="Imprime tous les résultats ; choisir « Enregistrer en PDF » comme imprimante">
+            <i class="fa-solid fa-print" aria-hidden="true"></i> Imprimer / PDF</button>
+    </div>
+    {% endif %}
 
     {% set crise_severe = sol.plancher_garanti is not none and sol.plancher_garanti < 0.9995 %}
     {% if crise_severe %}
         <div class="m8-warning"><strong>Crise sévère : les taux de service minimaux ne peuvent pas tous être garantis.</strong>
             L'outil garantit à chaque lot la même part de son plancher, la plus grande possible :
-            <strong>{{ (100 * sol.plancher_garanti)|round(1) }} %</strong> (équité max-min). Exemple : un plancher de 90 % devient
-            {{ (90 * sol.plancher_garanti)|round(1) }} %. Il maximise ensuite la couverture, puis minimise le coût.</div>
+            <strong>{{ fr(100 * sol.plancher_garanti, 1) }} %</strong> (équité max-min). Exemple : un plancher de 90 % devient
+            {{ fr(90 * sol.plancher_garanti, 1) }} %. Il maximise ensuite la couverture, puis minimise le coût.</div>
     {% endif %}
     {% if sol.mode_automatique and sol.mode_automatique.mode_retenu == 'demande_maximale' %}
         {% set necessaire = sol.mode_automatique.budget_necessaire %}
         {% if sol.mode_automatique.cause == 'budget' and necessaire is not none %}
         <div class="m8-warning">
             <strong>Budget insuffisant : couvrir 100 % du besoin coûte au minimum {{ fr(necessaire) }}</strong>
-            {% if sol.budget and sol.budget.max is not none %}, soit <strong>{{ fr(necessaire - sol.budget.max) }} de plus</strong>
+            {%- if sol.budget and sol.budget.max is not none %}, soit <strong>{{ fr(necessaire - sol.budget.max) }} de plus</strong>
             que le budget de {{ fr(sol.budget.max) }}{% endif %}. C'est le montant à demander à la direction.
             {% if sol.couts %}<br><strong>Plan de repli</strong>, si le budget ne peut pas être augmenté : couverture maximale
             pondérée par la priorité médicale{% if not crise_severe %} (taux de service minimal respectés){% endif %}, puis coût minimal.{% endif %}</div>
@@ -942,7 +986,7 @@
                         <td {% if a.sature %}class="m8-sature" title="Capacité annuelle saturée ({{ nombre(a.capacite, 0) }})"{% endif %}>{{ nombre(a.quantite, 0) }}</td>
                         <td title="une livraison tous les {{ nombre(a.intervalle_jours, 0) }} jours">{{ a.frequence }}</td>
                         <td>{{ nombre(a.quantite_livraison, 0) }}</td><td>{{ nombre(a.point_commande, 0) }}</td>
-                        <td>{{ nombre(a.prix) }}{% if a.nb_paliers > 1 %} <span class="m8-badge {{ 'm8-badge-generique' if a.palier > 1 else '' }}" title="Prix de base : {{ a.prix_base }}">palier {{ a.palier }}/{{ a.nb_paliers }}</span>{% endif %}</td>
+                        <td>{{ nombre(a.prix) }}{% if a.nb_paliers > 1 %} <span class="m8-badge {{ 'm8-badge-generique' if a.palier > 1 else '' }}" title="Prix de base : {{ nombre(a.prix_base) }}">palier {{ a.palier }}/{{ a.nb_paliers }}</span>{% endif %}</td>
                         <td>{{ nombre(a.cout) }}</td><td>{{ nombre(a.risque) }}</td></tr>
                 {% endfor %}
                 </tbody>
@@ -959,12 +1003,12 @@
                     <th title="Remise sur montant : versée en avoir à la clôture selon les achats réels ; estimée sur le plan, non déduite">Avoir fin d'année (estimé)</th><th>Remise nb lots</th><th>Remise groupée</th><th>Coût net</th><th>Risque</th></tr></thead>
                 <tbody>
                 {% for f in sol.par_fournisseur %}
-                    <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td><td>{{ f.fiabilite }} %</td>
+                    <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td><td>{{ virgule(f.fiabilite) }} %</td>
                         <td class="m8-texte">{{ f.lots_attribues|join(', ') or '—' }}{% if f.lots_prix_net %}
                             <br><small>prix net : {{ f.lots_prix_net|join(', ') }}</small>{% endif %}</td><td>{{ nombre(f.montant_brut) }}</td>
                         <td>{{ nombre(f.montant_remisable) }}</td>
-                        <td class="{{ 'm8-ok' if f.fin_annee.remise > 0 }}"{% if f.fin_annee.manque %} title="Palier suivant ({{ f.fin_annee.taux_suivant }} %) : encore {{ nombre(f.fin_annee.manque, 0) }} d'achats"{% endif %}>
-                            {{ nombre(f.fin_annee.remise) }}{% if f.fin_annee.taux %} <small>({{ f.fin_annee.taux }} %)</small>{% endif %}</td>
+                        <td class="{{ 'm8-ok' if f.fin_annee.remise > 0 }}"{% if f.fin_annee.manque %} title="Palier suivant ({{ virgule(f.fin_annee.taux_suivant) }} %) : encore {{ nombre(f.fin_annee.manque, 0) }} d'achats"{% endif %}>
+                            {{ nombre(f.fin_annee.remise) }}{% if f.fin_annee.taux %} <small>({{ virgule(f.fin_annee.taux) }} %)</small>{% endif %}</td>
                         <td class="{{ 'm8-ok' if f.remise_lots > 0 }}">{{ nombre(f.remise_lots) }}</td>
                         <td class="{{ 'm8-ok' if f.remise_groupee > 0 }}">{{ nombre(f.remise_groupee) }}</td>
                         <td>{{ nombre(f.cout) }}</td><td>{{ nombre(f.risque) }}</td></tr>
@@ -993,14 +1037,14 @@
                 {% for f in avec_paliers %}
                     {% set reel = (cloture or [])|selectattr('id', 'equalto', f.id)|first %}
                     <tr><td class="m8-texte">{{ f.id }} — {{ f.nom }}</td>
-                        <td class="m8-texte">{% for s, r in f.paliers_fin_annee %}{{ r }} % dès {{ nombre(s, 0) }}{% if not loop.last %} ; {% endif %}{% endfor %}</td>
+                        <td class="m8-texte">{% for s, r in f.paliers_fin_annee %}{{ virgule(r) }} % dès {{ nombre(s, 0) }}{% if not loop.last %} ; {% endif %}{% endfor %}</td>
                         <td>{{ nombre(f.montant_remisable) }}</td>
-                        <td><input form="m8-formulaire" name="cloture_{{ f.id }}" type="number" min="0" step="any"
+                        <td><input form="m8-formulaire" name="cloture_{{ f.id }}" aria-label="Achats réellement facturés — {{ f.id }}" type="number" min="0" step="any"
                                    value="{{ achats_reels.get(f.id) or f.montant_remisable }}"></td>
                         {% set c = reel if reel else f.fin_annee %}
-                        <td>{{ c.taux }} %{% if not reel %} <small>(prévu)</small>{% endif %}</td>
+                        <td>{{ virgule(c.taux) }} %{% if not reel %} <small>(prévu)</small>{% endif %}</td>
                         <td class="{{ 'm8-ok' if c.remise > 0 }}"><strong>{{ nombre(c.remise) }}</strong></td>
-                        <td class="m8-texte">{% if c.manque %}{{ c.taux_suivant }} % : encore {{ nombre(c.manque, 0) }}{% else %}—{% endif %}</td></tr>
+                        <td class="m8-texte">{% if c.manque %}{{ virgule(c.taux_suivant) }} % : encore {{ nombre(c.manque, 0) }}{% else %}—{% endif %}</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -1023,8 +1067,8 @@
                 <tbody>
                 {% for m in reduits %}
                     <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ m.ven }}">{{ m.ven }}</span> {{ m.id }} — {{ m.nom }}</td>
-                        <td class="m8-ko">{{ m.satisfaction }} %</td><td>{{ nombre(m.conso_mensuelle, 0) }}</td>
-                        <td><strong>{{ nombre(m.quota_mensuel, 0) }}</strong> ({{ m.taux_quota }} %)</td>
+                        <td class="m8-ko">{{ virgule(m.satisfaction) }} %</td><td>{{ nombre(m.conso_mensuelle, 0) }}</td>
+                        <td><strong>{{ nombre(m.quota_mensuel, 0) }}</strong> ({{ virgule(m.taux_quota) }} %)</td>
                         <td class="m8-texte">{{ m.epuisement or '—' }}</td></tr>
                 {% endfor %}
                 </tbody>
@@ -1054,15 +1098,15 @@
                 {% for m in sol.par_medicament %}
                     <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ m.ven }}" title="{{ libelles_ven[m.ven] }} (priorité {{ m.priorite }})">{{ m.ven }}</span>
                         {{ m.id }} — {{ m.nom }}</td><td class="m8-texte">{{ m.regle }}</td>
-                        <td>{% if m.part_reference is not none %}{{ m.part_reference }} %{% if m.part_reference_min %} / {{ m.part_reference_min }} %{% endif %}{% else %}—{% endif %}</td>
-                        <td>{% if m.part_generiques is not none %}{{ m.part_generiques }} %{% else %}—{% endif %}</td>
+                        <td>{% if m.part_reference is not none %}{{ virgule(m.part_reference) }} %{% if m.part_reference_min %} / {{ virgule(m.part_reference_min) }} %{% endif %}{% else %}—{% endif %}</td>
+                        <td>{% if m.part_generiques is not none %}{{ virgule(m.part_generiques) }} %{% else %}—{% endif %}</td>
                         <td>{{ m.titulaires }}{% if m.titulaires_max %} / {{ m.titulaires_max }}{% endif %}</td>
                         <td>{{ nombre(m.semaines_securite, 1) }}</td><td>{{ nombre(m.stock_max, 0) }}</td>
                         {% set capacite_titulaires = m.capacite_titulaires|default(0) %}
                         <td>{% if m.capacite_requise %}<span class="{{ 'm8-ok' if capacite_titulaires >= m.capacite_requise - 0.01 else 'm8-ko' }}">{{ nombre(capacite_titulaires, 0) }} / {{ nombre(m.capacite_requise, 0) }}</span>{% else %}{{ nombre(capacite_titulaires, 0) }}{% endif %}</td>
                         <td>{{ nombre(m.besoin, 0) }}</td><td>{{ nombre(m.quantite, 0) }}</td>
                         <td class="{{ 'm8-ok' if m.satisfaction >= 99.9 else 'm8-ko' }}"
-                            {% if m.service_min %}title="Plancher garanti : {{ m.service_min }} %"{% endif %}>{{ m.satisfaction }} %{% if m.satisfaction < 99.9 and m.service_min %} <small>(min. {{ m.service_min }} %)</small>{% endif %}</td>
+                            {% if m.service_min %}title="Plancher garanti : {{ virgule(m.service_min) }} %"{% endif %}>{{ virgule(m.satisfaction) }} %{% if m.satisfaction < 99.9 and m.service_min %} <small>(min. {{ virgule(m.service_min) }} %)</small>{% endif %}</td>
                         <td>{{ nombre(m.cout) }}</td><td>{{ nombre(m.prix_moyen, 3) }}</td><td>{{ nombre(m.prix_dual, 4) }}</td></tr>
                 {% endfor %}
                 </tbody>
@@ -1113,9 +1157,9 @@
                 {% elif cout_mode %}<strong>{{ nombre(valeur_budget) }}</strong>
                 {% else %}<strong>+{{ nombre(valeur_budget, 2) }} pts</strong><span>de couverture pondérée</span>{% endif %}</div>
             {% endif %}
-            <div class="m8-metric"><span>Modèle {{ sol.indicateurs.type }} · {{ resultat.temps }} s</span>
+            <div class="m8-metric"><span>Modèle {{ sol.indicateurs.type }} · {{ virgule(resultat.temps) }} s</span>
                 <strong style="font-size:.88rem">{{ sol.indicateurs.variables }} var. ({{ sol.indicateurs.binaires }} bin., {{ sol.indicateurs.entieres }} ent.) · {{ sol.indicateurs.contraintes }} contr.</strong>
-                <span>écart à l'optimum : {{ sol.indicateurs.ecart_mip }} %</span></div>
+                <span>écart à l'optimum : {{ virgule(sol.indicateurs.ecart_mip) }} %</span></div>
         </div>
     </details>
     {% endif %}
@@ -1125,10 +1169,10 @@
     <details class="m8-bloc">
         <summary><i class="fa-solid fa-virus" aria-hidden="true"></i> Robustesse du plan signé <span class="m8-compte">(demande +{{ ((rob.facteur - 1) * 100)|round|int }} %, sans nouvel appel d'offres)</span></summary>
         <p class="m8-help">Si une épidémie survient après la signature des marchés, seuls les <strong>titulaires retenus</strong> peuvent
-            livrer plus, dans la limite de leur capacité restante. Le plan couvre alors <strong>{{ rob.couverture }} %</strong> du nouveau
+            livrer plus, dans la limite de leur capacité restante. Le plan couvre alors <strong>{{ virgule(rob.couverture) }} %</strong> du nouveau
             besoin, pour un surcoût d'environ <strong>{{ nombre(rob.surcout) }}</strong>.
             {% if rob.en_difficulte %}Lots en difficulté :
-                {% for l in rob.en_difficulte %}{{ l.id }} ({{ l.couverture }} %){% if not loop.last %}, {% endif %}{% endfor %}.
+                {% for l in rob.en_difficulte %}{{ l.id }} ({{ virgule(l.couverture) }} %){% if not loop.last %}, {% endif %}{% endfor %}.
             {% else %}Tous les lots restent couverts.{% endif %}
             Les lots critiques sont protégés par la <strong>marge de capacité</strong>.</p>
         <div class="m8-scroll">
@@ -1137,8 +1181,8 @@
                 <tbody>
                 {% for l in rob.lots %}
                     <tr><td class="m8-texte"><span class="m8-ven m8-ven-{{ l.ven }}">{{ l.ven }}</span> {{ l.id }} — {{ l.nom }}</td>
-                        <td>{% if l.marge %}{{ l.marge }} %{% else %}—{% endif %}</td><td>{{ nombre(l.besoin, 0) }}</td>
-                        <td class="{{ 'm8-ok' if l.couverture >= 99.9 else 'm8-ko' }}">{{ l.couverture }} %</td>
+                        <td>{% if l.marge %}{{ virgule(l.marge) }} %{% else %}—{% endif %}</td><td>{{ nombre(l.besoin, 0) }}</td>
+                        <td class="{{ 'm8-ok' if l.couverture >= 99.9 else 'm8-ko' }}">{{ virgule(l.couverture) }} %</td>
                         <td>{{ nombre(l.manque, 0) if l.manque else '—' }}</td><td>{{ nombre(l.surcout) }}</td></tr>
                 {% endfor %}
                 </tbody>
@@ -1181,14 +1225,14 @@
                     <th>Fournisseurs</th><th>Réalisable</th><th>Temps (s)</th></tr></thead>
                 <tbody>
                     <tr class="m8-ligne-gurobi"><td class="m8-texte"><strong>Gurobi — modèle complet ({{ sol.indicateurs.type }})</strong></td>
-                        <td>{{ nombre(resultat.objectif) }}</td><td>{{ nombre(sol.couts.total) }}</td><td>—</td><td>{{ sol.par_fournisseur|length }}</td><td class="m8-ok">oui</td><td>{{ resultat.temps }}</td></tr>
+                        <td>{{ nombre(resultat.objectif) }}</td><td>{{ nombre(sol.couts.total) }}</td><td>—</td><td>{{ sol.par_fournisseur|length }}</td><td class="m8-ok">oui</td><td>{{ virgule(resultat.temps) }}</td></tr>
                 {% for c in sol.comparaisons %}
                     <tr><td class="m8-texte">{{ c.methode }}</td><td>{{ nombre(c.objectif) }}</td><td>{{ nombre(c.cout) }}</td>
-                        <td>{% if c.ecart_pct is not none %}{{ '%+.2f'|format(c.ecart_pct) }} %{% else %}—{% endif %}</td>
+                        <td>{% if c.ecart_pct is not none %}{{ ('%+.2f'|format(c.ecart_pct)).replace('.', ',') }} %{% else %}—{% endif %}</td>
                         <td>{{ c.nb_fournisseurs }}</td>
                         <td class="m8-texte {{ 'm8-ok' if c.realisable else 'm8-ko' }}" title="{{ c.violations|join(' ; ') }}">
                             {{ 'oui' if c.realisable else 'non : ' ~ c.violations[0] }}</td>
-                        <td>{{ c.temps }}</td></tr>
+                        <td>{{ virgule(c.temps) }}</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -1249,7 +1293,25 @@
 {% endblock %}
 
 {% block extra_js %}
+{# GSAP (déjà fourni par la plateforme pour la page d'accueil) : transitions des onglets et des indicateurs. #}
+<script src="{{ url_for('static', filename='js/vendor/gsap.min.js') }}"></script>
 <script>
+    // Animations : GSAP si disponible et si l'utilisateur n'a pas demandé de réduire les mouvements ;
+    // sinon le simple fondu CSS (.m8-panneau) reste en place.
+    const m8Mouvement = !!window.gsap && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (m8Mouvement) document.querySelector('.m8').classList.add('m8-gsap');
+    function m8Animer(panneau) {
+        if (!m8Mouvement) return;
+        gsap.fromTo(panneau, { autoAlpha: 0, y: 8 },
+                    { autoAlpha: 1, y: 0, duration: .28, ease: 'power2.out', clearProps: 'transform,opacity,visibility' });
+        const tuiles = panneau.querySelectorAll('.m8-kpi');
+        if (tuiles.length) {
+            gsap.fromTo(tuiles, { autoAlpha: 0, y: 12 },
+                        { autoAlpha: 1, y: 0, duration: .38, stagger: .06, delay: .08, ease: 'power3.out',
+                          clearProps: 'transform,opacity,visibility' });
+        }
+    }
+
     // La marque de référence et la part dépendent de la règle de substitution du lot.
     function m8RegleSubstitution(ligne) {
         const regle = ligne.querySelector('.m8-regle select');
@@ -1276,8 +1338,13 @@
         const ligne = modele.cloneNode(true);
         ligne.querySelectorAll('input').forEach(function (champ) { champ.value = ''; });
         ligne.querySelectorAll('select').forEach(function (champ) { champ.selectedIndex = 0; });
+        // La ligne copiée garde le nom de colonne mais plus l'identifiant de la ligne d'origine.
+        ligne.querySelectorAll('[aria-label*=" — "]').forEach(function (champ) {
+            champ.setAttribute('aria-label', champ.getAttribute('aria-label').split(' — ')[0] + ' — nouvelle ligne');
+        });
         corps.appendChild(ligne);
         m8RegleSubstitution(ligne);
+        m8Etiqueter();
         ligne.querySelector('input').focus();
     }
 
@@ -1291,6 +1358,31 @@
         const corps = bouton.closest('tbody');
         if (corps.querySelectorAll('tr').length > 1) bouton.closest('tr').remove();
     }
+
+    // Accessibilité : chaque champ des tableaux reçoit un nom lisible par les lecteurs d'écran, construit à partir
+    // de l'en-tête de sa colonne et du numéro de ligne (« Prix unitaire — ligne 3 »). Les étiquettes déjà écrites
+    // à la main sont conservées ; les autres sont recalculées après chaque ajout de ligne.
+    function m8Etiqueter() {
+        document.querySelectorAll('.m8 table').forEach(function (table) {
+            const rangees = table.tHead ? table.tHead.rows : [];
+            const entetes = rangees.length ? Array.from(rangees[rangees.length - 1].cells)
+                .map(function (th) { return th.textContent.replace(/\s+/g, ' ').trim(); }) : [];
+            Array.from(table.tBodies).forEach(function (corps) {
+                Array.from(corps.rows).forEach(function (tr, i) {
+                    Array.from(tr.cells).forEach(function (td, j) {
+                        td.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(function (champ) {
+                            if (champ.hasAttribute('aria-label') && !champ.dataset.m8Etiquette) return;
+                            const colonne = entetes[j] || champ.name.replace('[]', '').replace(/_/g, ' ');
+                            const ligne = tr.cells[0] && tr.cells[0].querySelector('input') ? (i + 1) : tr.cells[0].textContent.trim();
+                            champ.setAttribute('aria-label', colonne + ' — ' + (typeof ligne === 'number' ? 'ligne ' + ligne : ligne));
+                            champ.dataset.m8Etiquette = '1';
+                        });
+                    });
+                });
+            });
+        });
+    }
+    m8Etiqueter();
 
     // Affichage des conditions avancées des devis (préférence mémorisée dans le navigateur si possible).
     function m8Avance(visible) {
@@ -1321,6 +1413,7 @@
         });
         try { sessionStorage.setItem('m8-onglet', nom); sessionStorage.setItem('m8-onglet-' + mode, nom); } catch (e) { /* stockage indisponible */ }
         if (window.Plotly) panneau.querySelectorAll('.js-plotly-plot').forEach(function (g) { Plotly.Plots.resize(g); });
+        m8Animer(panneau);
         if (defiler) document.querySelector('.m8-layout').scrollIntoView({ behavior: 'smooth', block: 'start' });
         return true;
     }
@@ -1347,6 +1440,23 @@
         if (!initial || !m8Afficher(initial, false)) m8Afficher('parametres', false);
         {% if resultat %}document.querySelector('.m8-layout').scrollIntoView({ block: 'start' });{% endif %}
     })();
+
+    // Impression / PDF : tous les résultats, accordéons ouverts ; on restaure l'affichage ensuite.
+    let m8FermesAvantImpression = [], m8MasquesAvantImpression = [];
+    window.addEventListener('beforeprint', function () {
+        m8FermesAvantImpression = Array.from(document.querySelectorAll('.m8 details:not([open])'));
+        m8FermesAvantImpression.forEach(function (d) { d.open = true; });
+        // Les graphiques des onglets masqués n'ont pas de largeur : on affiche les panneaux de résultats avant de les redessiner.
+        m8MasquesAvantImpression = Array.from(document.querySelectorAll('.m8-contenu > .m8-panneau[hidden]'));
+        m8MasquesAvantImpression.forEach(function (p) { p.hidden = false; });
+        if (window.Plotly) document.querySelectorAll('.js-plotly-plot').forEach(function (g) { Plotly.Plots.resize(g); });
+    });
+    window.addEventListener('afterprint', function () {
+        m8FermesAvantImpression.forEach(function (d) { d.open = false; });
+        m8FermesAvantImpression = [];
+        m8MasquesAvantImpression.forEach(function (p) { p.hidden = true; });
+        m8MasquesAvantImpression = [];
+    });
 
     // Un graphique Plotly dessiné dans un accordéon fermé n'a pas de largeur : on le redimensionne à l'ouverture.
     document.querySelectorAll('details.m8-bloc').forEach(function (bloc) {
