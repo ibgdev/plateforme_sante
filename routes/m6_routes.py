@@ -27,9 +27,11 @@ else:
 bp = Blueprint("m6", __name__, url_prefix="/m6")
 LIBELLES_SERVICES = {"matin": "Matin", "soir": "Soir", "nuit": "Nuit"}
 JOURS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
-PERSONNEL_CSV = Path(__file__).resolve().parents[1] / "data" / "personnel_m6.csv"
+from routes.storage import writable_path
+
+PERSONNEL_CSV = writable_path(Path(__file__).resolve().parents[1] / "data" / "personnel_m6.csv")
 COLONNES_PERSONNEL = ("id", "nom", "prenom", "contrat", "max_jours_semaine", "max_heures_semaine")
-EXCHANGE_STORE = PERSONNEL_CSV.with_name("m6_exchange_store.json")
+EXCHANGE_STORE = writable_path(Path(__file__).resolve().parents[1] / "data" / "m6_exchange_store.json")
 
 
 def _m6_diagnostic(message, *args):

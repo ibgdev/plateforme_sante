@@ -68,7 +68,9 @@ def _inject_m7_service_labels() -> dict:
     return {"m7_service_labels": SERVICE_LABELS}
 
 # Fichier de sauvegarde persistant ("Saved Data") de l'état réel de l'hôpital pour M7
-SAVED_HOSPITAL_PATH = Path(__file__).resolve().parent.parent / "modules" / "m7_hopital_saved.json"
+from routes.storage import is_serverless, writable_path
+
+SAVED_HOSPITAL_PATH = writable_path(Path(__file__).resolve().parent.parent / "modules" / "m7_hopital_saved.json")
 
 DEFAULT_SAVED_HOSPITAL = {
     "nom_etablissement": "Centre Hospitalier Régional",
@@ -494,7 +496,11 @@ def load_saved_hospital() -> dict:
                 return content
         except (JSONDecodeError, OSError):
             pass
-    fresh = copy.deepcopy(EMPTY_HOSPITAL_STATE)
+    if is_serverless():
+        fresh = copy.deepcopy(DEFAULT_SAVED_HOSPITAL)
+        fresh["is_demo_data"] = True
+    else:
+        fresh = copy.deepcopy(EMPTY_HOSPITAL_STATE)
     save_hospital_state(fresh)
     return fresh
 

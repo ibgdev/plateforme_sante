@@ -20,8 +20,10 @@ from flask import Blueprint, render_template, request
 
 from modules.m2_ambulances import courbe_couverture, detail_communes, glouton, solve
 
+from routes.storage import writable_path
+
 bp = Blueprint("m2", __name__, url_prefix="/m2")
-RELAIS_M2_M3 = Path(__file__).resolve().parent.parent / "data" / "m2_to_m3_bases.json"
+RELAIS_M2_M3 = writable_path(Path(__file__).resolve().parent.parent / "data" / "m2_to_m3_bases.json")
 
 # ----- Données de démonstration (x, y en km, région de Sfax) -----
 COMMUNES_DEMO = [

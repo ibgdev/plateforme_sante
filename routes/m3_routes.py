@@ -26,7 +26,9 @@ TEMPS_SERVICE = 10        # minutes de prise en charge chez le patient
 MAX_PATIENTS_EXACT = 12   # au-delà, Gurobi devient trop lent pour une page web
 LIMITE_EXACT = 20         # secondes max laissées à Gurobi sur la page
 FICHIER_BENCHMARK = Path(__file__).resolve().parent.parent / "docs" / "m3_benchmark.csv"
-RELAIS_M2_M3 = Path(__file__).resolve().parent.parent / "data" / "m2_to_m3_bases.json"
+from routes.storage import writable_path
+
+RELAIS_M2_M3 = writable_path(Path(__file__).resolve().parent.parent / "data" / "m2_to_m3_bases.json")
 
 
 def _charger_relais_m2():

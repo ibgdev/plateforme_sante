@@ -7,7 +7,12 @@ from flask import Blueprint, Response, current_app, jsonify, render_template, re
 from modules.m1_cliniques import solve
 
 bp = Blueprint("m1", __name__, url_prefix="/m1")
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+from routes.storage import writable_dir
+
+DATA_DIR = writable_dir(
+    Path(__file__).resolve().parents[1] / "data",
+    ("communes.csv", "sites_candidats.csv"),
+)
 COMMUNE_FIELDS = ["id", "nom", "x", "y", "population"]
 SITE_FIELDS = ["id", "nom", "x", "y", "cout_fixe", "type"]
 
