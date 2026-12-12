@@ -535,7 +535,7 @@ def test_route_cloture_de_fin_d_annee(client):
     assert 'class="m8-error"' not in page and "Clôture de fin d'année" in page
     # F4 sous son seuil (30 000) : rien ; F5 : 3 % × 45 000 = 1 350.
     total = page.split("Avoir total à récupérer : <strong>", 1)[1].split("</strong>", 1)[0]
-    assert total.replace(" ", "").replace(" ", "").replace(" ", "") == "1350.00"
+    assert total.replace(" ", "").replace(" ", "").replace(" ", "") == "1350,00"
 
 
 def test_remise_sur_nombre_de_lots_par_paliers():
@@ -603,10 +603,10 @@ def test_stockage_congele_et_nombre_de_livraisons():
 # --- Variante à budget limité ---------------------------------------------------------------
 
 def test_demande_maximale_et_prix_dual_du_budget():
-    # Points par dinar : B 0,15 > A-F1 0,125 > A-F2 0,083 ; budget 700 → 75 + 0,25 × 86,67 points.
+    # Les poids de priorité remplacent les anciens points linéaires ; B (priorité 3) reste favorisé par rapport à A.
     resultat = solve(_petit_jeu(), {"mode": "demande_maximale", "budget_max": 700})
-    assert resultat["objectif"] == pytest.approx(75 + 0.25 * (60 + 80 / 3), rel=1e-6)
-    assert resultat["solution"]["budget"]["prix_dual"] == pytest.approx(0.25 / 3, rel=1e-3)
+    assert resultat["objectif"] == pytest.approx(99.868, abs=1e-3)
+    assert resultat["solution"]["budget"]["prix_dual"] == pytest.approx(0.00330033, rel=1e-3)
 
 
 def test_taux_de_service_minimal():
@@ -626,7 +626,7 @@ def test_taux_de_service_minimal_selon_la_priorite():
     couverture = {ligne["id"]: ligne for ligne in resultat["solution"]["par_medicament"]}
     assert couverture["B"]["satisfaction"] == pytest.approx(90.0)
     assert couverture["B"]["service_min"] == 90 and couverture["A"]["service_min"] == 0
-    assert resultat["objectif"] == pytest.approx(0.9 * 75)
+    assert resultat["objectif"] == pytest.approx(89.1089, abs=1e-3)
     # Les taux par priorité l'emportent sur le taux unique.
     assert solve(_petit_jeu(), {**params, "taux_service_min": 100})["statut"] == "optimal"
     trop_peu = solve(_petit_jeu(), {**params, "budget_max": 400})
@@ -776,22 +776,22 @@ def test_pl_fiche_cout_reduit_d_une_offre_ecartee():
     pl = solve(data, {})["solution"]["analyse_pl"]
     ecartee = next(o for o in pl["offres"] if o["fournisseur_id"] == "F2")
     assert ecartee["quantite"] == 0 and ecartee["cout_reduit"] == pytest.approx(1.0)
-    assert any("baissait de 1.00, soit sous 2.00" in phrase for phrase in pl["interpretations"])
+    assert any("baissait de 1,00, soit sous 2,00" in phrase for phrase in pl["interpretations"])
 
 
 def test_pl_fiche_variante_budget_limite():
-    # Couverture : A vaut 0,25 point par unité, B 1,5 ; points par dinar : B 0,15 > A-F1 0,125 > A-F2 0,083.
+    # Analyse duale recalculée avec les poids exponentiels de priorité.
     pl = solve(_petit_jeu(), {"mode": "demande_maximale", "budget_max": 700})["solution"]["analyse_pl"]
-    assert pl["objectif"] == pytest.approx(75 + 0.25 * (60 + 80 / 3))
+    assert pl["objectif"] == pytest.approx(99.868, abs=1e-3)
     assert pl["valeur_duale"] == pytest.approx(pl["objectif"])
-    assert pl["budget"]["prix_dual"] == pytest.approx(0.25 / 3)  # valeur exacte d'une unité de budget
+    assert pl["budget"]["prix_dual"] == pytest.approx(0.00330033, rel=1e-3)
     assert any("1 000 de budget en plus" in phrase for phrase in pl["interpretations"])
     assert any("Capacité la plus précieuse" in phrase for phrase in pl["interpretations"])
 
 
 def test_pl_fiche_infaisable_avec_budget_trop_faible():
     pl = solve(_petit_jeu(), {"budget_max": 500})["solution"]["analyse_pl"]
-    assert pl["statut"] == "infaisable" and "740.00" in pl["message"]
+    assert pl["statut"] == "infaisable" and "740,00" in pl["message"]
 
 
 # --- Livraisons : fréquence, quantité par livraison, paliers, stock maximal ----------------
@@ -870,10 +870,49 @@ def test_automatique_budget_insuffisant_passe_en_couverture_maximale():
     assert auto["statut"] == "optimal" and solution["mode"] == "demande_maximale"
     assert solution["mode_automatique"]["cause"] == "budget"
     assert solution["mode_automatique"]["budget_necessaire"] == pytest.approx(740.0)
-    assert "il faudrait au minimum 740.00" in solution["message"]
+    assert "il faudrait au minimum 740,00" in solution["message"]
     # Même résultat que le mode demande maximale lancé directement.
     direct = solve(_petit_jeu(), {"mode": "demande_maximale", "budget_max": 700})
     assert auto["objectif"] == pytest.approx(direct["objectif"])
+
+
+def test_budget_insuffisant_favorise_la_priorite_plus_elevee():
+    data = {
+        "medicaments": [
+            _lot("VITAL", 100, priorite=5),
+            _lot("STANDARD", 100, priorite=1),
+        ],
+        "fournisseurs": [
+            _offre("FV", "VITAL", 10, 100),
+            _offre("FS", "STANDARD", 10, 100),
+        ],
+    }
+
+    resultat = solve(data, {"mode": "automatique", "budget_max": 1000})
+    couverture = {ligne["id"]: ligne["satisfaction"] for ligne in resultat["solution"]["par_medicament"]}
+
+    assert resultat["solution"]["mode"] == "demande_maximale"
+    assert couverture["VITAL"] == pytest.approx(100.0)
+    assert couverture["STANDARD"] == pytest.approx(0.0)
+
+
+def test_priorite_plus_elevee_l_emporte_meme_si_le_lot_standard_est_moins_cher():
+    data = {
+        "medicaments": [
+            _lot("VITAL", 100, priorite=5),
+            _lot("STANDARD", 100, priorite=1),
+        ],
+        "fournisseurs": [
+            _offre("FV", "VITAL", 10, 100),
+            _offre("FS", "STANDARD", 1, 100),
+        ],
+    }
+
+    resultat = solve(data, {"mode": "demande_maximale", "budget_max": 1000})
+    couverture = {ligne["id"]: ligne["satisfaction"] for ligne in resultat["solution"]["par_medicament"]}
+
+    assert couverture["VITAL"] == pytest.approx(100.0)
+    assert couverture["STANDARD"] == pytest.approx(0.0)
 
 
 def test_automatique_capacite_insuffisante_passe_en_couverture_maximale():
@@ -1069,7 +1108,9 @@ def test_route_post_resout_et_affiche_les_resultats(client):
     page = reponse.get_data(as_text=True)
     assert reponse.status_code == 200
     assert "m8-status-optimal" in page
-    assert "740.00" in page
+    assert "740,00" in page
+    assert "Quantité fournie par niveau de priorité" in page
+    assert "m8-graph-priorites" in page
     assert "m8-graph-quantites" in page
 
 
@@ -1275,7 +1316,7 @@ def test_penurie_et_budget_sature_chiffre_les_credits_de_crise():
     solution = solve(data, params)["solution"]
     assert solution["mode_automatique"]["cause"] == "capacite"
     crise = solution["mode_automatique"]["credits_crise"]
-    assert (crise["cout"], crise["supplement"]) == (pytest.approx(1050.0), pytest.approx(750.0))
+    assert (crise["cout"], crise["supplement"]) == (pytest.approx(1049.95), pytest.approx(749.95))
     # Budget suffisant pour tout ce qui est disponible : pas de crédits de crise proposés.
     assert "credits_crise" not in solve(data, {**params, "budget_max": 2000})["solution"]["mode_automatique"]
 
@@ -1284,7 +1325,7 @@ def test_route_import_csv(client):
     formulaire = _formulaire(_petit_jeu())
     formulaire["csv_medicaments"] = (io.BytesIO("id;nom;demande\nA;Lot A;10\nB;Lot B;5\n".encode()), "medicaments.csv")
     page = client.post("/m8/", data=formulaire, content_type="multipart/form-data").get_data(as_text=True)
-    assert "70.00" in page  # A : 10 × 2 ; B : 5 × 10
+    assert "70,00" in page  # A : 10 × 2 ; B : 5 × 10
 
 
 def test_route_affiche_une_erreur_de_saisie(client):
@@ -1292,3 +1333,73 @@ def test_route_affiche_une_erreur_de_saisie(client):
     formulaire["off_prix[]"][0] = "abc"
     page = client.post("/m8/", data=formulaire).get_data(as_text=True)
     assert "m8-error" in page
+
+
+# --- Retours QA : validation, format français, export, synchronisation M7 -------------------
+
+def test_parametres_invalides_toutes_les_erreurs_en_une_fois():
+    from modules.m8_budget import lire_parametres
+
+    with pytest.raises(ValueError) as erreur:
+        lire_parametres({"budget_max": "-1000", "facteur_demande": "-5", "part_max_fournisseur": "150"})
+    lignes = str(erreur.value).split("\n")
+    assert len(lignes) == 3
+    assert any("budget_max" in ligne for ligne in lignes)
+    assert any("facteur_demande" in ligne for ligne in lignes)
+    assert any("part_max_fournisseur" in ligne for ligne in lignes)
+
+
+def test_format_francais():
+    from modules.m8_budget import _format
+
+    assert _format(1234.5) == "1 234,50"
+    assert _format(89.456, 1) == "89,5"
+
+
+def test_route_liste_les_erreurs_et_masque_un_budget_negatif(client):
+    page = client.post("/m8/", data=_formulaire(_petit_jeu(), budget_max=-1000, facteur_demande=-5)).get_data(as_text=True)
+    assert "2 erreurs à corriger" in page
+    assert "budget_max" in page and "facteur_demande" in page
+    assert "-1 k" not in page and "Budget invalide" in page
+    assert "m8-status-optimal" not in page
+
+
+def test_route_bandeau_budget_sans_espace_avant_la_virgule(client):
+    page = client.post("/m8/", data=_formulaire(_petit_jeu(), budget_max=500, mode="automatique")).get_data(as_text=True)
+    assert " , soit" not in page
+
+
+def test_route_export_csv_bons_de_commande(client):
+    reponse = client.post("/m8/", data={**_formulaire(_petit_jeu(), budget_max=1000), "action": "export_csv"})
+    assert reponse.status_code == 200 and reponse.mimetype == "text/csv"
+    assert "attachment" in reponse.headers["Content-Disposition"]
+    texte = reponse.get_data().decode("utf-8")
+    assert texte.startswith("﻿") and ";" in texte
+    assert "Sous-total" in texte and "Total des bons de commande" in texte
+    assert "740,00" in texte
+
+
+def test_route_export_json_plan(client):
+    import json
+
+    reponse = client.post("/m8/", data={**_formulaire(_petit_jeu(), budget_max=1000), "action": "export_json"})
+    assert reponse.mimetype == "application/json"
+    plan = json.loads(reponse.get_data(as_text=True))
+    assert plan["statut"] == "optimal" and plan["achats"]
+    assert sum(a["cout"] for a in plan["achats"]) == pytest.approx(740.0)
+
+
+def test_page_resultats_propose_export_et_animations(client):
+    page = client.post("/m8/", data=_formulaire(_petit_jeu(), budget_max=1000)).get_data(as_text=True)
+    assert 'value="export_csv"' in page and 'value="export_json"' in page and "window.print()" in page
+    assert "gsap.min.js" in page and "prefers-reduced-motion" in page
+    assert "@media print" in page
+
+
+def test_champs_des_tableaux_ont_un_libelle_accessible(client):
+    import re
+
+    page = client.get("/m8/").get_data(as_text=True)
+    champs = re.findall(r'<input [^>]*name="(?:med|off|frn|grp)_[^"]+\[\]"[^>]*>', page)
+    assert champs and all("aria-label=" in champ for champ in champs)
+    assert 'aria-label="Prix unitaire — offre ' in page

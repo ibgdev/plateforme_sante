@@ -2,15 +2,16 @@
 
 import csv
 import io
+import json
+from datetime import datetime
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, Response, render_template, request
 
 from modules.m8_budget import (
     LIBELLES_MODES,
     LIBELLES_REGLES,
     LIBELLES_VEN,
     LIBELLES_ZONES,
-    NB_PATIENTS_REFERENCE,
     cloture_fin_annee,
     conditions_fournisseurs_par_defaut,
     fournisseurs_par_defaut,
@@ -48,7 +49,6 @@ PARAMETRES_NUMERIQUES = {
     "taux_service_p4": 80,
     "taux_service_p5": 90,
     "facteur_demande": 1,
-    "nb_patients_hospitalises": "",
     "semaines_securite_p1": 1,
     "semaines_securite_p2": 1,
     "semaines_securite_p3": 2,
@@ -196,6 +196,11 @@ def _montant(valeur: float) -> str:
     return f"{valeur:,.0f}".replace(",", " ")
 
 
+def _decimal(valeur: float, decimales: int = 2) -> str:
+    """Nombre à la française avec décimales : 1 234,50."""
+    return f"{valeur:,.{decimales}f}".replace(",", " ").replace(".", ",")
+
+
 def _couleurs_fournisseurs(identifiants: list[str], etat: dict | None) -> dict:
     """Une couleur fixe par fournisseur, selon son rang dans l'appel d'offres (et non parmi les seuls retenus) :
     un fournisseur garde sa couleur d'un scénario à l'autre."""
@@ -229,7 +234,7 @@ def _donnees_graphiques(resultat, etat: dict | None = None) -> dict | None:
             parts.append(round(100 * quantite / total_lot[m], 1) if total_lot[m] else 0)
             montants.append(round(sum(a["quantite"] * a["prix"] for a in liste), 2))
             motifs.append("/" if any(a["type"] in {"generique", "biosimilaire"} for a in liste) else "")
-            details.append(" + ".join(f"{a['marque'] or 'sans marque'} : {_montant(a['quantite'])} u. à {a['prix']:.2f}"
+            details.append(" + ".join(f"{a['marque'] or 'sans marque'} : {_montant(a['quantite'])} u. à {_decimal(a['prix'])}"
                                       for a in liste) or "—")
         repartition.append({"nom": _nom_court(f, noms[f]), "couleur": couleurs[f],
                             "parts": parts, "montants": montants, "motifs": motifs, "details": details})
@@ -238,9 +243,20 @@ def _donnees_graphiques(resultat, etat: dict | None = None) -> dict | None:
     pf = sorted(solution["par_fournisseur"], key=lambda f: -f["cout"])
     # En coût minimal, tous les lots sont couverts à 100 % : on montre alors le coût par lot.
     couverture_variable = any(lot["satisfaction"] < 99.9 for lot in lots)
+    par_priorite = []
+    for niveau in range(1, 6):
+        lots_niveau = [lot for lot in lots if lot["priorite"] == niveau]
+        besoin = sum(lot["besoin"] for lot in lots_niveau)
+        fourni = sum(min(lot["quantite"], lot["besoin"]) for lot in lots_niveau)
+        par_priorite.append({
+            "priorite": niveau,
+            "pourcentage": round(100 * fourni / besoin, 1) if besoin > 0 else None,
+            "nb_lots": len(lots_niveau),
+        })
     return {
         "lots": ids,
         "noms": [lot["nom"] for lot in lots],
+        "par_priorite": par_priorite,
         "repartition": repartition,
         "fournisseurs": [_nom_court(f["id"], f["nom"]) for f in pf],
         "couleurs_fournisseurs": [couleurs.get(f["id"], COULEUR_AUTRES) for f in pf],
@@ -255,6 +271,62 @@ def _donnees_graphiques(resultat, etat: dict | None = None) -> dict | None:
             "couverture": couverture_variable,
         },
     }
+
+
+def _horodatage() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M")
+
+
+def _export_csv(resultat: dict) -> Response:
+    """Bons de commande : une section par fournisseur (lignes d'achat puis sous-total), et le total du plan.
+    Séparateur « ; », virgule décimale et BOM UTF-8 : le fichier s'ouvre directement dans Excel en français."""
+    solution = resultat["solution"]
+    tampon = io.StringIO()
+    ecrire = csv.writer(tampon, delimiter=";", lineterminator="\r\n").writerow
+    ecrire(["Fournisseur (id)", "Fournisseur", "Lot (id)", "Médicament", "Marque", "Type", "Quantité annuelle",
+            "Prix unitaire", "Montant", "Livraisons par an", "Quantité par livraison", "Point de commande"])
+    par_fournisseur: dict[str, list] = {}
+    for achat in solution["achats"]:
+        par_fournisseur.setdefault(achat["fournisseur_id"], []).append(achat)
+    total = 0.0
+    for fid in sorted(par_fournisseur):
+        achats = sorted(par_fournisseur[fid], key=lambda a: a["medicament_id"])
+        for a in achats:
+            ecrire([fid, a["fournisseur"], a["medicament_id"], a["medicament"], a["marque"] or "", a["type"] or "",
+                    _decimal(a["quantite"]), _decimal(a["prix"]), _decimal(a["cout"]), a["frequence"],
+                    _decimal(a["quantite_livraison"], 1), _decimal(a["point_commande"], 1)])
+        sous_total = sum(a["cout"] for a in achats)
+        total += sous_total
+        ecrire(["", f"Sous-total {fid}", "", "", "", "", "", "", _decimal(sous_total), "", "", ""])
+    ecrire([])
+    ecrire(["", "Total des bons de commande (prix appliqués)", "", "", "", "", "", "", _decimal(total), "", "", ""])
+    couts = solution.get("couts") or {}
+    if couts.get("total") is not None:
+        ecrire(["", "Coût total du plan (remises comprises)", "", "", "", "", "", "", _decimal(couts["total"]), "", "", ""])
+    contenu = "\ufeff" + tampon.getvalue()
+    return Response(contenu, mimetype="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="m8_bons_de_commande_{_horodatage()}.csv"'})
+
+
+def _export_json(resultat: dict, etat: dict) -> Response:
+    """Plan d'achat complet, réutilisable par un autre module ou archivé avec la décision."""
+    solution = resultat["solution"]
+    plan = {
+        "module": "M8 — Budget et achats de médicaments",
+        "genere_le": datetime.now().isoformat(timespec="seconds"),
+        "statut": resultat.get("statut"),
+        "objectif": resultat.get("objectif"),
+        "mode": solution.get("mode"),
+        "parametres": {cle: etat.get(cle) for cle in (*PARAMETRES_NUMERIQUES, *CASES_A_COCHER, "mode")},
+        "couts": solution.get("couts"),
+        "budget": solution.get("budget"),
+        "achats": solution["achats"],
+        "par_fournisseur": solution.get("par_fournisseur"),
+        "par_medicament": solution.get("par_medicament"),
+    }
+    contenu = json.dumps(plan, ensure_ascii=False, indent=2, default=str)
+    return Response(contenu, mimetype="application/json; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="m8_plan_achat_{_horodatage()}.json"'})
 
 
 @bp.route("/", methods=["GET", "POST"])
@@ -308,6 +380,10 @@ def page_m8():
                 etat["remises_groupees"] = _lire_csv(fichier_groupes, COLONNES_GROUPES)
 
             resultat = _resoudre_etat(etat)
+            if action in ("export_csv", "export_json"):
+                if not resultat["solution"]["achats"]:
+                    raise ValueError("Aucun achat à exporter : le plan est vide ou infaisable.")
+                return _export_csv(resultat) if action == "export_csv" else _export_json(resultat, etat)
             if action == "cloture":
                 # Clôture de l'exercice : avoir de fin d'année selon les achats réellement facturés.
                 achats_reels = {cle[len("cloture_"):]: valeur.strip().replace(",", ".")
@@ -331,5 +407,4 @@ def page_m8():
         libelles_zones=LIBELLES_ZONES,
         scenarios={cle: (libelle, explication) for cle, (libelle, explication, _) in SCENARIOS.items()},
         types_produits=TYPES_PRODUITS,
-        nb_patients_reference=NB_PATIENTS_REFERENCE,
     )
