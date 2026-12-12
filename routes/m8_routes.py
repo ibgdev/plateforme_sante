@@ -12,7 +12,6 @@ from modules.m8_budget import (
     LIBELLES_REGLES,
     LIBELLES_VEN,
     LIBELLES_ZONES,
-    NB_PATIENTS_REFERENCE,
     cloture_fin_annee,
     conditions_fournisseurs_par_defaut,
     fournisseurs_par_defaut,
@@ -50,7 +49,6 @@ PARAMETRES_NUMERIQUES = {
     "taux_service_p4": 80,
     "taux_service_p5": 90,
     "facteur_demande": 1,
-    "nb_patients_hospitalises": "",
     "semaines_securite_p1": 1,
     "semaines_securite_p2": 1,
     "semaines_securite_p3": 2,
@@ -245,9 +243,20 @@ def _donnees_graphiques(resultat, etat: dict | None = None) -> dict | None:
     pf = sorted(solution["par_fournisseur"], key=lambda f: -f["cout"])
     # En coût minimal, tous les lots sont couverts à 100 % : on montre alors le coût par lot.
     couverture_variable = any(lot["satisfaction"] < 99.9 for lot in lots)
+    par_priorite = []
+    for niveau in range(1, 6):
+        lots_niveau = [lot for lot in lots if lot["priorite"] == niveau]
+        besoin = sum(lot["besoin"] for lot in lots_niveau)
+        fourni = sum(min(lot["quantite"], lot["besoin"]) for lot in lots_niveau)
+        par_priorite.append({
+            "priorite": niveau,
+            "pourcentage": round(100 * fourni / besoin, 1) if besoin > 0 else None,
+            "nb_lots": len(lots_niveau),
+        })
     return {
         "lots": ids,
         "noms": [lot["nom"] for lot in lots],
+        "par_priorite": par_priorite,
         "repartition": repartition,
         "fournisseurs": [_nom_court(f["id"], f["nom"]) for f in pf],
         "couleurs_fournisseurs": [couleurs.get(f["id"], COULEUR_AUTRES) for f in pf],
@@ -398,5 +407,4 @@ def page_m8():
         libelles_zones=LIBELLES_ZONES,
         scenarios={cle: (libelle, explication) for cle, (libelle, explication, _) in SCENARIOS.items()},
         types_produits=TYPES_PRODUITS,
-        nb_patients_reference=NB_PATIENTS_REFERENCE,
     )

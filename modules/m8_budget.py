@@ -788,10 +788,12 @@ def _contexte(data: dict, params: dict, sans_substitution: bool = False,
         lot["marge"] = p["marge_capacite"] if lot["priorite"] >= p["priorite_min_marge"] else 0.0
         lot["besoin"] = max(0.0, lot["demande"] + lot["securite"] - lot["stock_initial"])
         lot["titulaires_max"] = lot["nb_max_titulaires"] or p["nb_max_titulaires_lot"]
-    # Poids de service : couvrir 100 % du besoin de tous les lots vaut 100 points, répartis selon la priorité.
-    poids_total = sum(lot["priorite"] for lot in lots if lot["besoin"] > 0)
+    # Poids de service : les niveaux de priorité sont ordonnés de manière strictement décroissante.
+    # La priorité 5 domine largement les niveaux inférieurs ; 100 % de tous les besoins vaut 100 points.
+    poids_total = sum(10 ** (classe_priorite(lot["priorite"]) - 1) for lot in lots if lot["besoin"] > 0)
     for lot in lots:
-        lot["poids_service"] = 100 * lot["priorite"] / (poids_total * lot["besoin"]) if lot["besoin"] > 0 else 0.0
+        poids_priorite = 10 ** (classe_priorite(lot["priorite"]) - 1)
+        lot["poids_service"] = 100 * poids_priorite / (poids_total * lot["besoin"]) if lot["besoin"] > 0 else 0.0
 
     par_id = {lot["id"]: lot for lot in lots}
     for offre in offres:
@@ -1720,6 +1722,7 @@ def _optimiser(env, ctx: dict, avec_budget: bool = True):
         for lot in ctx["meds"]:  # planchers réellement garantis (affichage et évaluateur indépendant)
             lot["service_min"] *= fraction
         modele.setObjective(h["couverture"], GRB.MAXIMIZE)
+
     modele.optimize()
     if modele.SolCount == 0:
         return None, modele, h, None, None
